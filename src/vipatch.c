@@ -795,13 +795,14 @@ static int lines_write(const struct pline *l, int n, int on) {
     }
     return 0;
 }
+#include "webui_server.h"   /* web settings UI on port 1986 (needs GROUPS, g_on, CFG, lg) */
 static int cfg_index(const char *name) { for (int i = 0; i < (int)(sizeof GROUPS / sizeof GROUPS[0]); i++) if (!strcmp(GROUPS[i].name, name)) return i; return -1; }
 static int nocase_n(const char *a, const char *b, size_t n) {   /* no strncasecmp import on the PS5 */
     for (size_t i = 0; i < n; i++) { char x = a[i], y = b[i]; if (x >= 'A' && x <= 'Z') x |= 0x20; if (y >= 'A' && y <= 'Z') y |= 0x20; if (x != y || !x) return 0; }
     return 1;
 }
 /* rewrite one "name=v" line of settings.txt (the payload's own file; other lines are copied as they are) */
-static int cfg_set(const char *name, int v) {
+static int cfg_set_locked(const char *name, int v) {
     static char in[16384], out[17000]; size_t n = 0, o = 0; int found = 0;
     FILE *f = fopen(CFG, "r");
     if (f) { n = fread(in, 1, sizeof in - 1, f); fclose(f); }
@@ -821,6 +822,10 @@ static int cfg_set(const char *name, int v) {
     if (!(f = fopen(CFG, "w"))) return -1;
     fwrite(out, 1, o, f); fclose(f);
     return 0;
+}
+static int cfg_set(const char *name, int v) {   /* the web UI thread writes settings.txt too */
+    pthread_mutex_lock(&g_cfg_mu); int r = cfg_set_locked(name, v); pthread_mutex_unlock(&g_cfg_mu);
+    return r;
 }
 /* No Bloom and No lens flare share gL's line 3 (0xa727e9, forces the modifier slot's apply path). It stays in while
    either of the two is on and goes back only when both are off. */
@@ -4139,12 +4144,16 @@ static void migrate_from_vipatch(void) {
 }
 
 int main(void) {
+    klog_printf("[leonida-ee] v%s: main() reached\n", VERSION);   /* a silent start is otherwise invisible */
     struct sockaddr_in sa; int lock = socket(AF_INET, SOCK_DGRAM, 0);
     memset(&sa, 0, sizeof sa); sa.sin_family = AF_INET; sa.sin_port = htons(LOCK_PORT);
     sa.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     if (lock < 0 || bind(lock, (struct sockaddr *)&sa, sizeof sa)) {
-        notify("another copy of Leonida Enhanced or VI-Patch is already running, so this one stops. Take VI-Patch out of the "
-               "autoload list.");
+        /* the copy that runs keeps going (also an older version: then there are no web settings on port 1986 until the
+           console is restarted and only this version is sent) */
+        klog_printf("[leonida-ee] v%s: lock port %d busy (errno %d), another copy runs: stopping\n", VERSION, LOCK_PORT, errno);
+        notify("another copy of Leonida Enhanced or VI-Patch is already running, so this one (v%s) stops. Take VI-Patch out of "
+               "the autoload list. Updated? Restart the console, then send only this version.", VERSION);
         return 1;
     }
     syscall(SYS_thr_set_name, -1, "leonida-ee.elf");
@@ -4173,6 +4182,8 @@ int main(void) {
     for (int i = 0; i < ng; i++) if (!strcmp(GROUPS[i].name, "FOV")) fovg = &GROUPS[i];
     load_config(ng);
     for (int i = 0; i < ng; i++) lg("%s=%d", GROUPS[i].name, g_on[i]);
+    webui_start();                           /* settings page on port 1986; a bind failure is only logged */
+    lg("main: webui_start returned");
     int ft, fp; fov_read(&ft, &fp);          /* writes a default fov.txt if there is none */
     lg("fov.txt: %d%% / %d%%", ft, fp);
     player_start();                          /* radio player (own process), when music exists */
@@ -4199,7 +4210,9 @@ int main(void) {
             kill(pid, SIGCONT);
         }
         uint64_t base = patch_game(pid, ng);
+        g_game_running = 1;
         game_loop(pid, base, base ? fovg : NULL);
+        g_game_running = 0;
         pid = -1;
     }
 }

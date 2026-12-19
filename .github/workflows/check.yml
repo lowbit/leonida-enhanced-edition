@@ -12,7 +12,7 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Cave map
         run: python3 -B src/check_caves.py
@@ -23,3 +23,11 @@ jobs:
           "$RUNNER_TEMP/test_label_text"
           cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc src/tests/test_radio_scan.c -o "$RUNNER_TEMP/test_radio_scan"
           "$RUNNER_TEMP/test_radio_scan"
+          cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc src/tests/test_webui_core.c -o "$RUNNER_TEMP/test_webui_core"
+          "$RUNNER_TEMP/test_webui_core"
+
+      - name: Web UI generator tests
+        run: python3 -I src/tests/test_gen_webui.py
+
+      - name: Web UI header from README (smoke)
+        run: python3 src/webui/gen_webui.py README.md src/webui/index.html "$RUNNER_TEMP/webui_gen.h"

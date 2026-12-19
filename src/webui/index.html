@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0d0f24">
+<title>Leonida Enhanced Edition</title>
+<link rel="icon" type="image/png" href="/*__FAVICON__*/">
+<style>
+:root{--bg:#0d0f24;--card:#161a36;--line:#262b52;--txt:#eef0ff;--mut:#9aa0c8;--pink:#ff3d8b;--orange:#ff9a3c;--ok:#4fd1a1}
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;max-width:100%;overflow-x:hidden}
+body{background:var(--bg);color:var(--txt);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+button,input{font:inherit;color:inherit}
+header{background:linear-gradient(180deg,#2a1450 0,#1a1440 60%,var(--bg) 100%);padding:22px 16px 10px;text-align:center}
+h1{margin:0;font-size:clamp(22px,6.5vw,44px);line-height:1.05;font-weight:900;font-style:italic;letter-spacing:.5px;background:linear-gradient(90deg,var(--pink),var(--orange));-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{color:var(--mut);font-size:12px;letter-spacing:3px;text-transform:uppercase;margin-top:4px}
+.wrap{max-width:1100px;margin:0 auto;padding:0 12px 24px;min-width:0}
+.bar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:center;margin:14px 0 10px}
+#q{flex:1 1 160px;max-width:260px;min-width:0;height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:#11142c;outline:none}
+#q:focus{border-color:var(--pink)}
+.st{display:flex;align-items:center;gap:6px;color:var(--mut);font-size:14px;white-space:nowrap}
+.st i{width:9px;height:9px;border-radius:50%;background:#5a5f85}
+.st.on i{background:var(--ok)}
+.btn{min-height:44px;padding:0 16px;border-radius:10px;border:0;background:linear-gradient(90deg,var(--pink),var(--orange));color:#fff;font-weight:700;cursor:pointer}
+.btn:disabled{opacity:.4;cursor:default}
+.btn.g{background:#1e2346;border:1px solid var(--line);font-weight:600}
+#tabs{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:0 0 12px}
+#tabs button{min-height:40px;padding:0 14px;border-radius:20px;border:1px solid var(--line);background:transparent;color:var(--mut);cursor:pointer;font-weight:600}
+#tabs button.a{background:var(--pink);border-color:var(--pink);color:#fff}
+details.info{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:0 14px;margin-bottom:14px}
+details.info summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:700;color:var(--orange)}
+details.info p,details.info li{color:var(--mut);font-size:14px;overflow-wrap:anywhere}
+details.info ul{padding-left:18px;margin:0 0 12px}
+#run{color:var(--orange)}
+h2{font-size:15px;text-transform:uppercase;letter-spacing:2px;color:var(--orange);margin:18px 4px 8px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+@media(min-width:700px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(min-width:1020px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;min-width:0}
+.card.on{border-color:rgba(255,61,139,.55)}
+.card.off{opacity:.5}
+.top{display:flex;align-items:flex-start;gap:10px}
+.t{flex:1;min-width:0;font-weight:700;font-size:16px;overflow-wrap:anywhere}
+.tag{display:inline-block;margin-left:6px;padding:0 6px;border-radius:6px;font-size:11px;font-weight:800;color:var(--ok);border:1px solid var(--ok);vertical-align:2px}
+.d{margin:6px 0 0;color:#cfd3f2;font-size:14px;overflow-wrap:anywhere}
+.n{margin:8px 0 0;font-size:12.5px;color:var(--mut);overflow-wrap:anywhere}
+.n{border-left:4px solid var(--mut);padding-left:8px}.n.lv-ok{border-color:var(--ok)}.n.lv-partly{border-color:#f2c14e}.n.lv-untested{border-color:var(--orange)}.n.lv-risk{border-color:#ff4d5e}
+.sw{position:relative;flex:none;width:52px;height:44px;cursor:pointer}
+.sw input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+.sw span{position:absolute;top:9px;left:0;width:52px;height:28px;border-radius:14px;background:#2b3060;transition:.2s}
+.sw span::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#c8cbe6;transition:.2s}
+.sw input:checked+span{background:var(--pink)}
+.sw input:checked+span::after{left:27px;background:#fff}
+.sw input:disabled{cursor:not-allowed}
+.sw input:focus-visible+span{outline:2px solid var(--orange)}
+textarea,input.num{width:100%;background:#11142c;border:1px solid var(--line);border-radius:10px;color:var(--txt);padding:8px 10px;outline:none}
+textarea:focus,input.num:focus{border-color:var(--pink)}
+input.num{width:110px;height:40px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+.ed{margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)}
+.ed .d{margin-top:0;font-size:13px;color:var(--mut)}
+.empty{text-align:center;color:var(--mut);padding:30px}
+.scw{text-align:center;padding:8px 12px 0}
+footer a{color:var(--orange)}
+footer{text-align:center;color:var(--mut);font-size:13px;padding:10px 12px 30px;display:flex;flex-wrap:wrap;gap:10px;justify-content:center;align-items:center}
+#toast{visibility:hidden;position:fixed;left:50%;bottom:16px;transform:translate(-50%,150%);max-width:calc(100% - 24px);background:#1e2346;border:1px solid var(--line);padding:10px 16px;border-radius:10px;transition:.25s;overflow-wrap:anywhere}
+#toast.s{visibility:visible;transform:translate(-50%,0)}
+#toast.e{border-color:var(--orange)}
+</style>
+</head>
+<body>
+<header><h1>LEONIDA ENHANCED EDITION</h1><div class="sub">Before-launch settings · PS5</div></header>
+<div class="wrap">
+<div class="bar">
+<input id="q" type="search" placeholder="Search mods…" aria-label="Search mods">
+<span class="st" id="st"><i></i><span>checking…</span></span>
+<button class="btn" id="launch" disabled>Launch game</button>
+</div>
+<nav id="tabs"></nav>
+<details class="info" id="info"><summary>ℹ Info &amp; known limits</summary>
+<p id="run" hidden>GTA VI is running: the mods below are applied when the game starts, so close it to change them. The Store text below its mod still works.</p>
+<p id="note">This page is for the mods that must be set BEFORE GTA VI starts. Changes are saved to settings.txt and applied at the next game start. Mods with their own row in the game (Settings &gt; LEONIDA: picture options, Gyro aim, Skip intro logos, Color filter, First Person FOV...) are switched there and are not listed here.</p>
+<ul id="limits"></ul>
+</details>
+<div id="list"></div>
+</div>
+<div class="scw"><button class="btn g" id="sc" hidden>Add to home screen</button></div>
+<footer><span id="ft">Leonida Enhanced Edition</span><span>·</span><a href="https://github.com/lowbit/leonida-enhanced-edition" target="_blank" rel="noopener">GitHub (lowbit)</a></footer>
+<div id="toast"></div>
+<script>
+var META=/*__META__*/;
+var vals={},live={},cat="All",demo=false,running=false,sc=null,$=function(i){return document.getElementById(i)};
+META.settings.forEach(function(s){vals[s.key]=s.default;live[s.key]=!!s.live});
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function toast(m,err){var t=$("toast");t.textContent=m;t.className="s"+(err?" e":"");clearTimeout(toast.h);toast.h=setTimeout(function(){t.className=""},2800)}
+function api(u,b){return fetch(u,b?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)}:{}).then(function(r){return r.json().catch(function(){return{}}).then(function(j){j._s=r.status;return j})})}
+function tabs(){var cs=["All"].concat(META.categories.filter(function(c){return META.settings.some(function(s){return s.category==c})}));
+$("tabs").innerHTML=cs.map(function(c){return'<button class="'+(c==cat?"a":"")+'" data-c="'+esc(c)+'">'+esc(c)+'</button>'}).join("")}
+function notes(s){var r=s.warnings.filter(function(w){return/crash|CE-|Use one|not both/i.test(w)&&s.description.indexOf(w)<0});
+return'<p class="n lv-'+(s.level||"untested")+'">'+(s.risk?"<b>Risk</b> · ":"")+(r.length?esc(r.join(" "))+" · ":"")+"Tested: "+esc(s.tested||"not yet")+" · default "+(s.default?"on":"off")+"</p>"}
+var fdata=null;
+function ed(k){if(!fdata)return"";if(k=="Offline Store notice")return'<div class="ed"><p class="d">Store text (store.txt), shown by the pause menu Store offline. At most 8 lines of 120 bytes; changes live.</p><textarea id="store" rows="5" aria-label="Store text">'+esc(fdata.store||"")+'</textarea><div class="row"><button class="btn g" id="stores">Save</button></div></div>';return""}
+function render(){var q=$("q").value.toLowerCase().trim(),h="";
+META.categories.forEach(function(c){if(cat!="All"&&cat!=c)return;
+var ss=META.settings.filter(function(s){return s.category==c&&(!q||(s.key+" "+s.feature+" "+s.description).toLowerCase().indexOf(q)>=0)});
+if(!ss.length)return;h+="<h2>"+esc(c)+'</h2><div class="grid">';
+ss.forEach(function(s){var on=!!vals[s.key],lk=running&&!live[s.key];
+h+='<div class="card'+(on?" on":"")+(lk?" off":"")+'"><div class="top"><div class="t">'+esc(s.title)+(live[s.key]?'<span class="tag">LIVE</span>':"")+'</div>'+
+'<label class="sw"><input type="checkbox" data-k="'+esc(s.key)+'"'+(on?" checked":"")+(lk?" disabled":"")+' aria-label="'+esc(s.key)+'"><span></span></label></div>'+
+(s.description?'<p class="d">'+esc(s.description)+'</p>':"")+notes(s)+ed(s.key)+'</div>'});h+="</div>"});
+$("list").innerHTML=h||'<div class="empty">No mods match.</div>'}
+function save(k,v,el){vals[k]=v;el.closest(".card").classList.toggle("on",!!v);
+function back(m){vals[k]=v?0:1;el.checked=!v;el.closest(".card").classList.toggle("on",!v);toast(m,true)}
+if(demo){toast("Demo mode: not saved");return}
+api("/api/settings",{name:k,value:v}).then(function(j){if(j.error=="in_game"){back(k+" is switched in the game: Settings > LEONIDA");return}if(j._s==409||j.error=="game_running"){back("Close GTA VI first: "+k+" applies at game start");setRun(true);return}
+if(j._s>=300||j.ok===false)throw 0;toast((v?"ON · ":"OFF · ")+k+" saved")}).catch(function(){back("Save failed: "+k)})}
+function setRun(r){var ch=r!=running;running=r;var s=$("st");s.className="st"+(r?" on":"");s.lastChild.textContent=r?"GTA VI running":"GTA VI not running";
+$("launch").disabled=r||demo;$("run").hidden=!r;if(ch)render()}
+function setSc(i){sc=i;var b=$("sc");b.hidden=demo;b.textContent=i?"Remove home screen shortcut":"Add to home screen"}
+$("list").addEventListener("change",function(e){var el=e.target;if(el.dataset&&el.dataset.k)save(el.dataset.k,el.checked?1:0,el)});
+$("list").addEventListener("input",function(e){var el=e.target;if(!fdata)return;if(el.id=="store")fdata.store=el.value});
+$("tabs").addEventListener("click",function(e){var c=e.target.dataset.c;if(c){cat=c;tabs();render()}});
+$("q").addEventListener("input",render);
+$("launch").addEventListener("click",function(){var b=this;b.disabled=true;api("/api/launch",{}).then(function(j){if(j._s>=300||!j.ok)throw j.error||"failed";toast("Starting GTA VI…");setTimeout(status,3000)}).catch(function(e){b.disabled=false;toast("Launch failed: "+(typeof e=="string"?e:"no answer"),true)})});
+$("sc").addEventListener("click",function(){api("/api/shortcut",{action:sc?"remove":"install"}).then(function(j){if(j._s>=300||!j.ok)throw j.error||"failed";setSc(!sc);toast(sc?"Shortcut added":"Shortcut removed")}).catch(function(e){toast("Shortcut: "+(typeof e=="string"?e:"no answer"),true)})});
+$("limits").innerHTML=META.limits.map(function(l){return"<li>"+esc(l)+"</li>"}).join("");
+tabs();render();
+function status(){api("/api/status").then(function(j){setRun(!!j.game_running);if(j.version)$("ft").textContent="Leonida Enhanced Edition "+j.version}).catch(function(){$("st").lastChild.textContent="offline"})}
+function files(){api("/api/files").then(function(j){if(j._s>=300)throw 0;fdata=j;render()}).catch(function(){})}
+function saveFile(b,what){if(demo){toast("Demo mode: not saved");return}api("/api/files",b).then(function(j){if(j._s>=300||!j.ok)throw j.error||"failed";if(b.store!=null)fdata.store=b.store;toast(what+" saved")}).catch(function(e){toast(what+": "+(typeof e=="string"?e:"no answer"),true)})}
+$("list").addEventListener("click",function(e){var id=e.target.id;
+if(id=="stores"){var t=$("store").value.replace(/\r/g,""),ls=t.split("\n"),enc=new TextEncoder();
+if(ls.length>8||ls.some(function(l){return enc.encode(l).length>120})){toast("Store text: at most 8 lines of 120 bytes",true);return}saveFile({store:t},"Store text")}});
+api("/api/settings").then(function(j){if(j._s>=300)throw 0;files();(j.settings||[]).forEach(function(s){vals[s.name]=s.value?1:0;if("live"in s)live[s.name]=!!s.live});render();status();setInterval(status,10000);
+api("/api/shortcut").then(function(j){setSc(!!j.installed)}).catch(function(){})}).catch(function(){demo=true;$("note").textContent="Demo mode: payload not reachable, showing defaults. Changes are not saved.";$("info").open=true;$("st").lastChild.textContent="demo";$("launch").disabled=true});
+</script>
+</body>
+</html>

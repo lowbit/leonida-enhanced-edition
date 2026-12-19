@@ -32,7 +32,7 @@ jobs:
     steps:
       # The script and icon come from the commit this workflow runs at, not from the tag: tags made before this
       # workflow existed (v1.0.0) have neither.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Download leonida-ee.elf
         run: gh release download "$TAG" -R "$REPO" -p leonida-ee.elf -D dl --clobber

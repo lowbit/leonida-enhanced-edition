@@ -14,3 +14,6 @@ src/radio/custom/skipcave.h
 src/radioinject/*.o
 src/radioinject/*.elf
 src/radioinject/*.bin
+src/webui_gen.h
+src/webui_icon.h
+src/webui/icon0.png
