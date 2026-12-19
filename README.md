@@ -64,6 +64,24 @@ had its own), the note lists it.
 
 Most options can also be changed in the game: **Settings > LEONIDA** (needs "Unlock hidden settings", on by default).
 
+**Web settings (before you start the game):** while the payload runs, open `http://<PS5 IP>:1986/` in a browser on
+the same network, or use the **Leonida Enhanced Edition** tile on the home screen. The page switches the mods that must
+be set **before GTA VI starts** (applied at the next game start; locked while the game runs), edits the Offline Store
+text (`store.txt`), which applies within a second, and can **start GTA VI**. Mods that have their own row in the game's
+settings (Settings > LEONIDA) are set there.
+
+The home screen tile is added automatically when the payload starts and the tile is missing (tried up to three times,
+15 s apart). **Remove home screen shortcut** on the page removes it and keeps it off until **Add to home screen**. When the payload is deleted in Payload
+Manager while it runs, the payload notices within about 30 s and removes the tile itself (Payload Manager has no
+uninstall hook, so a tile left from a payload deleted while it was not running stays: remove it with the PS5's own
+Delete on the tile, or with the page button before you delete the payload).
+
+API: `GET /api/settings` (the before-start patches, values, `live`), `POST /api/settings` with
+`{"name":"60 FPS","value":1}` (409 while the game runs, 403 `in_game` for a patch switched in the game),
+`GET /api/files` / `POST /api/files` with `{"store":"text"}` (at most 8 lines of 120 bytes),
+`GET /api/status` (version, `game_running`, `shortcut`, `ip`, `port`), `GET`/`POST /api/shortcut`
+(`{"action":"install"|"remove"}`), `POST /api/launch`. Requests from other sites (cross-origin) are refused.
+
 Default `settings.txt`:
 
 ```ini
@@ -122,7 +140,7 @@ feature was seen working in the game, "Partly" with what was not covered, "Not y
 | First person | (off) | R3 + D-pad Right switches between first and third person. | Partly: on foot; in a car and with weapons not tried |
 | Freecam | (off) | R3 + D-pad Left: a free camera; speed kept in `freecam.txt`. | Yes (console) |
 | Gyro aim | (off) | Aim by turning the controller while aiming with L2 and a weapon up. Rows in Settings > LEONIDA > Camera. | Yes |
-| FOV and First Person FOV | `FOV` (on) | Third-person field of view from `fov.txt`, first-person zoom from its tab row; both change live. | Partly: third-person FOV yes; First Person FOV row kept over a restart, zoom not checked |
+| FOV and First Person FOV | `FOV` (on) | Turns the FOV patch on (applied when the game starts). Third-person and first-person field of view are then set in the game and change live. | Partly: third-person FOV yes; First Person FOV row kept over a restart, zoom not checked |
 | Ultrawide 21:9 / 32:9 | (off) | For ultrawide monitors set to stretch. Third-person FOV is off while it is on. | Yes |
 | Unlock hidden settings | (on) | The game's hidden settings rows (first-person camera, aim and look) and the LEONIDA tab. Left out, with a notification, when another mod already uses the memory the tab's tables go into (LPZ-Framegen writes there). | Partly: the LEONIDA tab yes; the game's own hidden rows not checked |
 | Color filter | tab rows | Eleven color looks, Settings > LEONIDA > Picture ([screenshots](images/color-filter)). | Partly: 11 of 11 presets found, three seen in game; cutscenes not checked |
@@ -257,3 +275,4 @@ Leonida Enhanced Edition is VI-Patch's work carried on. Everyone below wrote or 
 - **[mackron / dr_libs](https://github.com/mackron/dr_libs)** and **Sean Barrett / stb_vorbis, stb_image** (public domain): the
   MP3, FLAC, WAV and OGG decoders and the cover images.
 - bystritskiy: the idea for playlist covers.
+- **[xyzroe](https://github.com/xyzroe)**: the web settings page and web server on port 1986.

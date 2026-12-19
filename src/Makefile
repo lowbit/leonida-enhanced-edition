@@ -5,6 +5,8 @@
 #                   radio/custom/radiocustom.elf (Custom station tool, nasm + SDK)          -> radiocustom_elf.h
 #                   radioinject/ri.c, icon.c (in-game caves, host gcc/ld/objcopy)          -> ri_cave.h, ri_iconhook.h
 #                   icon/*.rgba (Custom wheel icon)                                         -> ri_icon.h
+#                   webui/index.html + ../README.md (web settings page, port 1986)          -> webui_gen.h
+#                   ../images/icon-pm.png (author logo) -> webui/mk_icon0.py -> icon0.png    -> webui_icon.h
 #                   and checks the cave map (check_caves.py).
 #   make clean   -> removes every build output.
 #
@@ -17,14 +19,23 @@ ICON ?= icon/custom-icon-flat.rgba
 ONIONHEN := $(CURDIR)/../third_party/onionhen/source
 RADIO_OBJ := $(CURDIR)/obj/radio
 
-GEN := vi_radio_elf.h radiocustom_elf.h ri_cave.h ri_iconhook.h ri_icon.h
+GEN := vi_radio_elf.h radiocustom_elf.h ri_cave.h ri_iconhook.h ri_icon.h webui_gen.h webui_icon.h
 
 all: leonida-ee.elf
 
-leonida-ee.elf: vipatch.c patches.h colorfilter.h label_text.h radio_scan.h iconpick2.h $(GEN)
+leonida-ee.elf: vipatch.c patches.h colorfilter.h label_text.h radio_scan.h iconpick2.h webui_core.h webui_server.h webui_shortcut.h $(GEN)
 	python3 check_caves.py
 	python3 fnv.py --header vi_radio_elf.h radiocustom_elf.h
-	$(CC) $(CFLAGS) -o $@ vipatch.c
+	$(CC) $(CFLAGS) -o $@ vipatch.c   # no -lSce*: see webui_shortcut.h (wu_lib)
+
+webui_gen.h: webui/gen_webui.py ../README.md webui/index.html $(wildcard webui/*.css webui/*.js)
+	python3 webui/gen_webui.py ../README.md webui/index.html webui_gen.h
+
+webui/icon0.png: ../images/icon-pm.png webui/mk_icon0.py
+	python3 webui/mk_icon0.py ../images/icon-pm.png $@
+
+webui_icon.h: webui/icon0.png
+	cd webui && xxd -i -n webui_icon0_png icon0.png > ../$@
 
 ri_icon.h: $(ICON) mk_icon_h.py
 	python3 mk_icon_h.py $(ICON) ri_icon.h
@@ -53,6 +64,6 @@ radio/vi-radio.elf: radio/CMakeLists.txt $(wildcard radio/player/*.[ch] radio/sv
 clean:
 	rm -rf obj leonida-ee.elf $(GEN) radio/vi-radio.elf radio/custom/radiocustom.elf radio/custom/offcave.bin \
 	  radio/custom/offcave.h radio/custom/skipcave.bin radio/custom/skipcave.h \
-	  radioinject/ri.o radioinject/ri.elf radioinject/ri.bin radioinject/icon.o radioinject/icon.elf radioinject/icon.bin
+	  radioinject/ri.o radioinject/ri.elf radioinject/ri.bin radioinject/icon.o radioinject/icon.elf radioinject/icon.bin webui/icon0.png
 
 .PHONY: all clean
