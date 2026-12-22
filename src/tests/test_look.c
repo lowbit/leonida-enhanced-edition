@@ -187,16 +187,25 @@ int main(void) {
     logged[0] = 0; score_tick(); assert(!logged[0]);
     s = -40; memcpy(g2 + 0x10 + 3 * 0x170 + 0x14C, &s, 4); score_tick(); assert(has("Jason -40.0, was -20.0"));
 
-    /* safe start */
-    fresh(); look_new_game(); put(0, 1); int tab = cfg_index("Unlock hidden settings"); g_on[tab] = 1;
-    safe_begin(); assert(!g_only_tab && g_marked && !notes && g_on[0] && !access(SAFE_FILE, F_OK));
+    /* safe start: a crash, or a game closed early, costs one start; the ones after it have everything, however short they are */
+    fresh(); look_new_game(); put(0, 1);
+    int tab = cfg_index("Unlock hidden settings"), closefix = cfg_index("Close game fix");
+#define ALL_ON() (g_on[0] = g_on[tab] = g_on[closefix] = 1)
+    ALL_ON(); safe_begin(); assert(!g_only_tab && g_marked && !notes && g_on[0] && !access(SAFE_FILE, F_OK));
     g_found_running = 1; safe_begin(); assert(!g_only_tab && g_marked && !notes);         /* the payload again, same game */
-    g_found_running = 0; safe_begin();                                                    /* that game crashed */
-    assert(g_only_tab && notes == 1 && !g_on[0] && g_on[tab] && g_marked);
+    g_found_running = 0; safe_begin();                                                    /* that game ended early */
+    assert(g_only_tab && notes == 1 && !g_on[0] && g_on[tab] && g_on[closefix] && !g_marked && access(SAFE_FILE, F_OK));
+    for (int early = 0; early < 4; early++) {                                             /* closed early again and again: every other one at worst */
+        int was = g_only_tab;
+        ALL_ON(); safe_begin(); assert(g_only_tab == !was && g_on[0] == was && g_marked == was);
+    }
+    ALL_ON(); safe_begin(); assert(!g_only_tab && g_marked);
     g_play_s = SAFE_PLAY_S - 1; safe_tick(); assert(!access(SAFE_FILE, F_OK));
     g_play_s++; safe_tick(); assert(access(SAFE_FILE, F_OK) && !g_marked);
-    g_on[0] = 1; safe_begin(); assert(!g_only_tab && g_on[0]);                             /* and back to everything */
+    ALL_ON(); safe_begin(); assert(!g_only_tab && g_on[0]);                               /* and back to everything */
     g_play_s = 0; age_ms = SAFE_LONG_MS; safe_tick(); assert(access(SAFE_FILE, F_OK));
+    fclose(fopen(SAFE_FILE, "w")); ALL_ON(); safe_begin(); assert(!g_only_tab);           /* an empty mark is none */
+    assert(!safe_unmark());
 
 #ifdef SCRIPT_MODULE_VT
     /* the UI module: through the script heap, at an unusual address, among other class records; one file, once */

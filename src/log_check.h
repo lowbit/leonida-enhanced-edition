@@ -12,7 +12,7 @@
    the row. */
 struct check_note { const char *name; int ok; char text[96]; uint32_t ran, ran_then; int counts; };
 static struct check_note g_notes[24];
-static int g_only_tab;                                 /* a safe start: nothing but the LEONIDA tab goes in (safe_start.h) */
+static int g_only_tab;                                 /* a safe start: only the LEONIDA tab and the Close game fix go in (safe_start.h) */
 static long g_play_s;                                  /* seconds with a player in this game (look.h) */
 static int64_t g_check_at;                             /* when the next CHECK lines are due, 0 = not in the game yet */
 
