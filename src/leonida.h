@@ -5,7 +5,7 @@
 #include <time.h>
 #include <sys/types.h>
 
-#define VERSION   "2.1.1"
+#define VERSION   "2.2.0"
 #define FOR_GAME  "01.003.001"   /* the GTA VI versions as told to the player */
 #define DIR_      "/data/leonida-ee"
 #define CFG       DIR_ "/settings.txt"
