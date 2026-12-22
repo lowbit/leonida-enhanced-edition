@@ -11,7 +11,7 @@ import re
 import sys
 from pathlib import Path
 
-from game_addr import addresses, numbers, suspicious
+from game_addr import Header, addresses, groups, numbers, suspicious
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OWN = (0xE800000, 0xE840000)
@@ -89,18 +89,10 @@ def src_files():
 
 def uses_lines(path, zones):
     """(addr, size, owner, where) for every patch line in a zone, owner from the GROUPS table."""
-    groups = open(os.path.join(HERE, "patches.h"), encoding="utf-8").read()
-    owner_of = {arr: name for name, arr in re.findall(r'\{\s*"([^"]+)"\s*,\s*\d+\s*,\s*LINES\((\w+)\)\s*\}', groups)}
-    out, arr, rel = [], None, os.path.relpath(path, HERE)
-    for n, line in enumerate(open(path, encoding="utf-8"), 1):
-        m = re.match(r"\s*static const struct pline (\w+)\[\]", line)
-        if m:
-            arr = m.group(1)
-        for a, ln in re.findall(r"\{\s*(0x[0-9a-fA-F]+)\s*,\s*(\d+)\s*,\s*\"", line):
-            a = int(a, 16)
-            if zone_of(a, zones):
-                out.append((a, int(ln), owner_of.get(arr), f"{rel}:{n}"))
-    return out
+    table = open(os.path.join(HERE, "patches.h"), encoding="utf-8").read()
+    owner_of = {arr: name for name, arr in re.findall(r'\{\s*"([^"]+)"\s*,\s*\d+\s*,\s*LINES\((\w+)\)\s*\}', table)}
+    return [(rva, size, owner_of.get(group), f"{os.path.relpath(path, HERE)}:{n}")
+            for group, lines in groups(Header(path)) for n, rva, size in lines if zone_of(rva, zones)]
 
 
 RX_DEF = re.compile(r"^\s*(?:#define|%define)\s+(\w+)\s+(0x[0-9a-fA-F]+)u?\b")
@@ -173,13 +165,14 @@ COMMENT = {
     ".asm": re.compile(r";[^\n]*"),
     "": re.compile(r"'(?:\\.|[^'\\\n])+'|\"(?:\\.|[^\"\\\n])*\"|/\*.*?\*/|//[^\n]*", re.S),   # and what is in quotes
 }
+CALENDAR = {146097, 719468}   # days in 400 years, days up to 1970
 LITERAL = re.compile(r"(?<![\w.])(0[xX][0-9a-fA-F]+|[1-9]\d*)[uUlL]*(?![\w.])")
 
 
 def misplaced(folders):
     """Shared sources: an address of the game belongs in game/<version>/, under a name. Refused are a number one of the
     folders has as an address, and any hex number that could be one: below the own block, not a run of set bits (a size or
-    a mask), not written with all 8 digits (a hash or a float)."""
+    a mask), not written with all 8 digits (a hash or a float). A decimal number as well, unless it is a round one."""
     known = {}
     for folder in folders:
         for where, name, value in numbers(folder, []):
@@ -193,7 +186,8 @@ def misplaced(folders):
             for literal in LITERAL.findall(line):
                 a = int(literal, 0)
                 bits = f"{a:b}".rstrip("0")
-                could_be = literal[1:2] in "xX" and 0x10000 <= a < OWN[0] and "0" in bits and len(literal) != 10
+                plain = len(literal) == 10 if literal[1:2] in ("x", "X") else a % 100 == 0 or a in CALENDAR
+                could_be = 0x10000 <= a < OWN[0] and "0" in bits and not plain
                 if a in known or could_be:
                     errs.append(f"{os.path.relpath(path, HERE)}:{n}: {literal} looks like an address of the game"
                                 + (f" ({known[a]})" if a in known else "") + ": give it a name in game/<version>/")

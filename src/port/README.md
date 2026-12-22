@@ -34,17 +34,21 @@ same names from [`game_addr.py`](../game_addr.py). A version leaves something ou
   once `GAME_READY` is 1. A text that is not true for a version goes in `TEXTS` there.
 
 `GAME_READY 0` in `build.h` keeps the whole version switched off, however much of it is filled in: the game is left alone
-and the player is pointed at 1.2.0. It becomes 1 in a test build, and for good once every part is in and tested.
+and the player is pointed at 1.2.0. It becomes 1 in a test build, and for good once every part is in and tested. The release
+workflow stops when the versions with a 1 are not the ones in the README's first bold sentence ([check_release.py](check_release.py)).
 
 An address nobody has looked up is simply not in the folder: whatever needs it does not build. Never put a zero or the
 other version's value there. `check_caves.py` refuses
 
 - a zero, and a number the other version has: the same name with the same value, or the same address under any name or in
   a patch line. A number that really is the same says "same in every version" in its comment;
-- an address not written as `0x...u`, or as a sum;
+- an address not written as `0x...u`, or as a sum. The headers hold numbers in four forms only: a `#define`, an enum value,
+  a patch line `{0x<rva>, <length>, "<original>", "<new>"}` and bytes in a `uint8_t` array. Constants, macros with arguments
+  and enum values without a number are refused, and so is a patch line written in another way;
+- a real group with as many lines as `LEFT_OUT` has: the code would take it for a left-out one;
 - a part that is on while all its groups are `LEFT_OUT`;
 - an address of the game in the shared code. There, a hex number that is none is a run of set bits (a size, a mask) or is
-  written with all 8 digits (a hash, a float).
+  written with all 8 digits (a hash, a float), and a decimal one is divisible by 100.
 
 The number of lines of a group may differ between versions, the code counts them (`N_LINES`). The groups it takes apart
 by line number have a fixed shape, checked by the `SHAPE` lines in [`patches.h`](../patches.h).

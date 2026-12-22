@@ -20,5 +20,7 @@ jobs:
       - name: Host tests
         run: |
           bash src/tests/run.sh
-          cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc -Isrc/game/01.003.001 -DWEATHER_OBSERVE=1 src/tests/test_weather.c -o "$RUNNER_TEMP/weather-observe"
-          "$RUNNER_TEMP/weather-observe"
+          for game in src/game/*; do
+            cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc -I"$game" -DWEATHER_OBSERVE=1 src/tests/test_weather.c -o "$RUNNER_TEMP/weather-observe"
+            "$RUNNER_TEMP/weather-observe"
+          done

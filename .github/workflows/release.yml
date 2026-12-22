@@ -21,6 +21,9 @@ jobs:
           v="$(sed -n 's/^#define VERSION *"\(.*\)"/\1/p' src/leonida.h)"
           test "v$v" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME, but src/leonida.h says VERSION $v"; exit 1; }
 
+      - name: Ready versions match the README
+        run: python3 -B src/port/check_release.py
+
       - name: Build leonida-ee.elf
         run: bash build/build.sh
 
