@@ -12,21 +12,21 @@ bits 64
 %define STEP      0x3C23D70A
 %define R360_PI   0x42E52EE1
 %ifndef CAVE
-%define CAVE 0x8ECA270
+%define CAVE FOV_CAVE
 %endif
 org CAVE
 %define RVA(x) ($$ + (x) - CAVE)
 
-%define G_ASPECT     0xE6D8238
-%define G_DEBUGFLAGS 0xD742854
-%define S_N          0xE6E3F80
-%define S_NFP        0xE6E3F88
-%define ISFP         0x8ECBFA8      ; fov_fp.asm (second, small cave)
+%define G_ASPECT     FOV_G_ASPECT
+%define G_DEBUGFLAGS FOV_G_DEBUGFLAGS
+%define S_N          FOV_S
+%define S_NFP        FOV_SFP
+%define ISFP         FOV_FP_CAVE  ; fov_fp.asm (second, small cave)
 
-%define RET_C1  0x97C0B3
-%define RET_C2  0x97C1A8
-%define RET_R1  0x979C7C
-%define RET_P1  0x173A364
+%define RET_C1  FOV_BACK_C1
+%define RET_C2  FOV_BACK_C2
+%define RET_R1  FOV_BACK_R1
+%define RET_P1  FOV_BACK_P1
 
 ; ---- C1: 0x97C0AB  (was vmovss xmm0, [rbp-0xe30])
 c1:     call    cfov

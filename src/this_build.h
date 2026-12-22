@@ -3,9 +3,6 @@
 #ifndef LEONIDA_THIS_BUILD_H
 #define LEONIDA_THIS_BUILD_H
 #include "game_build.h"
-/* Shared by game text objects, including station names and ATM prompts.
-   This is the class RVA. The old 0xA7B7D20 was an absolute address. */
-#define GAME_TEXT_VTABLE 0xA313E10u
 #include "build.h"
 
 static inline enum game_build game_build_check(uint64_t base, int (*read_bytes)(uint64_t, void *, size_t)) {

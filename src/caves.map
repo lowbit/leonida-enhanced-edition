@@ -1,113 +1,56 @@
-# Leonida Enhanced cave map (eboot 01.002.001): who owns which bytes of the two free areas in the eboot.
+# Leonida Enhanced cave map: who owns which bytes of the places our code and data go to in the game. All RVAs, ends exclusive.
 #
-#   text: 0x8F692DC..0x8F6C000  tail of the .text segment up to the next page (code caves, 11 556 B)
-#   bss : 0xE7C54E8..0xE7C8000  tail of the .data/.bss segment up to the next page (state / data, 11 032 B)
-#   own : 0xE800000..0xE840000  the payload's own memory block (vipatch.c OWN_RVA, 256 KB, RWX), mapped into the game
-#                               by the payload at every game start: payload-only mods
+#   text: tail of the .text segment up to the next page (code caves)            game/<version>/caves.map
+#   bss : tail of the .data/.bss segment up to the next page (state / data)     game/<version>/caves.map
+#   own : 0xE800000..0xE840000  the payload's own memory block (vipatch.c OWN_RVA, 256 KB, RWX), mapped into the game by
+#         the payload at every game start: the same in every version, so it is listed here, once
 #
-# text and bss are only the page padding after a segment: they cannot grow. Mods that only the payload installs
-# go to "own". Every cave, every state word and every
-# linker script address must sit inside a reservation of its mod here. check_caves.py (run by make) fails when
+# text and bss are only the page padding after a segment: they cannot grow, and other mods use them too. New code goes in
+# the own block. Every cave, every state word and every linker script address must sit inside a reservation of its mod.
+# check_caves.py (run by make, for every version) fails when
 #   - two reservations overlap (allowed only when both carry the same excl tag: mods you cannot turn on together),
-#   - a patches.h line, a #define / %define, a link.ld address or a "N B at RVA" cave is outside
-#     every reservation, or (patches.h lines) inside a reservation of another mod.
+#   - a patch line, a #define / %define, a link script address or a "N B at RVA" cave is outside every reservation, or (patch
+#     lines) inside a reservation of another mod.
 # New mod: pick a free gap (python3 check_caves.py --report), add your rows here in the same PR.
 #
-# Rows with "ext" in the excl column are other projects' ranges (not Leonida Enhanced), as measured or documented by them.
-# They are never an error: python3 check_caves.py --compat lists which Leonida Enhanced mods overlap each of them (those cannot
-# run together with it).
-#
 # zone | start     | end (excl.) | owner                  | excl     | note
-text   | 0x8F692E0 | 0x8F69380   | First person           |          | camera switch cave
-text   | 0x8F69380 | 0x8F69400   | Own block loader       |          | asm/ownload.asm, one-shot, 127 B (kept out of LPZ Framegen's 0x8F6A600..0x8F6BD31)
-text   | 0x8F69400 | 0x8F69580   | Unlock hidden settings |          | names / LEONIDA requests cave (0x8F69400) + owntab lookup (0x8F6954C)
-text   | 0x8F6A220 | 0x8F6A26C   | Ultrawide 21:9         | uw       | asm/uw_fov.asm (aspect immediate at +0x11 / +0x3F)
-text   | 0x8F6A220 | 0x8F6A26C   | Ultrawide 32:9         | uw       |
-text   | 0x8F6A270 | 0x8F6A39E   | FOV                    |          | asm/fov.asm (hook 0x8F6A2C1)
-text   | 0x8F6A400 | 0x8F6A5FA   | Weather fix            |          |
-text   | 0x8F6AB60 | 0x8F6ABBA   | No criminal profile    |          | score >= 0 = tier 7 at every store, zero on the stack (VI-Patch's tier line 0x1642672 dropped), payload: asm/profile_clamp_set.asm 0x8F6AB60 (SET native site 0x6CADD7A), asm/profile_clamp_load.asm 0x8F6AB80 (save restore site 0x65B5823), asm/profile_lock.asm 0x8F6ABA0 (crime site 0x5E29B10)
-text   | 0x8F6AE70 | 0x8F6AFE0   | Custom radio           |          | radioinject/icon.ld icon hook, 279 B used. Stays here: in the own block the game closed on wheel scroll (it starts a game thread)
-text   | 0x8F6B000 | 0x8F6B3D0   | Freecam                |          | asm/freecam.asm
-text   | 0x8F6B700 | 0x8F6B744   | Custom radio           |          | radio/custom/offcave.asm (clone mode: tv.txt; written by radiocustom.elf)
-text   | 0x8F6B780 | 0x8F6B880   | Custom radio           |          | radio/custom/skipcave.asm (clone mode: tv.txt; written by radiocustom.elf)
-text   | 0x8F6B880 | 0x8F6B992   | Unlock hidden settings |          | names cave 2 / owntab
-text   | 0x8F6BE00 | 0x8F6BEF0   | 120 Hz                 |          | hz120/hzopen.asm
-text   | 0x8F6BF00 | 0x8F6BF5A   | No Bloom               |          |
-text   | 0x8F6BFA8 | 0x8F6BFF8   | FOV                    |          | asm/fov_fp.asm
-#
-# Other projects (01.002.001; PR #134 thread, issue #133, their READMEs)
-text   | 0x8F6ABC0 | 0x8F6BFF8   | ViceTuner frame gen    | ext      | HSgod v1.32 (measured): the topmost clean 5,176 B block of 0x8F69300..0x8F6C000, chosen at game start
-text   | 0x8F6A800 | 0x8F6C000   | ViceTuner              | ext      | HSgod's README: all its code caves are above 0x8F6A800 (it asks to turn VI-Patch off)
-text   | 0x8F69500 | 0x8F6956F   | ViceTuner 120 Hz       | ext      | HSgod force120hz (measured): 111 B, chosen at game start in 0x8F68000..0x8F6A000
-text   | 0x8F6A600 | 0x8F6BD31   | LPZ Framegen           | ext      | github.com/Lilpez/LPZ-Framegen
-text   | 0x8F6A000 | 0x8F6B000   | rawaim                 | ext      | soldsawn; claims 4 KiB, uses 0x8F6A000 / 0x8F6A200
-text   | 0x8F6A800 | 0x8F6C000   | vice-mod-menu-ps5      | ext      | 0x1800 B
-text   | 0x8F69300 | 0x8F6A7B0   | CheatRunner            | ext      | per ViceTuner's README
-text   | 0x8F692DC | 0x8F6C000   | GTA VI TR              | ext      | Turkish language payload (issue #133): needs the whole area zero, blob at 0x8F69300
-text   | 0x8F6A940 | 0x8F6AB60   | gta6-blinker           | ext      | haki6661/gta6-blinker: 541 B block (payload build; 537 B in its XML build), 544 B reserved. Call site outside these areas: rel32 of the lock-function call at 0x6C7C1FB. See the PR note on #178, which proposes the same bytes
-text   | 0x8F6AFE0 | 0x8F6B000   | gta6-blinker           | ext      | its 10 B chain cave (call block / jmp lock fn), in the gap between Custom radio and Freecam
-text   | 0x8F6A940 | 0x8F6AA78   | Smooth steering XML    | ext      | Diner0l/GTA6-Car-Smooth-Control: 312 B, hook 0x8412D39. Overlaps gta6-blinker (ext against ext is not listed by --compat)
-text   | 0x8F69C00 | 0x8F69D00   | HQ Cash Control        | ext      | Amirreza-HQ/hq-cash-control 1.1.2 (read): its pad read hook (about 0xE0 B) prefers 0x8F69C00; it and its sceSystemServiceGetStatus hook go into any zero run of 0x8F69300..0x8F6C000 with 16 B of zeros around, chosen at run time
-#
-bss    | 0xE7C5500 | 0xE7C5518   | Own block loader       |          | {u64 mmap, u32 req, u32 prot, u64 result}
-bss    | 0xE7C5518 | 0xE7C5600   | gta6-blinker           | ext      | the whole 232 B gap: 28 B of state at 0xE7C5520 (fraction, state, run-on, deadline, announcement distance, lock, tick); its measuring mode (file /data/gta6-blinker/measure) keeps a thread table of up to 128 B at 0xE7C5540; the rest is used by its test builds
-bss    | 0xE7C5600 | 0xE7C56D0   | Unlock hidden settings |          | row blocks 21-22 (former Gore rows, inert since Leonida Enhanced 1.0.0)
-bss    | 0xE7C6000 | 0xE7C6B00   | Custom radio           |          | clone station (0x670) + asset copy (+0x700, up to 0x400)
-bss    | 0xE7C6CC0 | 0xE7C6F60   | Custom radio           |          | song text, old labels A/B (read only since the own-block labels), inject state, icon, counters
-bss    | 0xE7C7020 | 0xE7C70F0   | Unlock hidden settings |          | row blocks 17-18 (No Camera Shake, Gyro Sensitivity Y)
-bss    | 0xE7C7180 | 0xE7C71C0   | Custom radio           |          | name capture result (ptr, hits, 0x30 copy)
-bss    | 0xE7C7200 | 0xE7C7210   | Unlock hidden settings |          |
-bss    | 0xE7C72C0 | 0xE7C7380   | Unlock hidden settings |          | ROWTAB (23 rows + 0)
-bss    | 0xE7C7380 | 0xE7C7450   | Unlock hidden settings |          | row blocks 19-20 (Gyro Invert X / Y)
-bss    | 0xE7C7500 | 0xE7C7BE8   | Unlock hidden settings |          | row records
-bss    | 0xE7C7D00 | 0xE7C7D5C   | Unlock hidden settings |          | own row values (OWNTOG_VAL_0..22)
-bss    | 0xE7C7E00 | 0xE7C7E80   | Freecam                |          | state (struct fcst)
-bss    | 0xE7C7E80 | 0xE7C7EC0   | 120 Hz                 |          | hzopen state
-bss    | 0xE7C7F00 | 0xE7C7F08   | Weather fix            |          | Weather 3.3 key
-bss    | 0xE7C7F20 | 0xE7C7F30   | Unlock hidden settings |          | LEONIDA requests (weather, time, season, cycle)
-bss    | 0xE7C7F80 | 0xE7C7F90   | FOV                    |          | percent third / first person
-bss    | 0xE7C6F80 | 0xE7C6F88   | LPZ Framegen           | ext      | state (size not known: 8 B shown)
-bss    | 0xE7C7000 | 0xE7C7008   | LPZ Framegen           | ext      | state (size not known: 8 B shown)
-bss    | 0xE7C7F00 | 0xE7C7F08   | GTA VI TR              | ext      | state slot (issue #133)
-bss    | 0xE7C56D0 | 0xE7C6000   | gta6-carnames          | ext      | name texts (NUL-terminated strings, data only), 2352 B
-bss    | 0xE7C5F00 | 0xE7C5F14   | Smooth steering XML    | ext      | Diner0l/GTA6-Car-Smooth-Control: state 0x14 B. Inside gta6-carnames' 0xE7C56D0..0xE7C6000 (ext against ext is not listed by --compat)
-bss    | 0xE7C5880 | 0xE7C6000   | HQ Cash Control        | ext      | Amirreza-HQ/hq-cash-control 1.1.2 (read): state 128 B at 0xE7C5C00 (magic "CASH"; 1.1.3 and later keep it in their own block), the rest its prompt texts. Inside gta6-carnames' range
-bss    | 0xE7C6C10 | 0xE7C6CC0   | gta6-carnames          | ext      | name texts, 176 B
-bss    | 0xE7C6F60 | 0xE7C6F80   | gta6-carnames          | ext      | name texts, 32 B
-bss    | 0xE7C6F88 | 0xE7C7000   | gta6-carnames          | ext      | name texts, 120 B
-bss    | 0xE7C70F0 | 0xE7C7180   | gta6-carnames          | ext      | name texts, 144 B
-bss    | 0xE7C71C0 | 0xE7C7200   | gta6-carnames          | ext      | name texts, 64 B
-bss    | 0xE7C7210 | 0xE7C72C0   | gta6-carnames          | ext      | name texts, 176 B
-bss    | 0xE7C7450 | 0xE7C7500   | gta6-carnames          | ext      | name texts, 176 B
-bss    | 0xE7C7BE8 | 0xE7C7D00   | gta6-carnames          | ext      | name texts, 280 B
-bss    | 0xE7C7D5C | 0xE7C7E00   | gta6-carnames          | ext      | name texts, 164 B
-bss    | 0xE7C7ED8 | 0xE7C7F00   | gta6-carnames          | ext      | name texts, 40 B
-bss    | 0xE7C7F30 | 0xE7C7F80   | gta6-carnames          | ext      | name texts, 80 B
-bss    | 0xE7C7F90 | 0xE7C8000   | gta6-carnames          | ext      | name texts, 112 B
-#
-own    | 0xE800000 | 0xE800600   | Gyro aim               |          | gyro/link.ld .text (stub + gyro), 1377 B used
-own    | 0xE800600 | 0xE800800   | Gyro aim               |          | gyro/link.ld .text2, 450 B used
-own    | 0xE800800 | 0xE800900   | Gyro aim               |          | constants (gyro/link.ld .rodata), 120 B used
-own    | 0xE800900 | 0xE800A00   | Gyro aim               |          | settings / state (gyro.c struct S, GY_S)
-own    | 0xE801000 | 0xE801100   | Color filter           |          | own presets' params (CF_HOST_BUF, 21 x 12 B)
-own    | 0xE801100 | 0xE801200   | Color filter           |          | apply hook asm/cf_apply_own.asm 108 B + CF_OWN_IDX / CF_OWN_STR at 0xE8011F0 (cf_tick, #206)
-own    | 0xE802000 | 0xE8021A0   | Custom radio           |          | gate / quiet / randpick / notrack caves (1.9.1: 0x8F6B400..)
-own    | 0xE802200 | 0xE802230   | Custom radio           |          | next-skip cave (1.9.1: 0x8F6B744)
-own    | 0xE802300 | 0xE8023C0   | Custom radio           |          | one-shot name capture, CAP_CAVE 179 B (1.9.1: 0x8F6B600)
-own    | 0xE802400 | 0xE802440   | Custom radio           |          | "no song line" cave RI_BLANK v2 37 B + hop station ptr RI_BLANK_HOP 0xE802438 (1.9.1: 0x8F6AFE0)
-own    | 0xE802480 | 0xE8024C0   | Custom radio           |          | stay cave asm/ri_stay.asm 50 B (vehicle emitter vt[0x20] slot 0xA350FC0) + kept-leaves counter RI_STAY_CNT 0xE8024B8
-own    | 0xE802800 | 0xE802C00   | Custom radio           |          | radioinject/ri.c v2 radio inject, 918 B used (1.9.1: 0x8F6B9A0)
-own    | 0xE802C00 | 0xE802C80   | Custom radio           |          | station bitmap RIBM (1024 sound ids get our music: folder stations, live label hop; ri.c v2)
-own    | 0xE802C80 | 0xE802CA0   | Custom radio           |          | radio inject RIOW (ri.c v2 struct RO): which wave player of Custom has the music, 24 B
-own    | 0xE802CA0 | 0xE802CB0   | Custom radio           |          | radioinject/icon.c struct IN: the cave behind the icon hook, sceKernelUsleep
-own    | 0xE802D00 | 0xE802F40   | Custom radio           |          | iconpick v2 (runs/iconhold): code 0x73 B, data +0x80, 16 entries {grc, img, uitex} at +0xC0
-own    | 0xE803100 | 0xE8031E0   | Offline Store notice   |          | asm/store_notice.asm: sel 57 B, net 76 B at +0x40, state {pend, ms, count} at 0xE8031C0
-own    | 0xE8031E0 | 0xE803600   | Offline Store notice   |          | Back button row (24 B) + box text 0xE803200..0xE803600 (store_tick, store.txt)
-own    | 0xE803600 | 0xE803640   | Offline Store notice   |          | asm/store_notice.asm: tun 52 B (Store page wait tunable 0xA30317CF answers 0 after a Store selection)
-own    | 0xE803700 | 0xE803840   | Smooth steering        |          | asm/smooth_steer.asm, 305 B (port of Diner0l's GTA6-Car-Smooth-Control, MIT); hook 0x8412D39 (CPad::Update stick store)
-own    | 0xE803880 | 0xE803890   | Smooth steering        |          | state {float linear share (0 = 0.4), u32 off, u32 frames curved, unused}
-own    | 0xE803900 | 0xE803A00   | ATM cash steps         |          | asm/cash_pad.asm, 254 B: pad read hook on the scePadReadState GOT slot 0xA3EA780 (cash.h ca_apply)
-own    | 0xE803A00 | 0xE803A40   | ATM cash steps         |          | hook state (cash.h struct ca_st, 64 B)
-own    | 0xE803B00 | 0xE803D80   | ATM cash steps         |          | ATM texts with the key line: withdraw 0xE803B00, deposit 0xE803C40, 0x140 B each
-own    | 0xE810000 | 0xE810200   | Custom radio           |          | wheel label buffers RI_LBL_A / RI_LBL_B, 0x100 each (moved from bss 0xE7C6D80 / 0xE7C6E80 for the playlist hint)
-own    | 0xE83F000 | 0xE840000   | Own block loader       |          | vipatch.c own_ensure: exec test stub OWN_TEST + counter (+0x100), proof mark OWN_MARK (+0x200), touch check (last 4 B)
+own    | 0xE800000 | 0xE800600   | Gyro aim               |          | .text
+own    | 0xE800600 | 0xE800800   | Gyro aim               |          | .text2
+own    | 0xE800800 | 0xE800900   | Gyro aim               |          | .rodata
+own    | 0xE800900 | 0xE800A00   | Gyro aim               |          | settings and state
+own    | 0xE801000 | 0xE801100   | Color filter           |          | preset parameters
+own    | 0xE801100 | 0xE801200   | Color filter           |          | apply, index and strength
+own    | 0xE802000 | 0xE8021A0   | Custom radio           |          | gate, quiet, random pick, no track
+own    | 0xE802200 | 0xE802230   | Custom radio           |          | next skip
+own    | 0xE802300 | 0xE8023C0   | Custom radio           |          | name capture
+own    | 0xE802400 | 0xE802440   | Custom radio           |          | blank label
+own    | 0xE802480 | 0xE8024C0   | Custom radio           |          | stay
+own    | 0xE802600 | 0xE802C00   | Custom radio           |          | player
+own    | 0xE802C00 | 0xE802C80   | Custom radio           |          | station bitmap
+own    | 0xE802C80 | 0xE802CA0   | Custom radio           |          | wave player
+own    | 0xE802CA0 | 0xE802CB0   | Custom radio           |          | icon hook: the cave behind it, sceKernelUsleep
+own    | 0xE802D00 | 0xE802F40   | Custom radio           |          | icon selection
+own    | 0xE803100 | 0xE8031E0   | Offline Store notice   |          | selection and state
+own    | 0xE8031E0 | 0xE803600   | Offline Store notice   |          | button and text
+own    | 0xE803600 | 0xE803640   | Offline Store notice   |          | wait
+own    | 0xE803700 | 0xE803880   | Smooth steering        |          |
+own    | 0xE803880 | 0xE803890   | Smooth steering        |          | state
+own    | 0xE803900 | 0xE803A80   | ATM cash steps         |          | pad
+own    | 0xE803A80 | 0xE803AC0   | ATM cash steps         |          | state
+own    | 0xE804EC0 | 0xE80B000   | Unlock hidden settings |          | tab records, row list, labels, strings, 2.0.0 row objects
+own    | 0xE810000 | 0xE810200   | Custom radio           |          | wheel labels
+own    | 0xE812000 | 0xE812080   | Dismemberment          |          | cut chance, value at +0x40
+own    | 0xE813000 | 0xE813800   | No clothing            |          | state (undress.c struct state)
+own    | 0xE814000 | 0xE816000   | No clothing            |          | undress/link.ld .text
+own    | 0xE818000 | 0xE8183D0   | Freecam                |          | pad and camera hooks
+own    | 0xE818400 | 0xE818600   | World rows             |          | weather and clock requests
+own    | 0xE818600 | 0xE818640   | World rows             |          | request state
+own    | 0xE818640 | 0xE818644   | Water sun fix          |          | shaders may be patched
+own    | 0xE818800 | 0xE818980   | Unlock hidden settings |          | tab code: labels, rows, row lookup
+own    | 0xE81C000 | 0xE81C100   | ATM cash steps         |          | object hook asm/cash_alloc.asm (site 0xDD9A4D)
+own    | 0xE81C100 | 0xE81C1B0   | ATM cash steps         |          | object hook state (cash.h struct ca_al)
+own    | 0xE81C200 | 0xE81C300   | Cash keypad            |          | asm/cash_keypad.asm (site 0xD17775)
+own    | 0xE81C300 | 0xE81C3C0   | Cash keypad            |          | request, answer and dialog text (cash.h struct ca_kp)
+own    | 0xE824000 | 0xE824200   | Menu music radio       |          | four hooks
+own    | 0xE824200 | 0xE824220   | Menu music radio       |          | state: player's radio heard, menu open, what to pause, its sounds
+own    | 0xE83F000 | 0xE840000   | Own block loader       |          | checks

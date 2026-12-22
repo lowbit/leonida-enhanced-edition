@@ -8,14 +8,8 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include "data_code.h"
 
-#define CF_MODS_PTR 0xD6B2BC0u   /* u64 -> array of modifier pointers (index = what the override slot takes) */
-#define CF_MODS_N   0xD6B2BC8u   /* u16 count */
-#define CF_DICT_PTR 0xD6B2BD8u   /* u64 -> 16-byte {u32 joaat(name), u32, u64 modifier}, sorted ascending (unsigned) */
-#define CF_DICT_N   0xD6B2BE0u   /* u16 count */
-#define CF_OV_IDX   0xD6B8084u   /* i32: override slot, applied every frame (0x973266) while CF_OV_ON == 1 */
-#define CF_OV_STR   0xD6B8088u   /* f32 strength */
-#define CF_OV_ON    0xD6B808Cu   /* u8 */
 
 /* Own presets (CF_VARS): the host is the first modifier with no params of its own (count 0, params at its inline slot
    obj+0x10, flags +0x48 0, +0x20 0, no second array +0x28). Its params pointer is aimed at CF_HOST_BUF (in the payload's
@@ -27,13 +21,6 @@
 #define CF_HOST_GROUP 5000
 
 enum { CF_GAME = 0, CF_VARS = 1 };
-/* Timecycle field numbers from 01.003.001. The earlier game's field names
-   still match, but five inserted entries shifted these numeric indices. */
-enum {
-    CF_SATURATION = 659,
-    CF_TINT_R = 684, CF_TINT_G = 685, CF_TINT_B = 686,
-    CF_PHOTO_GRADE = 989, CF_PHOTO_SATURATION = 1008, CF_PHOTO_CONTRAST = 1012
-};
 struct cf_prm { uint32_t var; float a, b; };
 _Static_assert(sizeof(struct cf_prm) == 12 && CF_HOST_MAX * sizeof(struct cf_prm) <= 256,
                "colour preset parameter layout");

@@ -5,10 +5,10 @@
 ; crit_section_unlock after), so pushing the zero below rsp is safe. xmm0 and flags are dead after the site.
 ; Execute-only text: the zero comes from the stack, never from the cave area. max(NaN, 0) = 0.
 BITS 64
-ORG 0x8ECAB60
+ORG NCP_SET_CAVE
     vmovss xmm0, [rbx+8]
     push 0
     vmaxss xmm0, xmm0, [rsp]
     lea rsp, [rsp+8]
     vmovss [rax+0x144], xmm0
-    jmp 0x6BC8B27
+    jmp NCP_SET_BACK

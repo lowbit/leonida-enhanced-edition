@@ -1,12 +1,12 @@
 """LEONIDA tab rows added in 2.0.0: one row for every option, so nobody needs settings.txt.
 
-layout.py relocates the v1.2.0 tab data and then calls extend() here; --verify compares patches.h with the result,
---write puts it into patches.h. extend() works on the relocated records only and never on the game's data:
+layout.py relocates the v1.2.0 tab data and then calls extend() here; --verify compares game/01.003.001/data_tab.h with the
+result, --write puts it there. extend() works on the relocated records only and never on the game's data:
 
 * the label area at LABELS (lookup list, text objects, their shared vtable, strings) is built again from the 1.2.0
   labels still in use plus the new ones, with the 1.2.0 texts unchanged; it grows past the old 0xE808000 end;
 * the row list leaves the BSS tail (0xE6E32C0, 24 slots) for ROW_LIST in the own block, and the row-add cave's
-  `lea rbx` (patches.h line 0xE8188D4) points there;
+  `lea rbx` (line 0xE8188D4 of g_names) points there;
 * two 1.2.0 rows change section (Radio Volume to Radio, Skip Intro Logos to System), and the seven Gyro rows get
   one description each instead of a shared one, and No Motion Blur a true one (RETEXT);
 * the new rows' title records (TITLES), row objects (OBJECTS) and u32 values (BSS slots from 23) are added.
@@ -29,7 +29,7 @@ ROW_CAVE = 0xE8188D4              # row-add cave: `lea rbx, [rip + d]` at +6, d 
 TAB_END = 0xE80B000               # end of the tab's own-block reservation (caves.map, TAB_HI in vipatch.c)
 OLD_LIST = 0xE6E32C0              # the 1.2.0 row list in the BSS tail, replaced by ROW_LIST
 OLD_LABELS = (0xE806400, 0xE806800, 0xE806C00, 0xE807000, 0xE807400, 0xE807800)
-CHUNK = 1024                      # patches.h line size for the label area
+CHUNK = 1024                      # line size for the label area
 
 
 def joaat(s):
@@ -339,7 +339,7 @@ def extend(data):
 
 
 def row_cave_bytes(old):
-    """The row-add cave with its row list pointer moved to ROW_LIST. old: the cave's bytes from patches.h."""
+    """The row-add cave with its row list pointer moved to ROW_LIST. old: the cave's bytes from g_names."""
     b = bytearray(old)
     if b[6:9] != b"\x48\x8d\x1d":
         raise ValueError("row-add cave: lea rbx not at +6")

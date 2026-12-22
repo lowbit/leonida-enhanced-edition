@@ -149,4 +149,5 @@ static void nc_tick(void) {
     lg("No clothing row: everybody dressed, now off%s", w ? " (settings.txt NOT written)" : "");
     notify("No clothing off%s", w ? ", but settings.txt was not written (see payload.log)" : "");
 }
+static void nc_new_game(void) { memset(&g_nc, 0, sizeof g_nc); g_nc_ready = 0; }
 #endif

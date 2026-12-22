@@ -18,14 +18,6 @@ static int64_t g_wf_at;
 static struct wf_state g_wf;
 static enum wf_action g_wf_event;
 
-#define WF_CLOCK  0xDC08A20u
-#define WF_DAYOFS 0xD6B2700u
-#define WF_TARGET 0xD6B2770u
-#define WF_HOLD   0xD6B2788u
-#define WF_PINNED 0xD6B278Cu
-#define WF_ACTIVE 0xD6B2B08u
-#define WF_SETS   0xD6B2AF8u
-#define WF_FLAGS  0xC2BD318u
 
 static void wf_reset(void) {
     wf_init(&g_wf);
@@ -211,8 +203,6 @@ static void wf_tick(void) {
 #define RF_MAXT 512
 #define RF_RECS  (W_ + 0x18)
 #define RF_REMAP (W_ + 0x54)
-#define RF_MOD_MAP 0xD6B2B98u
-#define RF_MOD_N   0xD6B2BB8u
 
 struct rf_name { uint32_t from, to; };
 struct rf_key {

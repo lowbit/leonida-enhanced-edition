@@ -10,12 +10,12 @@
 
 bits 64
 %ifndef ORG_
-%define ORG_ 0x8ECBFA8
+%define ORG_ FOV_FP_CAVE
 %endif
 org ORG_
 %define RVA(x) ($$ + (x) - ORG_)
-%define REG_CNT      0xD7431A0
-%define REG_TBL      0xD7431A8
+%define REG_CNT      FOV_REG_CNT
+%define REG_TBL      FOV_REG_TBL
 %define VM_KEY       0x2b95ea5e
 %define VM_HASH      0x572bd4
 

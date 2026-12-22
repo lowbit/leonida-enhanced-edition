@@ -7,13 +7,12 @@
    Included by vipatch.c after weather_runtime.h; the decisions are tested in tests/test_world_rows.c. */
 #ifndef LEONIDA_WORLD_ROWS_H
 #define LEONIDA_WORLD_ROWS_H
+#include "data_world.h"
 
 #include "weather_runtime.h"
 
 #define WR_BACK 3                 /* polls (seconds) without a script's weather before the pick comes back */
 #define WR_BOX   0xE818600u       /* struct wr_box: asm/weather_req.asm S */
-#define WR_CUR   0xD6B2750u       /* struct wr_block */
-#define WR_OVER  0xD6B29D8u       /* i32 scripted override type, -1 none: it beats the pin (0x14CBD93) */
 struct wr_box { uint32_t req; int32_t type, expect; uint32_t owned, time, sets, refused; };
 struct wr_block {
     int32_t cur, next; uint8_t a[24];

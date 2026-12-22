@@ -19,10 +19,9 @@ DEFAULT REL
 %define STATE 0xE803880
 ORG CAVE
 
-%define PAD0  0xDF7FCB0               ; pad 0 object (RVA)
-%define PED   0xDBF8000               ; player ped pointer
-%define POOL  0xDC0927C               ; entity pool: stride, +0xC index table, +0x1C component array
-%define BACK  0x838A8FE               ; the instruction after the hooked store
+%define PED   RADIO_PED           ; player ped pointer
+%define POOL  ENTITY_POOL         ; entity pool: stride, +0xC index table, +0x1C component array
+%define BACK  SS_BACK             ; the instruction after the hooked store
 %define R(x)  ($$ + ((x) - CAVE))      ; an RVA as a RIP-relative operand (ORG is the cave's RVA)
 
     vmovlps [rbx+0x38], xmm8

@@ -5,15 +5,15 @@
 ; the clone builds / feeds no streams. Cave 0x8ECB780. No data in the cave.
 BITS 64
 %ifndef CAVE
-%define CAVE 0x8ECB780
+%define CAVE SKIP_CAVE_AT
 %endif
 ORG CAVE
 %define B(a) [rel $$ + ((a) - CAVE)]
-%define CLONE 0xE6E2000
-%define ON    0xE6E2F20   ; u32 1 = skip the clone's update
-%define HITS  0xE6E2F24   ; u32 skipped updates
-%define UPD   0x545860
-%define BACK  0x65B7F72
+%define CLONE RADIO_CLONE
+%define ON    SKIP_ON             ; u32 1 = skip the clone's update
+%define HITS  SKIP_HITS           ; u32 skipped updates
+%define UPD   SKIP_UPD
+%define BACK  SKIP_BACK
 
 entry:
     mov rdi, r15

@@ -1,16 +1,4 @@
 # build outputs (make -C src, build/build.sh)
 src/obj/
 src/*.elf
-src/vi_radio_elf.h
-src/radiocustom_elf.h
-src/ri_cave.h
-src/ri_iconhook.h
-src/ri_icon.h
-src/radio/vi-radio.elf
-src/radio/custom/radiocustom.elf
-src/radio/custom/*.bin
-src/radio/custom/offcave.h
-src/radio/custom/skipcave.h
-src/radioinject/*.o
-src/radioinject/*.elf
-src/radioinject/*.bin
+__pycache__/

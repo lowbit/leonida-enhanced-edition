@@ -1,44 +1,61 @@
 #!/usr/bin/env python3
-"""Check every use of the eboot's free areas against caves.map (see the header there).
+"""Check every use of the game's free areas against the cave maps (caves.map explains them), for every version.
 
-  python3 check_caves.py            check, exit 1 on any problem
-  python3 check_caves.py --report   also print the free gaps of each zone
-  python3 check_caves.py --compat   also list historical 01.002.001 overlaps from the legacy map
+  python3 check_caves.py [game/<version> ...]   check, exit 1 on any problem
+  python3 check_caves.py --report               also print the free gaps of each zone
+  python3 check_caves.py --compat               also list which of our mods overlap other projects' known ranges
 """
 import os
 import re
 import sys
+from pathlib import Path
+
+from game_addr import addresses
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ZONES = {"text": (0x8F692DC, 0x8F6C000), "bss": (0xE7C54E8, 0xE7C8000), "own": (0xE800000, 0xE840000)}
-TARGET_ZONES = {"text": (0x8EC92CC, 0x8ECC000), "bss": (0xE6E1DA8, 0xE6E4000), "own": ZONES["own"]}
-SKIP_DIRS = {"third_party"}
-SKIP_FILES = {"ri_icon.h"}          # texture data, no addresses
+OWN = (0xE800000, 0xE840000)
+SKIP_DIRS = {"third_party", "obj", "game", "tests"}
 
 
-def zone_of(a, zones=None):
-    if zones is None:
-        return zone_of(a, TARGET_ZONES) or zone_of(a, ZONES)
+def games():
+    return sorted(Path(HERE, "game").iterdir(), reverse=True)
+
+
+def zones(folder):
+    a = addresses(folder)
+    return {"text": (a["TEXT_TAIL_LO"], a["TEXT_TAIL_HI"]), "bss": (a["BSS_TAIL_LO"], a["BSS_TAIL_HI"]), "own": OWN}
+
+
+def zone_of(a, zones):
     for z, (lo, hi) in zones.items():
         if lo <= a < hi:
             return z
     return None
 
 
-def load_map(path, zones=ZONES):
+def load_map(folder):
+    """The version's own map plus the shared one of the own block."""
+    limits = zones(folder)
     rows, errs = [], []
+    for path in (Path(folder, "caves.map"), Path(HERE, "caves.map")):
+        read_map(path, os.path.relpath(path, HERE), limits, rows, errs)
+    overlaps(rows, errs)
+    return rows, errs
+
+
+def read_map(path, label, zones, rows, errs):
     for n, line in enumerate(open(path, encoding="utf-8"), 1):
         line = line.split("#", 1)[0] if line.lstrip().startswith("#") else line
         if not line.strip():
             continue
         f = [c.strip() for c in line.rstrip("\n").split("|")]
         if len(f) < 4:
-            errs.append(f"caves.map:{n}: expected 'zone | start | end | owner | excl | note'")
+            errs.append(f"{label}:{n}: expected 'zone | start | end | owner | excl | note'")
             continue
         zone, s, e, owner = f[0], int(f[1], 16), int(f[2], 16), f[3]
         excl = f[4] if len(f) > 4 else ""
         tags = excl.split()
-        r = dict(zone=zone, start=s, end=e, owner=owner, where=f"caves.map:{n}",
+        r = dict(zone=zone, start=s, end=e, owner=owner, where=f"{label}:{n}",
                  ext="ext" in tags, excl=" ".join(x for x in tags if x != "ext"))
         lo, hi = zones.get(zone, (0, 0))
         if zone not in zones:
@@ -46,6 +63,9 @@ def load_map(path, zones=ZONES):
         elif not (lo <= s < e <= hi):
             errs.append(f"{r['where']}: {s:#x}..{e:#x} is not inside the {zone} zone {lo:#x}..{hi:#x}")
         rows.append(r)
+
+
+def overlaps(rows, errs):
     for i, a in enumerate(rows):
         for b in rows[i + 1:]:
             if a["start"] < b["end"] and b["start"] < a["end"]:
@@ -55,32 +75,30 @@ def load_map(path, zones=ZONES):
                     continue
                 errs.append(f"{b['where']}: {b['owner']} {b['start']:#x}..{b['end']:#x} overlaps "
                             f"{a['owner']} {a['start']:#x}..{a['end']:#x} ({a['where']})")
-    return rows, errs
 
 
 def src_files():
+    """The sources every version is built from."""
     for root, dirs, files in os.walk(HERE):
         dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
         for fn in files:
-            if fn in SKIP_FILES or not fn.endswith((".c", ".h", ".asm", ".ld")):
-                continue
-            yield os.path.join(root, fn)
+            if fn.endswith((".c", ".h", ".asm", ".ld")):
+                yield os.path.join(root, fn)
 
 
-def uses_patches_h(path):
-    """(addr, size, owner, where) for every patches.h line in a zone, owner from the GROUPS table."""
-    text = open(path, encoding="utf-8").read()
-    names = dict(re.findall(r'\{\s*"([^"]+)"\s*,\s*\d+\s*,\s*[^,]+,\s*(\w+)\s*\}', text))
-    owner_of = {arr: name for name, arr in names.items()}
-    out, arr = [], None
-    for n, line in enumerate(text.splitlines(), 1):
+def uses_lines(path, zones):
+    """(addr, size, owner, where) for every patch line in a zone, owner from the GROUPS table."""
+    groups = open(os.path.join(HERE, "patches.h"), encoding="utf-8").read()
+    owner_of = {arr: name for name, arr in re.findall(r'\{\s*"([^"]+)"\s*,\s*\d+\s*,\s*LINES\((\w+)\)\s*\}', groups)}
+    out, arr, rel = [], None, os.path.relpath(path, HERE)
+    for n, line in enumerate(open(path, encoding="utf-8"), 1):
         m = re.match(r"\s*static const struct pline (\w+)\[\]", line)
         if m:
             arr = m.group(1)
         for a, ln in re.findall(r"\{\s*(0x[0-9a-fA-F]+)\s*,\s*(\d+)\s*,\s*\"", line):
             a = int(a, 16)
-            if zone_of(a):
-                out.append((a, int(ln), owner_of.get(arr), f"patches.h:{n}"))
+            if zone_of(a, zones):
+                out.append((a, int(ln), owner_of.get(arr), f"{rel}:{n}"))
     return out
 
 
@@ -89,7 +107,7 @@ RX_LD = re.compile(r"^\s*\.\s*=\s*(0x[0-9a-fA-F]+)\s*;")
 RX_RVA = re.compile(r"(\d+)\s*B at RVA\s*(0x[0-9a-fA-F]+)")
 
 
-def uses_generic(path):
+def uses_generic(path, zones):
     out, rel = [], os.path.relpath(path, HERE)
     for n, line in enumerate(open(path, encoding="utf-8", errors="replace"), 1):
         if "caves:ignore" in line:          # an address only compared against (e.g. an old payload's), never used
@@ -98,11 +116,11 @@ def uses_generic(path):
             m = rx.match(line)
             if m:
                 a = int(m.groups()[-1], 16)
-                if zone_of(a):
+                if zone_of(a, zones):
                     out.append((a, 1, None, f"{rel}:{n}"))
         for sz, a in RX_RVA.findall(line):
             a = int(a, 16)
-            if zone_of(a):
+            if zone_of(a, zones):
                 out.append((a, int(sz), None, f"{rel}:{n}"))
     return out
 
@@ -120,8 +138,8 @@ def check(rows, uses):
     return errs
 
 
-def report(rows):
-    for z, (lo, hi) in TARGET_ZONES.items():
+def report(rows, zones):
+    for z, (lo, hi) in zones.items():
         iv = sorted((r["start"], r["end"]) for r in rows if r["zone"] == z and not r["ext"])
         used, cur, gaps = 0, lo, []
         for s, e in iv:
@@ -150,33 +168,41 @@ def compat(rows):
         print(f"{x['owner']}: " + (", ".join(hit) or "no clash"))
 
 
-def main():
-    # Unfinished groups still have their original reservations.
-    # Never infer compatibility with other mods from the old external rows.
-    legacy, errs = load_map(os.path.join(HERE, "caves.map"))
-    rows, target_errors = load_map(os.path.join(HERE, "port", "caves.map"), TARGET_ZONES)
-    errs += target_errors
-    uses = []
+def misplaced(all_zones):
+    """Shared sources: only the own block is the same everywhere, any other free area belongs in game/<version>/."""
+    errs = []
     for p in src_files():
-        b = os.path.basename(p)
-        if b == "patches.h":
-            uses += uses_patches_h(p)
-            uses += [u for u in uses_generic(p)]
-        else:
-            uses += uses_generic(p)
-    current = [u for u in uses if zone_of(u[0], TARGET_ZONES)]
-    pending = [u for u in uses if not zone_of(u[0], TARGET_ZONES)]
-    errs += check(rows, current)
-    errs += check(legacy, pending)
+        for folder, zones in all_zones.items():
+            for a, _, _, where in uses_generic(p, {z: r for z, r in zones.items() if z != "own"}):
+                errs.append(f"{where}: {a:#x} is a place of {folder.name} only: give it a name in game/<version>/")
+    return errs
+
+
+def check_game(folder):
+    limits = zones(folder)
+    rows, errs = load_map(folder)
+    uses = [u for p in src_files() for u in uses_generic(p, limits)]
+    for p in sorted(folder.glob("*.h")):
+        uses += uses_lines(p, limits) + uses_generic(p, limits)
+    errs += check(rows, uses)
     if "--report" in sys.argv:
-        report(rows)
+        print(folder.name)
+        report(rows, limits)
     if "--compat" in sys.argv:
-        print("01.002.001 reference only. No 01.003.001 external ranges confirmed.")
-        compat(legacy)
+        print(folder.name)
+        compat(rows)
+    print(f"caves {folder.name}: {len(rows)} reservations, {len(uses)} uses checked, {len(errs)} problem(s)",
+          file=sys.stderr if errs else sys.stdout)
+    return errs
+
+
+def main():
+    folders = [Path(a) for a in sys.argv[1:] if not a.startswith("--")] or games()
+    errs = misplaced({f: zones(f) for f in games()})
+    for folder in folders:
+        errs += check_game(folder)
     for e in errs:
         print("caves:", e, file=sys.stderr)
-    print(f"caves: {len(rows)} target reservations, {len(current)} target and {len(pending)} legacy uses checked, {len(errs)} problem(s)",
-          file=sys.stderr if errs else sys.stdout)
     return 1 if errs else 0
 
 

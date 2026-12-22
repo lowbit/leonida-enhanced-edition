@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Move a patches.h group's caves to new addresses without rebuilding them (needs capstone: pip install capstone).
+"""Move a patch group's caves to new addresses without rebuilding them (needs capstone: pip install capstone).
 
-  python3 relocate_cave.py <group array | -> [NAME@0xADDR=HEX ...] OLD_START:OLD_END=NEW_START [...]
+  python3 relocate_cave.py <data header> <group array | -> [NAME@0xADDR=HEX ...] OLD_START:OLD_END=NEW_START [...]
 
-NAME@0xADDR=HEX adds a code blob that is not a patches.h line (a cave the payload writes itself, e.g. CAP_HEX);
+NAME@0xADDR=HEX adds a code blob that is not a patch line (a cave the payload writes itself, e.g. CAP_HEX);
 it is moved / re-aimed like the group's code and printed as "NAME 0xNEW HEX". All groups and blobs of one call
 share the ranges, so caves that jump into each other stay consistent.
+
+<data header> is the file of game/<version>/ with the group.
 
 Every cave line of the group (text zone = code, bss zone = data) inside a moved range is moved, and every
 rip-relative operand and rel8/rel32 branch in the group's code (caves and hook sites) is re-aimed: targets inside
@@ -23,13 +25,13 @@ instruction start.
 """
 import re
 import sys
+from pathlib import Path
 
 from capstone import CS_ARCH_X86, CS_MODE_64, CS_OP_IMM, CS_OP_MEM, Cs
 from capstone.x86 import X86_REG_RIP
 
-TEXT = (0x8F692DC, 0x8F6C000)
-BSS = (0xE7C54E8, 0xE7C8000)
-OWN = 0xE800000            # the payload's own memory block (vipatch.c OWN_RVA): code
+from check_caves import zones
+
 BRANCH = {"call", "jmp", "jrcxz", "jecxz", "loop", "loope", "loopne"}
 
 
@@ -48,11 +50,13 @@ def parse_group(path, name):
 
 
 def main():
-    if len(sys.argv) < 3:
+    if len(sys.argv) < 4:
         die(__doc__)
-    lines = [] if sys.argv[1] == "-" else parse_group("patches.h", sys.argv[1])
+    limits = zones(Path(sys.argv[1]).parent)
+    TEXT, BSS, OWN = limits["text"], limits["bss"], limits["own"][0]
+    lines = [] if sys.argv[2] == "-" else parse_group(sys.argv[1], sys.argv[2])
     ranges, blobs = [], []
-    for arg in sys.argv[2:]:
+    for arg in sys.argv[3:]:
         m = re.fullmatch(r"(\w+)@(0x[0-9a-fA-F]+)=([0-9a-fA-F]+)", arg)
         if m:
             blobs.append((m.group(1), int(m.group(2), 16), bytes.fromhex(m.group(3))))

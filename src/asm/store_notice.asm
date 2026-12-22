@@ -23,7 +23,7 @@ ORG 0xE803100
 %define SN_COUNT ($$ + 0xC8)           ; u32 boxes replaced (for the log)
 %define SN_BTNS  ($$ + 0xE0)           ; 5 x u32 label + u8 flags: Back 0x30E1321B in slot 0
 %define SN_TEXT  ($$ + 0x100)          ; char[0x400], written by the payload
-%define CLOCK_MS ($$ + (0xACF6200 - 0xE803100))
+%define CLOCK_MS ($$ + (SN_CLOCK_MS - 0xE803100))
 
 sel:
     cmp esi, 0x6E3C5C6B
@@ -38,7 +38,7 @@ sel:
     mov [rel SN_MS], r11d
     mov dword [rel SN_PEND], 1
 .go:
-    jmp 0x32643F0
+    jmp SN_EVENT_PUSH
 
     times 0x40-($-$$) db 0      ; net at 0xE803140
 
@@ -57,7 +57,7 @@ net:
     lea rdx, [rel SN_TEXT]
     lea rcx, [rel SN_BTNS]
 .go:
-    jmp 0x50A4C70
+    jmp SN_ALERT_TEXT
 
     times 0x500-($-$$) db 0     ; tun at 0xE803600, after the text
 
@@ -75,4 +75,4 @@ tun:
     xor eax, eax
     ret
 .go:
-    jmp 0x1899F10
+    jmp SN_TUNABLE

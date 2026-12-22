@@ -1,0 +1,37 @@
+# GTA VI 01.003.001, text and bss (the own block: src/caves.map, which explains the format). The bounds are TEXT_TAIL_* and BSS_TAIL_* in shared.h.
+# The read-only segment ends 16 bytes before the next page and has no reservations.
+# CheatRunner's 01.003.001 cheats (TeeKay87/HEN-Cheats-Collection, PPSA01547_01.003.001_41f5ceab.json, read 2026-12-22)
+# write First person 0x8EC92E0..0x8EC937C, No clothing 0x8EC9380..0x8EC93FE, 0x8EC9580..0x8EC96FA, 0x8EC9800..0x8EC9B7D,
+# Weather fix 0x8EC9400..0x8EC9444, Mandy 0x8EC9700..0x8EC97E9, 0x8EC9B80..0x8EC9FE7, Master Code 0x8ECA800..0x8ECA826,
+# 0x8ECA840..0x8ECA8C5, 0x8ECA900..0x8ECA950, 0x8ECB000..0x8ECB787, money 0x8ECBE40..0x8ECBE62, 0x8ECBE80..0x8ECBEA2,
+# 0x8ECBEC0..0x8ECBEED, and use the flag bytes 0xE6E2020..0xE6E2102. They leave 0x8ECA400..0x8ECA5B8 free: 120 Hz and
+# the loader, which cannot wait for the own block, are there. New code goes in the own block.
+#
+# zone | start     | end (excl.) | owner                  | excl     | note
+text   | 0x8EC92E0 | 0x8EC9380   | First person           |          | camera switch
+text   | 0x8ECA220 | 0x8ECA26C   | Ultrawide 21:9         | uw       |
+text   | 0x8ECA220 | 0x8ECA26C   | Ultrawide 32:9         | uw       |
+text   | 0x8ECA270 | 0x8ECA39E   | FOV                    |          | third person
+text   | 0x8ECA400 | 0x8ECA4F0   | 120 Hz                 |          |
+text   | 0x8ECA500 | 0x8ECA580   | Own block loader       |          |
+text   | 0x8ECAB60 | 0x8ECABBA   | No criminal profile    |          | set, load and update
+text   | 0x8ECAE70 | 0x8ECAFE0   | Custom radio           |          | wheel icon
+text   | 0x8ECB700 | 0x8ECB744   | Custom radio           |          | off
+text   | 0x8ECB780 | 0x8ECB880   | Custom radio           |          | skip
+text   | 0x8ECBF00 | 0x8ECBF5A   | No Bloom               |          |
+text   | 0x8ECBFA8 | 0x8ECBFF8   | FOV                    |          | first person
+bss    | 0xE6E1E00 | 0xE6E1E18   | Own block loader       |          | state
+bss    | 0xE6E1F00 | 0xE6E1FD0   | Unlock hidden settings |          | row blocks 21 and 22
+bss    | 0xE6E2000 | 0xE6E2B00   | Custom radio           |          | station and asset copy
+bss    | 0xE6E2CC0 | 0xE6E2F60   | Custom radio           |          | song text, state, icon and counters
+bss    | 0xE6E3010 | 0xE6E3014   | Unlock hidden settings |          | label lookup counter
+bss    | 0xE6E3020 | 0xE6E30F0   | Unlock hidden settings |          | row blocks 17 and 18
+bss    | 0xE6E3180 | 0xE6E31C0   | Custom radio           |          | name capture
+bss    | 0xE6E3200 | 0xE6E32C0   | Unlock hidden settings |          | list, both pointers target 0xE6E3220
+bss    | 0xE6E3380 | 0xE6E3450   | Unlock hidden settings |          | row blocks 19 and 20
+bss    | 0xE6E3500 | 0xE6E3BE8   | Unlock hidden settings |          | row blocks 0 through 16
+bss    | 0xE6E3D00 | 0xE6E3DD0   | Unlock hidden settings |          | 52 row values (slots 4, 21, 22 and 48 inert)
+bss    | 0xE6E3E00 | 0xE6E3E80   | Freecam                |          | state
+bss    | 0xE6E3E80 | 0xE6E3EC0   | 120 Hz                 |          | state
+bss    | 0xE6E3F20 | 0xE6E3F30   | Unlock hidden settings |          | requests
+bss    | 0xE6E3F80 | 0xE6E3F90   | FOV                    |          | third and first person values

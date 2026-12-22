@@ -1,5 +1,6 @@
 #ifndef LEONIDA_CASH_PICKER_H
 #define LEONIDA_CASH_PICKER_H
+#include "data_cash.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -28,10 +29,10 @@ static int32_t ca_min(int32_t a, int32_t b) { return a < b ? a : b; }
 enum { CA_C_ATM, CA_C_ATM_STEP, CA_C_BM, CA_C_BM_AMT, CA_NCLS };
 struct ca_cls { uint64_t h1; uint32_t h2, number; uint16_t size; const char *name; };
 static const struct ca_cls CA_CLS[CA_NCLS] = {
-    [CA_C_ATM]      = { 0x5595AE7A62A51C7Bull, 0x5B70DEA0u, 0x857, 0x80, "ATM" },
-    [CA_C_ATM_STEP] = { 0x32841824BD58CAB9ull, 0x7C66D4A4u, 0x4C7, 0x38, "ATM amount" },
-    [CA_C_BM]       = { 0x8773A166A2C2B15Dull, 0x5B5F74D8u, 0xCC5, 0x230, "BuckMe" },
-    [CA_C_BM_AMT]   = { 0x8E8AB88E6AF73A5Dull, 0x244E43D5u, 0xD6E, 0x28, "BuckMe amount" },
+    [CA_C_ATM]      = { 0x5595AE7A62A51C7Bull, 0x5B70DEA0u, CA_N_ATM, 0x80, "ATM" },
+    [CA_C_ATM_STEP] = { 0x32841824BD58CAB9ull, 0x7C66D4A4u, CA_N_ATM_STEP, 0x38, "ATM amount" },
+    [CA_C_BM]       = { 0x8773A166A2C2B15Dull, 0x5B5F74D8u, CA_N_BM, 0x230, "BuckMe" },
+    [CA_C_BM_AMT]   = { 0x8E8AB88E6AF73A5Dull, 0x244E43D5u, CA_N_BM_AMT, 0x28, "BuckMe amount" },
 };
 struct ca_mod { uint64_t base, table; uint32_t count; };
 

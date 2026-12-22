@@ -4,18 +4,18 @@
 ; Entered via the PLT `jmp [GOT]`: rsp = 8 mod 16, the game's arguments untouched.
 BITS 64
 %ifndef CAVE
-%define CAVE 0x8ECA400
+%define CAVE HZ_CAVE
 %endif
 ORG CAVE
 %define B(a) [rel $$ + ((a) - CAVE)]
-%define REAL 0xE6E3E80   ; u64 real sceVideoOutOpen
-%define ISP  0xE6E3E88   ; u64 sceVideoOutIsOutputSupported
-%define CFG  0xE6E3E90   ; u64 sceVideoOutConfigureOutput
-%define STAT 0xE6E3E98   ; u32 0 pending, 1 = 120 Hz on, 2 = not supported / failed
-%define R1   0xE6E3E9C   ; u32 IsOutputSupported result
-%define R2   0xE6E3EA0   ; u32 ConfigureOutput result
-%define HND  0xE6E3EA4   ; u32 handle returned by Open
-%define NOPEN 0xE6E3EA8  ; u32 sceVideoOutOpen calls seen
+%define REAL HZ_S                 ; u64 real sceVideoOutOpen
+%define ISP  HZ_S + 0x08          ; u64 sceVideoOutIsOutputSupported
+%define CFG  HZ_S + 0x10          ; u64 sceVideoOutConfigureOutput
+%define STAT HZ_S + 0x18          ; u32 0 pending, 1 = 120 Hz on, 2 = not supported / failed
+%define R1   HZ_S + 0x1c          ; u32 IsOutputSupported result
+%define R2   HZ_S + 0x20          ; u32 ConfigureOutput result
+%define HND  HZ_S + 0x24          ; u32 handle returned by Open
+%define NOPEN HZ_S + 0x28         ; u32 sceVideoOutOpen calls seen
 
 open_entry:                  ; CAVE + 0
     push rbx                 ; rsp = 0 mod 16

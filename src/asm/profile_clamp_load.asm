@@ -4,9 +4,9 @@
 ; The function is non-leaf (sub rsp,0x18 frame, calls in the loop), so pushing the zero below rsp is safe. xmm0 is
 ; reloaded or clobbered by a call before any further read, flags are set again by test r14,r14 at 0x64CAA78.
 BITS 64
-ORG 0x8ECAB80
+ORG NCP_LOAD_CAVE
     push 0
     vmaxss xmm0, xmm0, [rsp]
     lea rsp, [rsp+8]
     vmovss [rax+0x144], xmm0
-    jmp 0x64CAA6B
+    jmp NCP_LOAD_BACK

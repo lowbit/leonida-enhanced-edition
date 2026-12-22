@@ -20,8 +20,8 @@
 #include <sys/user.h>
 #include <ps5/kernel.h>
 #include "../game_data.h"
-#include "../../this_build.h"
-#include "../../proc_rw.h"
+#include "this_build.h"
+#include "proc_rw.h"
 
 #define DIR_     "/data/leonida-ee/radio"
 #define ST_SIZE  0x670u
@@ -264,13 +264,7 @@ static int do_label(uint64_t base, uint32_t off, uint32_t idx) {
 #define E_NEXT   0x1D0u
 #define E_REQ    0x200u
 #define E_ON     0x3D7u
-#define SITE     0x8386FF6u
-#define CAVE     0x8ECB700u
-#define REQP     0xE6E2F00u
-#define REQV     0xE6E2F08u
-#define DONE_    0xE6E2F0Cu
-#define CNT_     0xE6E2F10u
-static const uint8_t SITE_ORIG[7] = { 0x48, 0x8b, 0x3d, 0xd3, 0xa3, 0xbf, 0x05 };
+static const uint8_t SITE_ORIG[7] = { 0x48, 0x8b, 0x3d, REL32(OFF_SITE + 7, OFF_RDIP) };
 static uint64_t g_dmap, g_cr3;
 static uint64_t proc_cr3(pid_t pid) {
     intptr_t proc = kernel_get_proc(pid); if (!proc || !KERNEL_OFFSET_VMSPACE_VM_PMAP) return 0;
@@ -362,20 +356,20 @@ static uint64_t scan_emitters(uint64_t obj, uint64_t want, int dump) {
     }
     return hit ? hit : any;
 }
-static void unsite(uint64_t base) { prw(base + SITE, (void *)SITE_ORIG, 7, 1); lg("site restored"); }
+static void unsite(uint64_t base) { prw(base + OFF_SITE, (void *)SITE_ORIG, 7, 1); lg("site restored"); }
 static int do_auto(uint64_t base, int secs) {
     uint64_t obj = rq(base + RADIO_OBJECT), clone = base + RADIO_CLONE; if (!obj) { lg("no radio object"); return -1; }
     if (!(g_cr3 = proc_cr3(g_pid))) { lg("no page table"); return -1; }
     uint8_t site[7], cave[sizeof OFF_CAVE / 2], cur[sizeof cave]; int cn = hexb(OFF_CAVE, cave, sizeof cave);
-    if (prw(base + SITE, site, 7, 0) || memcmp(site, SITE_ORIG, 7)) { lg("site 0x%x not original (%02x %02x): another tool uses it, stop", SITE, site[0], site[1]); return -1; }
-    if (prw(base + CAVE, cur, cn, 0)) { lg("cave read failed"); return -1; }
-    for (int i = 0; i < cn; i++) if (cur[i] && cur[i] != cave[i]) { lg("cave 0x%x not free (byte %d = %02x), stop", CAVE, i, cur[i]); return -1; }
-    uint8_t words[0x14]; if (prw(base + REQP, words, sizeof words, 0)) { lg("bss words not readable, stop"); return -1; }
-    memset(words, 0, sizeof words); prw(base + REQP, words, sizeof words, 1);
-    prw(base + CAVE, cave, cn, 1);
-    int32_t rel = (int32_t)(CAVE - (SITE + 5)); uint8_t jmp[7] = { 0xe9, 0, 0, 0, 0, 0x90, 0x90 }; memcpy(jmp + 1, &rel, 4);
-    prw(base + SITE, jmp, 7, 1);
-    usleep(500000); uint32_t cnt = 0; prw(base + CNT_, &cnt, 4, 0);
+    if (prw(base + OFF_SITE, site, 7, 0) || memcmp(site, SITE_ORIG, 7)) { lg("site 0x%x not original (%02x %02x): another tool uses it, stop", OFF_SITE, site[0], site[1]); return -1; }
+    if (prw(base + OFF_CAVE_AT, cur, cn, 0)) { lg("cave read failed"); return -1; }
+    for (int i = 0; i < cn; i++) if (cur[i] && cur[i] != cave[i]) { lg("cave 0x%x not free (byte %d = %02x), stop", OFF_CAVE_AT, i, cur[i]); return -1; }
+    uint8_t words[0x14]; if (prw(base + OFF_REQP, words, sizeof words, 0)) { lg("bss words not readable, stop"); return -1; }
+    memset(words, 0, sizeof words); prw(base + OFF_REQP, words, sizeof words, 1);
+    prw(base + OFF_CAVE_AT, cave, cn, 1);
+    int32_t rel = (int32_t)(OFF_CAVE_AT - (OFF_SITE + 5)); uint8_t jmp[7] = { 0xe9, 0, 0, 0, 0, 0x90, 0x90 }; memcpy(jmp + 1, &rel, 4);
+    prw(base + OFF_SITE, jmp, 7, 1);
+    usleep(500000); uint32_t cnt = 0; prw(base + OFF_COUNT, &cnt, 4, 0);
     lg("auto: cave in, %u frames in 0.5 s", cnt);
     if (!cnt) { lg("cave not running (paused / menu?)"); unsite(base); return -1; }
     { uint64_t g = rq(base + RADIO_PED), v = g ? rq(g + 0x20) : 0;
@@ -389,14 +383,14 @@ static int do_auto(uint64_t base, int secs) {
             uint64_t em = scan_emitters(obj, clone, !dumped); dumped = 1;
             if (em) {
                 uint32_t v = 2; uint64_t p = em; uint8_t on = 0; rd(em + E_ON, &on, 1);
-                prw(base + REQV, &v, 4, 1); prw(base + REQP, &p, 8, 1);
+                prw(base + OFF_REQV, &v, 4, 1); prw(base + OFF_REQP, &p, 8, 1);
                 radio_cmd("resume"); note("Custom: your radio"); active = 1; act_em = em;
                 lg("Custom picked: emitter %llx (on %u) radio off requested, vi-radio resumed", (unsigned long long)em, on);
             } else if (ticks % 4 == 0) lg("Custom picked but no map entry has station = Custom");
         } else if (active) {
             uint64_t st = rq(act_em + E_ST); uint8_t on = 0; rd(act_em + E_ON, &on, 1);
             if (on && st == clone) {
-                uint32_t v = 2; uint64_t p = act_em; prw(base + REQV, &v, 4, 1); prw(base + REQP, &p, 8, 1);
+                uint32_t v = 2; uint64_t p = act_em; prw(base + OFF_REQV, &v, 4, 1); prw(base + OFF_REQP, &p, 8, 1);
                 lg("Custom on again: radio off requested again");
             } else if (on && st != clone) {
                 radio_cmd("pause"); active = 0; lg("another station (st %llx on %u F68 %llx): vi-radio paused", (unsigned long long)st, on, (unsigned long long)f68); act_em = 0;
@@ -404,7 +398,7 @@ static int do_auto(uint64_t base, int secs) {
         }
         usleep(250000);
     }
-    uint32_t done = 0; prw(base + DONE_, &done, 4, 0); lg("auto end: %u off requests written by the cave", done);
+    uint32_t done = 0; prw(base + OFF_DONE, &done, 4, 0); lg("auto end: %u off requests written by the cave", done);
     unsite(base);
     return 0;
 }
@@ -522,38 +516,34 @@ static int do_mem(uint64_t base, const char *line) {
 /* ---- silent (auto v3): skip the per-station update (0x545860) for the Custom clone (skipcave.asm, site 0x65B7F6A),
  * so Custom builds / feeds no streams; vi-radio resumes while F68 == Custom and pauses otherwise. */
 #include "skipcave.h"
-#define S_SITE  0x65B7F6Au
-#define S_CAVE  0x8ECB780u
-#define S_ON    0xE6E2F20u
-#define S_HITS  0xE6E2F24u
-static const uint8_t S_ORIG[8] = { 0x4c, 0x89, 0xff, 0xe8, 0xee, 0xd8, 0xf8, 0xf9 };
+static const uint8_t S_ORIG[8] = { 0x4c, 0x89, 0xff, 0xe8, REL32(SKIP_SITE + 8, SKIP_UPD) };
 static int do_silent(uint64_t base, int secs) {
     uint64_t obj = rq(base + RADIO_OBJECT), clone = base + RADIO_CLONE; if (!obj) { lg("no radio object"); return -1; }
     if (!(g_cr3 = proc_cr3(g_pid))) { lg("no page table"); return -1; }
     uint8_t site[8], cave[sizeof SKIP_CAVE / 2], cur[sizeof cave]; int cn = hexb(SKIP_CAVE, cave, sizeof cave);
-    if (prw(base + S_SITE, site, 8, 0)) { lg("site read failed"); return -1; }
-    int32_t rel = (int32_t)(S_CAVE - (S_SITE + 5));
+    if (prw(base + SKIP_SITE, site, 8, 0)) { lg("site read failed"); return -1; }
+    int32_t rel = (int32_t)(SKIP_CAVE_AT - (SKIP_SITE + 5));
     uint8_t j[8] = { 0xe9, 0, 0, 0, 0, 0x90, 0x90, 0x90 };
     memcpy(j + 1, &rel, 4);
     int ours = !memcmp(site, j, sizeof j);
-    if (!ours && memcmp(site, S_ORIG, 8)) { lg("site 0x%x not original (%02x %02x): stop", S_SITE, site[0], site[1]); return -1; }
-    if (prw(base + S_CAVE, cur, cn, 0)) { lg("cave read failed"); return -1; }
-    for (int i = 0; i < cn; i++) if (cur[i] && cur[i] != cave[i]) { lg("cave 0x%x not free (byte %d = %02x), stop", S_CAVE, i, cur[i]); return -1; }
-    uint32_t z[2] = { 0, 0 }; if (prw(base + S_ON, z, 8, 1)) { lg("bss words not writable, stop"); return -1; }
-    prw(base + S_CAVE, cave, cn, 1);
-    if (!ours) prw(base + S_SITE, j, sizeof j, 1);
-    uint32_t on = 1; prw(base + S_ON, &on, 4, 1);
+    if (!ours && memcmp(site, S_ORIG, 8)) { lg("site 0x%x not original (%02x %02x): stop", SKIP_SITE, site[0], site[1]); return -1; }
+    if (prw(base + SKIP_CAVE_AT, cur, cn, 0)) { lg("cave read failed"); return -1; }
+    for (int i = 0; i < cn; i++) if (cur[i] && cur[i] != cave[i]) { lg("cave 0x%x not free (byte %d = %02x), stop", SKIP_CAVE_AT, i, cur[i]); return -1; }
+    uint32_t z[2] = { 0, 0 }; if (prw(base + SKIP_ON, z, 8, 1)) { lg("bss words not writable, stop"); return -1; }
+    prw(base + SKIP_CAVE_AT, cave, cn, 1);
+    if (!ours) prw(base + SKIP_SITE, j, sizeof j, 1);
+    uint32_t on = 1; prw(base + SKIP_ON, &on, 4, 1);
     lg("silent: cave in (site %s), Custom update skipped while ON", ours ? "already ours" : "patched");
     note("Custom: pick Custom for your music");
     int active = -1; uint32_t lh = 0;
     for (int t = 0; t < secs * 4; t++) {
         uint64_t f = rq(obj + O_CUR); int c = f == clone;
         if (c != active) { radio_cmd(c ? "resume" : "pause"); lg("F68 %llx -> %s", (unsigned long long)f, c ? "CUSTOM: vi-radio resume" : "station: vi-radio pause"); active = c; }
-        if (t % 20 == 0) { uint32_t h = 0; prw(base + S_HITS, &h, 4, 0); lg("t %3d s: skipped updates %u (+%u)", t / 4, h, h - lh); lh = h; }
+        if (t % 20 == 0) { uint32_t h = 0; prw(base + SKIP_HITS, &h, 4, 0); lg("t %3d s: skipped updates %u (+%u)", t / 4, h, h - lh); lh = h; }
         usleep(250000);
     }
-    on = 0; prw(base + S_ON, &on, 4, 1); usleep(200000);
-    prw(base + S_SITE, (void *)S_ORIG, 8, 1); lg("silent end: ON 0, site restored");
+    on = 0; prw(base + SKIP_ON, &on, 4, 1); usleep(200000);
+    prw(base + SKIP_SITE, (void *)S_ORIG, 8, 1); lg("silent end: ON 0, site restored");
     if (active == 1) radio_cmd("pause");
     return 0;
 }

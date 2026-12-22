@@ -3,8 +3,8 @@
 BITS 64
 DEFAULT REL
 %define START 0xE802000
-%define STATION 0xE6E2000
-%define COUNTS 0xE6E2F30
+%define STATION RADIO_CLONE
+%define COUNTS RS_COUNTS
 %define R(x) ($$ + ((x) - START))
 ORG START
 
@@ -17,9 +17,9 @@ retune:
     jne .regular
     inc dword [R(COUNTS)]
     mov r15b, [rbp-0x1069]
-    jmp 0x118541E
+    jmp RS_RETUNE_CUSTOM
 .regular:
-    jmp 0x1185395
+    jmp RS_RETUNE_BACK
 
 ; Both paths next test the listener priority in ebx.
 %macro priority 3
@@ -35,8 +35,8 @@ retune:
 %%regular:
     jmp %3
 %endmacro
-priority 0xb0, 4, 0x5466F5
-priority 0xe0, 8, 0x547690
+priority 0xb0, 4, RS_PRIORITY1_BACK
+priority 0xe0, 8, RS_PRIORITY2_BACK
 
 times 0x120 - ($-$$) db 0
 random_pick:
@@ -53,12 +53,12 @@ random_pick:
     inc dword [R(COUNTS + 12)]
     pop r9
     pop r8
-    jmp 0x69F31C8
+    jmp RS_RANDOM_BACK
 .regular:
     pop r9
     pop r8
     idiv dword [rcx+0x964]
-    jmp 0x69F31C8
+    jmp RS_RANDOM_BACK
 
 times 0x170 - ($-$$) db 0
 track_name:
@@ -73,7 +73,7 @@ track_name:
     mov rbp, rsp
     push r14
     push rbx
-    jmp 0xF9C0B7
+    jmp RS_TRACK_BACK
 
 times 0x200 - ($-$$) db 0
 next_station:
@@ -82,7 +82,7 @@ next_station:
     cmp rax, r11
     je .skip
     mov rdx, [rax+0x368]
-    jmp 0x1185B91
+    jmp RS_NEXT_BACK
 .skip:
     inc dword [R(COUNTS + 32)]
-    jmp 0x1185BB1
+    jmp RS_NEXT_SKIP

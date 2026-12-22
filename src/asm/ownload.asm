@@ -7,15 +7,15 @@
 ; pushes right away too. Must stay <= 128 B (its reservation in port/caves.map).
 ; nasm -f bin -o ownload.bin ownload.asm
 BITS 64
-%define CAVE   0x8ECA500            ; port/caves.map
-%define BACK   0x8389FC9
+%define CAVE   OL_CAVE            ; port/caves.map
+%define BACK   OL_BACK
 %define OWN    0xE800000            ; vipatch.c OWN_RVA
 %define SZ     0x40000              ; vipatch.c OWN_SZ
 %define MFLAGS 0x5012               ; MAP_ANON 0x1000 | MAP_EXCL 0x4000 | MAP_FIXED 0x10 | MAP_PRIVATE 2
-%define S_FN   0xE6E1E00            ; u64 libkernel mmap (payload)
-%define S_REQ  0xE6E1E08            ; u32 1 = asked, 3 = running, 2 = done
-%define S_PROT 0xE6E1E0C            ; u32 prot (payload: 7, then 3 + kernel_mprotect if refused)
-%define S_RES  0xE6E1E10            ; u64 mmap result
+%define S_FN   OL_S               ; u64 libkernel mmap (payload)
+%define S_REQ  OL_S + 0x08        ; u32 1 = asked, 3 = running, 2 = done
+%define S_PROT OL_S + 0x0C        ; u32 prot (payload: 7, then 3 + kernel_mprotect if refused)
+%define S_RES  OL_S + 0x10        ; u64 mmap result
 org CAVE
 %define RVA(x) ($$ + (x) - CAVE)      ; rip-relative to an RVA (as freecam.asm)
 

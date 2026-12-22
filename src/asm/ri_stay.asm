@@ -12,10 +12,10 @@ ORG CAVE
     push rbx
     push rax                                    ; rsp 16-byte aligned for the call
     mov rbx, rsi
-    call 0x189CA20
+    call RI_STAY_ORIG
     test al, al
     jz .out
-    mov rcx, [rel $$ + (0xE6E2E78 - CAVE)]
+    mov rcx, [rel $$ + (RI_BLANK_ST - CAVE)]
     test rcx, rcx
     jz .out
     cmp rbx, rcx

@@ -8,16 +8,14 @@
    Included by vipatch.c after the live code switches. */
 #ifndef LEONIDA_CAVE_GUARD_H
 #define LEONIDA_CAVE_GUARD_H
+#include "data_code.h"
 
-#define TEXT_TAIL_LO 0x8EC92CCu   /* caves:ignore: bounds of the text tail, compared against only */
-#define TEXT_TAIL_HI 0x8ECC000u   /* caves:ignore */
 static int in_tail(uint32_t rva) { return rva >= TEXT_TAIL_LO && rva < TEXT_TAIL_HI; }
 static int line_group_state(uint64_t base, const struct pline *l) {
     struct pgroup one = { "", 0, 1, l };
     return group_state(base, &one);
 }
 /* The Ultrawide cave holds the row's aspect in two places, 16:9 while the row is off. Any of the three is ours. */
-#define UW_CAVE  0x8ECA220u
 static const uint32_t UW_ASP[3] = { 0x3FE38E39u, 0x40155555u, 0x40638E39u };   /* 16:9, 21:9 (2.333), 32:9 (3.556) */
 static int uw_cave_state(uint64_t base) {
     uint8_t cur[76], ours[76], zero[76] = {0};

@@ -1,24 +1,52 @@
-"""Compare 01.003.001 assembly sources with the embedded bytes."""
+"""Compare the assembly sources, assembled with a version's addresses, with the bytes in its folder.
+
+  python3 port/check_asm.py [game/<version> ...] [--compiled]
+
+A cave whose code differs in one version has its source in game/<version>/asm/ under the same name; every other version
+uses the one in asm/. Groups a version leaves out (LEFT_OUT) are skipped."""
 
 import argparse
 import re
 import subprocess
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 SRC = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(SRC))
+import game_addr
+from check_caves import games
+
 ROW = re.compile(r'\{(0x[\da-f]+),\s*(\d+),\s*"[\da-f]+",\s*"([\da-f]+)"\}')
 
 
-def check_gyro(tmp, header):
+def headers(folder):
+    """All headers of a version, for the patch lines and byte arrays in them."""
+    return "\n".join(p.read_text(encoding="utf-8") for p in sorted(Path(folder).glob("*.h")))
+
+
+def body(header, group):
+    """What stands between the braces of a patch group, None = left out in this version."""
+    m = re.search(rf"struct pline {group}\[\] = (LEFT_OUT;|\{{(.*?)\}};)", header, re.S)
+    if not m:
+        raise SystemExit(f"no group {group}")
+    return m[2]
+
+
+def source_of(folder, name):
+    own = Path(folder) / f"{name}.asm"
+    return own if own.exists() else SRC / f"{name}.asm"
+
+
+def check_gyro(tmp, header, link):
     """Reproduce the three sections with the project's build image toolchain."""
     gyro = SRC / "gyro"
     subprocess.run(["nasm", "-f", "elf64", "-o", "stub.o", gyro / "stub.asm"], cwd=tmp, check=True)
     subprocess.run(["gcc", "-c", "-ffreestanding", "-fPIC", "-mno-red-zone",
                     "-fno-asynchronous-unwind-tables", "-fno-math-errno", "-Os",
                     gyro / "gyro.c", "-o", "gyro.o"], cwd=tmp, check=True)
-    subprocess.run(["ld", "-T", gyro / "link.ld", "-o", "gyro.elf", "stub.o", "gyro.o"], cwd=tmp, check=True)
-    rows = ROW.findall(header.split("struct pline gGY[] = {", 1)[1].split("};", 1)[0])
+    subprocess.run(["ld", "-T", gyro / "link.ld", *link, "-o", "gyro.elf", "stub.o", "gyro.o"], cwd=tmp, check=True)
+    rows = ROW.findall(body(header, "gGY"))
     for section, indices in [(".rodata", [0]), (".text", [1, 2, 3]), (".text2", [4])]:
         subprocess.run(["objcopy", "-O", "binary", "-j", section, "gyro.elf", "section.bin"], cwd=tmp, check=True)
         expected = b"".join(bytes.fromhex(rows[i][2]) for i in indices)
@@ -27,7 +55,7 @@ def check_gyro(tmp, header):
     print("gyro: all three sections match gGY")
 
 
-def check_undress(tmp, header):
+def check_undress(tmp, header, link_options):
     """No clothing: the linked code and the jumps and calls into it."""
     src = SRC / "undress"
     subprocess.run(["nasm", "-f", "elf64", "-o", "undress_stub.o", src / "stub.asm"], cwd=tmp, check=True)
@@ -37,11 +65,11 @@ def check_undress(tmp, header):
                     "-c", src / "undress.c", "-o", "undress.o"], cwd=tmp, check=True)
     link = tmp / "undress.ld"
     link.write_text((src / "link.ld").read_text(encoding="utf-8").replace("stub.o", "undress_stub.o"), encoding="utf-8")
-    subprocess.run(["ld", "-T", link, "-o", "undress.elf", "undress_stub.o", "undress.o"], cwd=tmp, check=True)
+    subprocess.run(["ld", "-T", link, *link_options, "-o", "undress.elf", "undress_stub.o", "undress.o"], cwd=tmp, check=True)
     subprocess.run(["objcopy", "-O", "binary", "-j", ".text", "undress.elf", "undress.bin"], cwd=tmp, check=True)
     names = subprocess.run(["nm", "undress.elf"], cwd=tmp, check=True, capture_output=True, text=True).stdout
     at = {f[2]: int(f[0], 16) for f in map(str.split, names.splitlines()) if len(f) == 3}
-    rows = ROW.findall(header.split("struct pline gNC[] = {", 1)[1].split("};", 1)[0])
+    rows = ROW.findall(body(header, "gNC"))
     entries = ("guard_entry", "pad_entry", "tick", "script_capture", "script_capture")
     if (tmp / "undress.bin").read_bytes() != b"".join(bytes.fromhex(r[2]) for r in rows[:-len(entries)]):
         raise SystemExit("undress.c differs from gNC")
@@ -51,8 +79,8 @@ def check_undress(tmp, header):
     print("undress: code and jumps match gNC")
 
 
-def check_asm(compiled=False):
-    header = (SRC / "patches.h").read_text(encoding="utf-8")
+def check_asm(folder, compiled=False):
+    header, nasm, checked = headers(folder), game_addr.nasm(folder), 0
     # Store and station code use several ranges. Padding between them is
     # compared here but is never part of the individual patch lines.
     specs = [
@@ -79,8 +107,11 @@ def check_asm(compiled=False):
     aspects = {"gW21": "0x40155555", "gW32": "0x40638e39"}
     with TemporaryDirectory() as tmp:
         for group, indices, name in specs:
-            body = header.split(f"struct pline {group}[] = {{", 1)[1].split("};", 1)[0]
-            rows = ROW.findall(body)
+            lines = body(header, group)
+            if lines is None:
+                continue
+            checked += 1
+            rows = ROW.findall(lines)
             base = int(rows[indices[0]][0], 16)
             expected = bytearray()
             for i in indices:
@@ -90,34 +121,37 @@ def check_asm(compiled=False):
                     raise SystemExit(f"{group}[{i}]: invalid length or offset")
                 expected.extend(bytes(offset - len(expected)))
                 expected.extend(bytes.fromhex(data))
-            flags = []
-            if group in aspects:
-                flags = ["-DMODE=1", "-DASP_LO=0x3fdf0123", "-DASP_RANGE=0x91a2c", "-DTARGET=" + aspects[group]]
+            flags = ["-DTARGET=" + aspects[group]] if group in aspects else []
             out = Path(tmp) / f"{group}-{indices[0]}.bin"
-            subprocess.run(["nasm", "-f", "bin", *flags, "-o", out, SRC / (name + ".asm")], check=True)
+            subprocess.run(["nasm", "-f", "bin", *nasm, *flags, "-o", out, source_of(folder, name)], check=True)
             if out.read_bytes() != expected:
                 raise SystemExit(f"{name}.asm differs from {group} at {base:#x}")
-        source = (SRC / "vipatch.c").read_text(encoding="utf-8")
-        profile = Path(tmp) / "profile.bin"
-        subprocess.run(["nasm", "-f", "bin", "-o", profile, SRC / "asm/ownload.asm"], check=True)
-        expected = bytes.fromhex(source.split('char OL_HEX[] = "', 1)[1].split('"', 1)[0])
-        if profile.read_bytes() != expected or len(expected) > 128:
-            raise SystemExit("Game layout differs from the embedded version or exceeds its reservation")
-        arrays = [("blank2", "RI_BLANK_CODE"), ("ri_stay", "RI_STAY_CODE")]
-        for name, symbol in arrays:
-            body = source.split(f"uint8_t {symbol}[", 1)[1].split("};", 1)[0]
-            expected = bytes(int(b, 16) for b in re.findall(r"0x[\da-fA-F]+", body))
-            out = Path(tmp) / f"{name}.bin"
-            subprocess.run(["nasm", "-f", "bin", "-o", out, SRC / "asm" / (name + ".asm")], check=True)
+        # code the payload writes itself: the loader in shared.h, the radio's two in data_radio.h
+        blobs = [("asm/ownload", bytes.fromhex(re.search(r'char OL_HEX\[\] = "([0-9a-f]+)"', header)[1]))]
+        if len(blobs[0][1]) > 128:
+            raise SystemExit("ownload: larger than its reservation")
+        for name, symbol in [("asm/blank2", "RI_BLANK_CODE"), ("asm/ri_stay", "RI_STAY_CODE")]:
+            m = re.search(rf"uint8_t {symbol}\[\d+\] = \{{(.*?)\}};", header, re.S)
+            if m:
+                blobs.append((name, bytes(int(b, 16) for b in re.findall(r"0x[\da-fA-F]+", m[1]))))
+        for name, expected in blobs:
+            out = Path(tmp) / "blob.bin"
+            subprocess.run(["nasm", "-f", "bin", *nasm, "-o", out, source_of(folder, name)], check=True)
             if out.read_bytes() != expected:
-                raise SystemExit(f"{name}.asm differs from {symbol}")
+                raise SystemExit(f"{name}.asm differs from the bytes in {folder}")
         if compiled:
-            check_gyro(Path(tmp), header)
-            check_undress(Path(tmp), header)
-    print(f"assembly: {len(specs) + len(arrays) + 1} outputs match embedded bytes")
+            link = game_addr.ld(folder)
+            if body(header, "gGY") is not None:
+                check_gyro(Path(tmp), header, link)
+            if body(header, "gNC") is not None:
+                check_undress(Path(tmp), header, link)
+    print(f"assembly {Path(folder).name}: {checked + len(blobs)} outputs match embedded bytes")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiled", action="store_true", help="also compare the C parts (gyro, undress), which depend on the compiler")
-    check_asm(parser.parse_args().compiled)
+    parser.add_argument("folders", nargs="*", type=Path)
+    args = parser.parse_args()
+    for folder in args.folders or games():
+        check_asm(folder, args.compiled)

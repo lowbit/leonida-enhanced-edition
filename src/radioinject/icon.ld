@@ -1,14 +1,14 @@
-IC      = 0xE6E2E50;
+IC      = RI_IC;
 IN      = 0xE802CA0;
-FACTORY = 0x8E418B0;
-GETTEX  = 0x8E51250;
+FACTORY = RI_IMAGE_CREATE;
+GETTEX  = RI_IMAGE_TEXTURE;
 ENTRY(icon_hook)
 SECTIONS {
-  /* See src/port/caves.map for the icon reservation. */
-  . = 0x8ECAE70;
+  /* See the build's caves.map for the icon reservation. */
+  . = RI_ICONHOOK;
   .text : { *(.text.0hook) *(.text*) }
-  ASSERT(. <= 0x8ECAFE0, "icon hook too big")
-  . = 0xE6E2E80;
+  ASSERT(. <= RI_ICONHOOK_END, "icon hook too big")
+  . = RADIO_STATE + 0x80;
   .rodata : { *(.rodata*) *(.data*) *(.bss*) *(COMMON) }
   ASSERT(SIZEOF(.rodata) == 0, "no constants in memory")
   /DISCARD/ : { *(.eh_frame*) *(.comment) *(.note*) }

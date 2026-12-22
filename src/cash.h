@@ -30,10 +30,6 @@
 #define CA_ST      0xE803A80u            /* hook state, struct ca_st */
 #define CA_AL_ST   0xE81C100u            /* asm/cash_alloc.asm state, struct ca_al */
 #define CA_KP_ST    0xE81C300u            /* asm/cash_keypad.asm state, struct ca_kp */
-#define CA_KB_TEXT  0xC2D8A1Cu            /* caves:ignore: the game's keyboard: the text typed (UTF-16) */
-#define CA_KB_STATE 0xC2D961Cu            /* caves:ignore: struct ca_kb */
-#define CA_SYS_PAD  0xDF82648u            /* caves:ignore: u8, the system has the pad (bit 31 of its data, CPad 0x838A0F2) */
-#define CA_GOT     0xA346878u            /* GOT slot of scePadReadState (gta6re/atlas/imports.csv) */
 /* hq-cash-control (read at 3fc2822, its 1.1.7) has no 01.003.001 build: every address in it is 01.002.001's, so no
    fixed address of its state can be checked here. From 1.1.3 on it keeps that state (magic "CASH" at +0) in its own
    memory block and points scePadReadState's GOT slot at its pad hook, block +0x100. ca_hq_running follows that layout:
@@ -41,10 +37,7 @@
    another mod's hook in front of HQ's it is not seen (the README says not to run the two together). */
 #define CA_HQ_MAGIC 0x48534143u
 #define CA_HQ_HOOK  0x100u                /* its pad hook's offset in its block (CASH_OWN_PAD_OFF) */
-#define CA_HEAP_PTR 0xE6E1AD0u           /* caves:ignore: the game's u64 script heap pointer, below the bss tail */
-#define CA_HEAP_SZ  0xE6E1B08u           /* caves:ignore: its size (default 0xD00000) */
 #define CA_NURSERY  0x200000u             /* the heap's first 2 MB: new objects, moved out by the next clean-up */
-#define CA_MOD_VT   0xA208DC0u            /* vtable of a script module */
 #define CA_MOD_VA   0x080414000000ull     /* the UI module where it usually is */
 #include "cash_picker.h"
 #define CA_GAP_MS 35                      /* after the game made a step, before the next one */
@@ -67,11 +60,10 @@
 #define CA_REST_MS 1000                   /* between two heap searches; class searches start with it and double */
 #define CA_REST_MAX 8000
 #define CA_MOVES_MS 60000                 /* a new object that disappears in this time may have been moved */
-#define CA_CLOCK   0xE6B5D30u            /* caves:ignore: the game's i32 clock in ms (native 0x6AE6170, the ATM counts by it) */
 /* Game paused: byte 1 of ui_time_flags (gta6re/atlas/input-ui.md 0xAD0E3DC; bit 0x100) is set with the pause menu
    and with the PS button's menu (console 2026-12-18: picker 0x000, pause menu 0x10C, PS menu 0x100). The picker
    takes no input then: its keys go back to the game and no step is made. */
-#define CA_PAUSED  (0xAD0E3DCu + 1)
+#define CA_PAUSED  (UI_TIME_FLAGS + 1)
 
 struct ca_st {                            /* asm/cash_pad.asm state */
     uint64_t next;                        /* +0x00 what the GOT slot held */

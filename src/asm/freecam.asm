@@ -48,14 +48,12 @@ org CAVE
         vmovd   %1, r10d
 %endmacro
 
-%define PAD0      0xDF7FCB0
-%define PAD_NEXT  0xDF813C8     ; qword operand of the replaced H_PAD instruction
-%define GCAM      0xD7427B0     ; game camera frame: right, forward, up, pos
-%define FRAME_US  0xE2DA8A0
-%define S         0xE6E3E00
+%define PAD_NEXT  FC_PAD_NEXT     ; qword operand of the replaced H_PAD instruction
+%define GCAM      FC_GCAM         ; game camera frame: right, forward, up, pos
+%define S         FC_S
 
-%define RET_PAD   0x8386FDA
-%define RET_CAM   0x97B8A3
+%define RET_PAD   FC_BACK_PAD
+%define RET_CAM   FC_BACK_CAM
 
 ; S layout
 %define ST_ON     0x00          ; u32 freecam on

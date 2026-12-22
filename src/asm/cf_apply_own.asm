@@ -8,10 +8,10 @@ BITS 64
 ORG 0xE801100
 %define CF_OWN_IDX 0xE8011F0
 %define CF_OWN_STR 0xE8011F4
-%define OV_IDX     0xD6B8084
-%define OV_ON      0xD6B808C
-%define MODS_PTR   0xD6B2BC0
-%define MODS_N     0xD6B2BC8
+%define OV_IDX     CF_OV_IDX
+%define OV_ON      CF_OV_ON
+%define MODS_PTR   CF_MODS_PTR
+%define MODS_N     CF_MODS_N
 %define R(a) [rel $$ + ((a) - 0xE801100)]
     mov eax, R(CF_OWN_IDX)
     test eax, eax
@@ -30,12 +30,12 @@ ORG 0xE801100
     jz .after
     vmovss xmm0, R(CF_OWN_STR)
     mov esi, -1
-    call 0x384D7B0                ; as the game's slot path (0x973DDE): push {modifier, strength}
+    call CF_PUSH                ; as the game's slot path (0x973DDE): push {modifier, strength}
 .after:
     cmp byte R(OV_ON), 1
-    je 0x973DE3                   ; slot on: its embedded modifier at the slot strength, as the game does
-    jmp 0x973273
+    je CF_SLOT_ON                   ; slot on: its embedded modifier at the slot strength, as the game does
+    jmp CF_AFTER
 .game:
     cmp byte R(OV_ON), 1
-    je 0x973DB5
-    jmp 0x973273
+    je CF_SLOT_OFF
+    jmp CF_AFTER

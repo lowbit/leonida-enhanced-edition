@@ -2,14 +2,13 @@
    radio borrows it: for the one-shot name capture, the wheel icon's hook, or both at once. Included by vipatch.c. */
 #ifndef LEONIDA_NAMES_SITE_H
 #define LEONIDA_NAMES_SITE_H
+#include "data_radio.h"
 
 #define NAMES_CODE  0xE818800u     /* own memory block, a line of g_names */
 #define CAP_CAVE    0xE802300u     /* own memory block */
-#define CAP_SITE    0x1E19C40u
-#define RI_ICONHOOK 0x8ECAE70u     /* stays in the eboot cave: moved to the own block, the game closed when the wheel was scrolled (console 2026-12-02); it starts a game thread (icon_worker) */
-static const uint8_t CAP_SITE_PAY[8] = { 0xe9, 0xbb, 0xeb, 0x9f, 0x0c, 0x90, 0x90, 0x90 };   /* payload names jump */
-static const uint8_t CAP_SITE_NEW[8] = { 0xe9, 0xbb, 0x86, 0x9e, 0x0c, 0x90, 0x90, 0x90 };   /* site -> CAP_CAVE */
-static const uint8_t CAP_SITE_ICON[8] = { 0xe9, 0x2b, 0x12, 0x0b, 0x07, 0x90, 0x90, 0x90 };  /* site -> RI_ICONHOOK */
+static const uint8_t CAP_SITE_PAY[8] = { JMP5(CAP_SITE, NAMES_CODE), 0x90, 0x90, 0x90 };   /* payload names jump */
+static const uint8_t CAP_SITE_NEW[8] = { JMP5(CAP_SITE, CAP_CAVE), 0x90, 0x90, 0x90 };   /* site -> CAP_CAVE */
+static const uint8_t CAP_SITE_ICON[8] = { JMP5(CAP_SITE, RI_ICONHOOK), 0x90, 0x90, 0x90 };  /* site -> RI_ICONHOOK */
 
 #define RI_ICONNEXT 0xE802CA0u     /* own memory block: u64 the cave behind the icon hook, u64 sceKernelUsleep (icon.c struct IN) */
 

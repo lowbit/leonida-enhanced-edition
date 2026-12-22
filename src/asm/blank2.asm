@@ -4,7 +4,7 @@
 BITS 64
 %define CAVE 0xE802400
 ORG CAVE
-    mov rax, [rel $$ + (0xE6E2E78 - CAVE)]
+    mov rax, [rel $$ + (RI_BLANK_ST - CAVE)]
     cmp rdi, rax
     je .none
     mov rax, [rel $$ + (0xE802438 - CAVE)]

@@ -1,6 +1,6 @@
 """Check and relocate v1.2.0 LEONIDA tab data for 01.003.001, offline only.
 
-Usage: python3 -B src/port/layout.py OLD_PATCHES_H SITES_CSV [--verify NEW_PATCHES_H | --write NEW_PATCHES_H | --emit]
+Usage: python3 -B src/port/layout.py OLD_PATCHES_H SITES_CSV [--verify DATA_TAB_H | --write DATA_TAB_H | --emit]
 Use - for OLD_PATCHES_H to read the source from git show v1.2.0:src/patches.h.
 The expected tab data is the relocated v1.2.0 data with the 2.0.0 rows of
 tabrows.py applied. --verify compares a header's tab records, row defines and
@@ -19,14 +19,16 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
-from check_caves import TARGET_ZONES, check, load_map
+from check_caves import check, load_map, zones
 import tabrows
 
+TARGET = HERE.parent / "game" / "01.003.001"
+TARGET_ZONES = zones(TARGET)
 BASE = 0x400000
 OWNER = "Unlock hidden settings"
 LINE = re.compile(r'\{(0x[\da-f]+),\s*(\d+),\s*"([\da-f]+)",\s*"([\da-f]+)"\}')
 DEFINE = re.compile(r'^(#define (?:OWNTOG_(?:TITLE|VAL)_\d+|OWN_VAL_[A-F0-9]{8})\s+)0x([A-F0-9]+)u', re.M)
-# Hash the 57 source records, not line numbers or the other features in patches.h.
+# Hash the 57 source records, not line numbers or the other features in 1.2.0's patches.h.
 ORIGINAL = "0fc9b367a509044682f51cc785b0b0768d98ad52117f4306d305bfbd98b0ef1d"
 # Only these game targets were checked for this build. A scan of a different
 # build can have identical old RVAs and still resolve to unrelated globals.
@@ -113,7 +115,7 @@ def omit_world_labels(data):
 
 def relocate(source, sites):
     """Return a partial header for comparison, without writing to either input."""
-    reservations, errors = load_map(HERE / "caves.map", TARGET_ZONES)
+    reservations, errors = load_map(TARGET)
     before, sep, tail = source.partition("g_names[] = {")
     body, end, after = tail.partition("};")
     data = {}

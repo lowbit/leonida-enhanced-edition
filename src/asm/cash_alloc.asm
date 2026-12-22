@@ -13,7 +13,7 @@ BITS 64
 DEFAULT REL
 %define CAVE  0xE81C000
 %define STATE 0xE81C100
-%define ALLOC 0xDD9F20
+%define ALLOC CA_AL_ALLOC
 ORG CAVE
 %define R(x)  ($$ + ((x) - CAVE))      ; an RVA as a RIP-relative operand (ORG is the cave's RVA)
 

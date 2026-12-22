@@ -2,6 +2,7 @@
    Each decision uses one complete, consistent sample from the same game. */
 #ifndef LEONIDA_WEATHER_H
 #define LEONIDA_WEATHER_H
+#include "data_world.h"
 
 #include <stdint.h>
 #include <string.h>
@@ -137,9 +138,6 @@ static void wf_applied(struct wf_state *s, enum wf_action action) {
     }
 }
 
-/* 01.003.001 selects variable 504 at 0x7BA88F9 for type +0x0C.
-   The previous build used 500, which is a different variable now. */
-#define RF_RAIN_VAR 504u
 #define RF_RAIN_NAME 0x54a69840u
 #define RF_OVERCAST_NAME 0xbb898d2du
 #define RF_RAIN_CLOUD 0xd1171f87u

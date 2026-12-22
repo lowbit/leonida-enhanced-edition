@@ -27,7 +27,7 @@
 #include "resample.h"                           /* band-limited resampler (lowbit, PR #173) */
 #include "../svc/vr_inject.h"
 #include "onion/proc_dmap.h"
-#include "../../this_build.h"                    /* title IDs and the code check the payload uses */
+#include "this_build.h"                    /* title IDs and the code check the payload uses */
 
 #define DIR_      "/data/leonida-ee/radio"
 #define LOCK_PORT 9118
@@ -497,9 +497,8 @@ static int poll_cmd(void) {
 
 // ---------------- the game: "in a vehicle" (GTA VI PPSA38500 v01.003.001) ----------------
 // The vehicle lookup at 0x6A10D4A calls 0x106D0. Live field validation is pending.
-#define RVA_ECS_STR  0xDC0927Cu   // u32 component slots per entity
-#define RVA_ECS_WRD  0xDC09288u   // u16 component index per (entity, slot)
-#define RVA_ECS_TBL  0xDC09298u   // {base +0, stride +8} at +0x470/+0x478 for slot 0x47
+#define RVA_ECS_WRD  (ENTITY_POOL + 0x0Cu)   // u16 component index per (entity, slot)
+#define RVA_ECS_TBL  (ENTITY_POOL + 0x1Cu)   // {base +0, stride +8} at +0x470/+0x478 for slot 0x47
 #define ECS_SLOT_VEH 0x47
 #define VEH_FLAG_IN  0x20         // component +0x10, vehicle at +0x8A8
 static pid_t g_gpid = -1;
@@ -616,7 +615,6 @@ static void ri_pkt(uint8_t type, const void *data, int bytes) {
    going, so tuning back in lands where the station is now (maybe the next song). Time = the game clock (u32 ms at RVA
    0xACEF23C, last word of the 16-byte update at 0x4380BE3). Recheck pause and slow time in game.
    The car with its engine running keeps taking music, so it never counts as away. */
-#define RVA_GAME_MS 0xACEF23Cu
 static uint32_t g_lb_rpos, g_lb_ms;
 static int g_lb_have, g_lb_away;
 static double g_lb_jump;                        /* > 0: seconds the station moved on while away */
@@ -767,7 +765,7 @@ static int in_vehicle(void) {
     uint16_t w = 0;
     if (!grd(g_gbase + RADIO_PED, &ped, 8) || !ped || !grd(ped + 0x9C, &id, 4)) return -1;
     if ((id & 0x3E0000) != 0x60000) return -1;
-    if (!grd(g_gbase + RVA_ECS_STR, &slots, 4) || !grd(g_gbase + RVA_ECS_WRD, &words, 8) || !words) return -1;
+    if (!grd(g_gbase + ENTITY_POOL, &slots, 4) || !grd(g_gbase + RVA_ECS_WRD, &words, 8) || !words) return -1;
     uint32_t idx = (id & 0x1FFFF) * slots + ECS_SLOT_VEH;
     if (!grd(words + (uint64_t)idx * 2, &w, 2)) return -1;
     if (w == 0xFFFF) return 0;                 // no such component: on foot

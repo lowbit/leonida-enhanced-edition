@@ -10,24 +10,24 @@
 ; nasm -f bin -o weather_req.bin weather_req.asm
 BITS 64
 %define CAVE     0xE818400
-%define TAKEN    0x14CBC68
-%define BACK     0x14CB4DB
-%define LOCK_    0x1040            ; the game's critical section stubs
-%define UNLOCK_  0xFF0
-%define SETTYPE  0x14C3AA0         ; (type, 0)
-%define SETCLOCK 0x5259190         ; (hour, minute, second)
-%define SCRIPTCS 0xE5D3610
-%define CLOCKCS  0xADD0BE0
-%define NTYPES   0xD6B2440
-%define CUR      0xD6B2750         ; +4 next
-%define SNAP     0xD6B276C         ; u8
-%define TARGET   0xD6B2770         ; +4 f32 total ms, +8 f32 ms left, +0xC f32 progress
-%define CMD      0xD6B2780
-%define FLAGS    0xD6B2784         ; u16
-%define RELPEND  0xD6B2786         ; u8
-%define HOLD     0xD6B2788
-%define PIN      0xD6B278C
-%define BLEND    0xD6B27A8         ; {from, to} types, f32 at, f32 length, f32 time
+%define TAKEN    WR_JE_TAKEN
+%define BACK     WR_JE_NEXT
+%define LOCK_    GAME_LOCK        ; the game's critical section stubs
+%define UNLOCK_  GAME_UNLOCK
+%define SETTYPE  WR_SETTYPE       ; (type, 0)
+%define SETCLOCK WR_SETCLOCK      ; (hour, minute, second)
+%define SCRIPTCS WR_SCRIPTCS
+%define CLOCKCS  WR_CLOCKCS
+%define NTYPES   W_
+%define CUR      WR_CUR           ; +4 next
+%define SNAP     WR_SNAP          ; u8
+%define TARGET   WF_TARGET        ; +4 f32 total ms, +8 f32 ms left, +0xC f32 progress
+%define CMD      WR_CMD
+%define FLAGS    WR_FLAGS         ; u16
+%define RELPEND  WR_RELPEND       ; u8
+%define HOLD     WF_HOLD
+%define PIN      WF_PINNED
+%define BLEND    WR_BLEND         ; {from, to} types, f32 at, f32 length, f32 time
 %define S        0xE818600         ; struct wr_box, world_rows.h
 %define S_WX     S+0x00            ; u32 1 = set, 2 = release, 0 = done
 %define S_TYPE   S+0x04

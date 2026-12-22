@@ -11,5 +11,5 @@ ORG 0xE812000
     vmaxss xmm0, xmm0, [rel $$ + (DM_CH - 0xE812000)]
 .game:
     vucomiss xmm0, xmm1
-    jbe $$ + (0x4FD036F - 0xE812000)
-    jmp $$ + (0x4FD01E6 - 0xE812000)
+    jbe $$ + (DM_NOT_CUT - 0xE812000)
+    jmp $$ + (DM_CUT - 0xE812000)

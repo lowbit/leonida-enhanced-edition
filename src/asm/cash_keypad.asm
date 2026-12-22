@@ -14,10 +14,10 @@ BITS 64
 DEFAULT REL
 %define CAVE   0xE81C200
 %define STATE  0xE81C300
-%define UPDATE 0x244D250
-%define OPEN   0x6E70140
-%define KB_STATE 0xC2D961C              ; 0 open, 1 done, 2 cancelled, 3 failed, -1 none yet
-%define KB_OPEN  0xC2D9620              ; u8, 1 from the dialog's start until the update has closed it
+%define UPDATE CA_KP_UPDATE
+%define OPEN   CA_KP_OPEN
+%define KB_STATE CA_KB_STATE      ; 0 open, 1 done, 2 cancelled, 3 failed, -1 none yet
+%define KB_OPEN  CA_KP_KB_OPEN    ; u8, 1 from the dialog's start until the update has closed it
 ORG CAVE
 %define R(x)  ($$ + ((x) - CAVE))       ; an RVA as a RIP-relative operand (ORG is the cave's RVA)
 

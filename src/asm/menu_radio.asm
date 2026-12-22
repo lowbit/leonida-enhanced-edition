@@ -41,7 +41,7 @@ ORG CAVE
     vmovd ecx, xmm0
     test ecx, ecx
     jle .silent                   ; 0 or negative
-    cmp dword R(0xD66BBB8), 0
+    cmp dword R(MR_RADIO_DISABLED), 0
     jg .silent
     lea r9, R(KEEP)
     lea r8, [rax + 0x340]         ; left and right together
@@ -52,11 +52,11 @@ ORG CAVE
     call .sound
     mov byte R(HEARD), HOLD
 .silent:
-    jmp 0x65B8587
+    jmp MR_LEVEL_BACK
 .sound:                           ; the sound of the handle {u32 id, u16 slot} at r8 goes to the KEEP slot r9, r9 to the next
     mov edi, [r8]
     movzx esi, word [r8 + 4]
-    call 0x11C9340
+    call MR_BY_HANDLE
     xchg [r9], rax
     cmp [r9], rax
     je .same
@@ -74,8 +74,8 @@ ORG CAVE
     or eax, r11d
     and al, 1
     mov byte R(MENU), al
-    cmp byte R(0xE6B5E20), 0
-    jmp 0x18998C6                 ; its jne takes these flags
+    cmp byte R(MR_PAUSE_MENU), 0
+    jmp MR_TIMER3_BACK                 ; its jne takes these flags
 
 ; Audio update, 0x6596E50 (5 B, mov esi, 1): esi is the paused state timer 2 gets if one of the two pause bytes the
 ; menu can set is set. The game calls functions right before this, so the volatile registers are free and the stack is
@@ -88,18 +88,18 @@ ORG CAVE
     cmp byte R(HEARD), 0
     je .paused
     dec byte R(HEARD)
-    mov al, R(0xE6BF620)          ; timer 0 and the two pause bytes: 0 if the world runs
-    or al, R(0xE6B5E20)
-    or al, R(0xE674DB2)
+    mov al, R(MR_WORLD_PAUSED)          ; timer 0 and the two pause bytes: 0 if the world runs
+    or al, R(MR_PAUSE_MENU)
+    or al, R(MR_PAUSE_OTHER)
     jnz .menu
 .seen:
     mov byte R(WAIT), LAG
     jmp .play
 .menu:
-    mov rax, R(0xD61BA08)
+    mov rax, R(MR_FRONTEND)
     cmp dword [rax], 2            ; photo mode is not the menu: paused as in the game
     je .paused
-    call 0xE3A8A0
+    call MR_MENU_OPEN
     or al, R(MENU)
     jnz .seen
     cmp byte R(WAIT), 0
@@ -107,12 +107,12 @@ ORG CAVE
     dec byte R(WAIT)
 .play:
     mov byte R(PLAY), 1
-    movzx esi, byte R(0xE6B5E21)  ; what the game uses when neither byte is set: this one always pauses
-    jmp 0x6596E55
+    movzx esi, byte R(MR_PAUSE_ALWAYS)  ; what the game uses when neither byte is set: this one always pauses
+    jmp MR_UPDATE_BACK
 .paused:
     mov byte R(PLAY), 0
     mov esi, 1
-    jmp 0x6596E55
+    jmp MR_UPDATE_BACK
 
 ; Sound update 0x6CE020, at 0x6CE164 (5 B, movzx eax, byte [rdi+rcx+0x20]): the paused state of the timer of the sound
 ; r11, timer n at rdi + n * 0x20 + 8, rcx = n * 0x20. A paused sound is not updated, and on the first paused update the
@@ -132,12 +132,12 @@ ORG CAVE
     cmp byte R(SWEEP), 0
     jne .stop
 .back:
-    jmp 0x6CE169
+    jmp MR_SOUND_BACK
 .own:
     cmp byte R(PLAY), 0
     je .stop
     cmp byte [rdi + 2 * 0x20 + 0x20], 0
-    je 0x6D0E2B
+    je MR_SOUND_WAS_PAUSED
 .stop:                            ; the radio stopped or moved on with the menu open: this may not be the first paused
     lea r14, [rdi + rcx + 8]      ; update, and a second Pause does nothing
-    jmp 0x6D0E09
+    jmp MR_SOUND_PAUSE

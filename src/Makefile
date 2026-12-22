@@ -1,63 +1,80 @@
 # Leonida Enhanced Edition: everything that ships is built from this repository.
 #
-#   make         -> leonida-ee.elf, after building every part it embeds:
-#                   radio/vi-radio.elf  (radio player, CMake against third_party/onionhen)  -> vi_radio_elf.h
-#                   radio/custom/radiocustom.elf (Custom station tool, nasm + SDK)          -> radiocustom_elf.h
-#                   radioinject/ri.c, icon.c (in-game caves, host gcc/ld/objcopy)          -> ri_cave.h, ri_iconhook.h
-#                   icon/*.rgba (Custom wheel icon)                                         -> ri_icon.h
-#                   and checks the cave map (check_caves.py).
+#   make         -> leonida-ee.elf = main.c (the program start) + one core per version of the game.
+#                   A core is vipatch.c compiled with game/<version>/ on the include path (its patches and addresses),
+#                   with the parts it embeds built for the same version, all in obj/<version>/:
+#                     radio player (CMake against third_party/onionhen)       -> vi_radio_elf.h
+#                     Custom station tool radio/custom/ (nasm + SDK)          -> radiocustom_elf.h
+#                     in-game caves radioinject/ri.c, icon.c (host gcc / ld)  -> ri_cave.h, ri_iconhook.h
+#                   A version whose data_radio.h says HAS_RADIO 0 gets none of them.
+#                   icon/*.rgba (Custom wheel icon)                           -> obj/ri_icon.h, for all
+#                   and checks the cave maps (check_caves.py) and the assembly (port/check_asm.py).
 #   make clean   -> removes every build output.
 #
 # Needs the PS5 Payload SDK (PS5_PAYLOAD_SDK), clang/lld, nasm, xxd, gcc, binutils, cmake, ninja, python3: the image in
-# ../build/Dockerfile has all of them (../build/build.sh runs this Makefile in it). Hand-kept, not generated:
-# patches.h (the patch bytes) and iconpick2.h (icon pick cave, no source).
+# ../build/Dockerfile has all of them (../build/build.sh runs this Makefile in it). Hand-kept, not generated: the patch
+# bytes in game/<version>/.
 include $(PS5_PAYLOAD_SDK)/toolchain/prospero.mk
 CFLAGS := -Wall -Wextra -O2
 ICON ?= icon/custom-icon-flat.rgba
 ONIONHEN := $(CURDIR)/../third_party/onionhen/source
-RADIO_OBJ := $(CURDIR)/obj/radio
 
-GEN := vi_radio_elf.h radiocustom_elf.h ri_cave.h ri_iconhook.h ri_icon.h
+GAMES := $(notdir $(wildcard game/*))
+RADIO_GAMES := $(foreach g,$(GAMES),$(if $(shell grep '^\#define HAS_RADIO 1' game/$(g)/data_radio.h),$(g)))
+radio_parts = $(addprefix obj/$(1)/,vi_radio_elf.h radiocustom_elf.h ri_cave.h ri_iconhook.h)
+RADIO_PARTS := $(foreach g,$(RADIO_GAMES),$(call radio_parts,$(g)))
+SHARED_H := $(wildcard *.h radio/*.h)
 
 all: leonida-ee.elf
 
-leonida-ee.elf: main.c vipatch.c $(wildcard *.h game/*/*) \
-               caves.map port/caves.map check_caves.py port/check_asm.py $(wildcard asm/*.asm hz120/*.asm) $(GEN)
+leonida-ee.elf: obj/main.o $(GAMES:%=obj/%/core.o) obj/checked
+	$(CC) $(CFLAGS) -o $@ $(filter %.o,$^)
+
+obj/checked: $(SHARED_H) $(wildcard *.c *.py port/*.py caves.map game/*/* game/*/asm/* asm/* hz120/* gyro/* undress/* radio/custom/* radioinject/*) $(RADIO_PARTS)
 	python3 check_caves.py
 	python3 port/check_asm.py
-	python3 fnv.py --header vi_radio_elf.h radiocustom_elf.h
-	mkdir -p obj
-	$(CC) $(CFLAGS) -c -o obj/main.o main.c
-	$(CC) $(CFLAGS) -Igame/01.003.001 -c -o obj/core.o vipatch.c
-	$(CC) $(CFLAGS) -o $@ obj/main.o obj/core.o
+	$(if $(RADIO_PARTS),python3 fnv.py --header $(filter %_elf.h,$(RADIO_PARTS)))
+	touch $@
 
-ri_icon.h: $(ICON) mk_icon_h.py
-	python3 mk_icon_h.py $(ICON) ri_icon.h
+obj/main.o: main.c $(SHARED_H)
+	mkdir -p $(@D)
+	$(CC) $(CFLAGS) -c -o $@ main.c
 
-ri_cave.h: radioinject/ri.c radioinject/link.ld radioinject/build.sh
-	bash radioinject/build.sh
+obj/ri_icon.h: $(ICON) mk_icon_h.py
+	mkdir -p $(@D)
+	python3 mk_icon_h.py $(ICON) $@
 
-ri_iconhook.h: radioinject/icon.c radioinject/icon.ld radioinject/build_icon.sh
-	bash radioinject/build_icon.sh
+# The player is built in one folder, one version after the other: only its own two sources depend on the version.
+.NOTPARALLEL:
+define game_rules
+obj/$(1)/core.o: vipatch.c $(SHARED_H) $(wildcard game/$(1)/*.h) obj/ri_icon.h $(if $(filter $(1),$(RADIO_GAMES)),$(call radio_parts,$(1)))
+	mkdir -p $$(@D)
+	$(CC) $(CFLAGS) -I. -Igame/$(1) -Iobj/$(1) -Iobj -c -o $$@ vipatch.c
 
-radiocustom_elf.h: radio/custom/radiocustom.elf
-	xxd -i -n radiocustom_elf $< > $@
+obj/$(1)/ri_cave.h obj/$(1)/ri_iconhook.h: $(wildcard radioinject/*) $(wildcard game/$(1)/*.h) game_addr.py
+	mkdir -p $$(@D)
+	bash radioinject/build.sh game/$(1) obj/$(1)
 
-radio/custom/radiocustom.elf: radio/custom/radiocustom.c radio/game_data.h game_build.h this_build.h $(wildcard game/*/*.h) proc_rw.h radio/custom/offcave.asm radio/custom/skipcave.asm radio/custom/build.sh
-	bash radio/custom/build.sh
+obj/$(1)/radiocustom.elf: $(wildcard radio/custom/*) $(wildcard game/$(1)/*.h) $(SHARED_H) game_addr.py
+	mkdir -p $$(@D)
+	bash radio/custom/build.sh game/$(1) obj/$(1)
 
-vi_radio_elf.h: radio/vi-radio.elf
-	xxd -i -n vi_radio_elf $< > $@
+obj/$(1)/vi-radio.elf: radio/CMakeLists.txt $(SHARED_H) $(wildcard game/$(1)/*.h radio/player/*.[ch] radio/svc/*.[ch] radio/third_party/*)
+	mkdir -p $$(@D)
+	$(PS5_PAYLOAD_SDK)/bin/prospero-cmake -S $(ONIONHEN) -B $(CURDIR)/obj/radio -G Ninja -DCMAKE_BUILD_TYPE=Release \
+	  -DPS5_PAYLOAD_SDK=$(PS5_PAYLOAD_SDK) -DVI_PATCH_RADIO_DIR=$(CURDIR)/radio -DLEONIDA_GAME_DIR=$(CURDIR)/game/$(1) >/dev/null
+	ninja -C $(CURDIR)/obj/radio vi_radio
+	cp $(CURDIR)/obj/radio/bin/vi-radio.elf $$@
 
-radio/vi-radio.elf: radio/CMakeLists.txt radio/game_data.h game_build.h this_build.h $(wildcard game/*/*.h) $(wildcard radio/player/*.[ch] radio/svc/*.[ch] radio/third_party/*)
-	$(PS5_PAYLOAD_SDK)/bin/prospero-cmake -S $(ONIONHEN) -B $(RADIO_OBJ) -G Ninja -DCMAKE_BUILD_TYPE=Release \
-	  -DPS5_PAYLOAD_SDK=$(PS5_PAYLOAD_SDK) -DVI_PATCH_RADIO_DIR=$(CURDIR)/radio >/dev/null
-	ninja -C $(RADIO_OBJ) vi_radio
-	cp $(RADIO_OBJ)/bin/vi-radio.elf $@
+obj/$(1)/vi_radio_elf.h: obj/$(1)/vi-radio.elf
+	xxd -i -n vi_radio_elf $$< > $$@
+
+obj/$(1)/radiocustom_elf.h: obj/$(1)/radiocustom.elf
+	xxd -i -n radiocustom_elf $$< > $$@
+endef
+$(foreach g,$(GAMES),$(eval $(call game_rules,$(g))))
 
 clean:
-	rm -rf obj leonida-ee.elf $(GEN) radio/vi-radio.elf radio/custom/radiocustom.elf radio/custom/offcave.bin \
-	  radio/custom/offcave.h radio/custom/skipcave.bin radio/custom/skipcave.h \
-	  radioinject/ri.o radioinject/ri.elf radioinject/ri.bin radioinject/icon.o radioinject/icon.elf radioinject/icon.bin
+	rm -rf obj leonida-ee.elf
 
 .PHONY: all clean

@@ -6,16 +6,16 @@
 ; emitter +0x3D7) and clears REQP. The payload never writes game heap itself. No calls.
 BITS 64
 %ifndef CAVE
-%define CAVE 0x8ECB700
+%define CAVE OFF_CAVE_AT
 %endif
 ORG CAVE
 %define B(a) [rel $$ + ((a) - CAVE)]
-%define REQP 0xE6E2F00   ; u64 emitter (0 = nothing to do)
-%define REQV 0xE6E2F08   ; u32 value for emitter +0x200
-%define DONE 0xE6E2F0C   ; u32 requests written
-%define CNT  0xE6E2F10   ; u32 frames (alive check)
-%define NEXT 0x8386FFD
-%define RDIP 0xDF813D0
+%define REQP OFF_REQP             ; u64 emitter (0 = nothing to do)
+%define REQV OFF_REQV             ; u32 value for emitter +0x200
+%define DONE OFF_DONE             ; u32 requests written
+%define CNT  OFF_COUNT            ; u32 frames (alive check)
+%define NEXT OFF_NEXT
+%define RDIP OFF_RDIP
 
 entry:
     push rax

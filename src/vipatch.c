@@ -27,7 +27,6 @@
 #include <ps5/kernel.h>
 #include <ps5/klog.h>
 #include "colorfilter.h"   /* before patches.h: Color filter types (PR #105, SoftCastleCode) */
-#include "label_text.h"    /* radio-wheel label match, shared with tests/test_label_text.c */
 #include "patches.h"
 #include "this_build.h"
 #include "leonida.h"
@@ -124,8 +123,6 @@ enum { S_ORIG, S_DONE, S_MIXED, S_FAIL };
    and its menu objects in the BSS tail. */
 #define TAB_LO      0xE804EC0u
 #define TAB_HI      0xE80B000u   /* caves:ignore: exclusive upper bound (src/port/tabrows.py TAB_END) */
-#define BSS_TAIL_LO 0xE6E1DA8u   /* caves:ignore: bounds of the bss tail, compared against only */
-#define BSS_TAIL_HI 0xE6E4000u   /* caves:ignore */
 /* A tab line in the bss tail is one of the menu objects (104 B: list links, the game's item vtable, two pointers into
    our row records) or a pointer list of them; the 2.0.0 rows' menu objects (104 B) are in the own block. The game links
    them into its settings menu, so it may write their other fields once the tab is used. Such a line is ours when every
@@ -147,8 +144,13 @@ static int tab_obj_ours(const struct pline *l, const uint8_t *cur, const uint8_t
 }
 /* Custom radio's "current track" site: the group's bytes jump to the notrack cave; once the radio runs, ri_song moves
    it on to RI_BLANK (0xE802400, own memory block). Both are ours (a payload restart mid-game finds the second). */
-#define NOTRACK_SITE 0xF9C0B0u
-static const uint8_t RI_BLANK_JMP[7] = { 0xe9, 0x4b, 0x63, 0x86, 0x0d, 0x90, 0x90 };  /* site -> RI_BLANK */
+#if HAS_RADIO
+#define RI_BLANK 0xE802400u   /* asm/blank2.asm */
+static const uint8_t RI_BLANK_JMP[7] = { JMP5(NOTRACK_SITE, RI_BLANK), 0x90, 0x90 };
+static int track_moved_on(const struct pline *l, const uint8_t *cur) { return l->rva == NOTRACK_SITE && l->n == 7 && !memcmp(cur, RI_BLANK_JMP, 7); }
+#else
+static int track_moved_on(const struct pline *l, const uint8_t *cur) { (void)l; (void)cur; return 0; }
+#endif
 static uint32_t g_odd_rva;    /* group_state: first line neither original nor ours (log of a mixed group) */
 static int group_state(uint64_t base, const struct pgroup *g) {
     int orig = 0, done = 0;
@@ -160,7 +162,7 @@ static int group_state(uint64_t base, const struct pgroup *g) {
         if (phys_rw(base + l->rva, cur, l->n, 0)) return S_FAIL;
         if (!memcmp(cur, o, l->n)) orig++;
         else if (!memcmp(cur, nw, l->n) || (g->l == g_names && tab_obj_ours(l, cur, nw)) ||
-                 (g->l == gCRG && l->rva == NOTRACK_SITE && l->n == 7 && !memcmp(cur, RI_BLANK_JMP, 7))) done++;
+                 (g->l == gCRG && track_moved_on(l, cur))) done++;
         else if (!g_odd_rva) g_odd_rva = l->rva;
     }
     return orig == g->n ? S_ORIG : done == g->n ? S_DONE : S_MIXED;
@@ -180,8 +182,6 @@ static int apply_group(uint64_t base, const struct pgroup *g) {
 
 /* ------------------------------------------------------------ FOV: /data/leonida-ee/fov.txt, applied live */
 #define FOVCFG   DIR_ "/fov.txt"
-#define FOV_S    0xE6E3F80u     /* u32 percent, third person (0 = not set) */
-#define FOV_SFP  0xE6E3F88u     /* u32 percent, first person */
 #define FOV_MIN  30
 #define FOV_MAX  400
 static int keyis(const char *k, const char *w) {   /* case-insensitive prefix match (no strncasecmp import) */
@@ -249,10 +249,6 @@ static int fov_write(int t, int p) {               /* two u32 writes + read back
 #define OWN_TEST  0xE83F000u                  /* exec test stub (13 B), its counter at +0x100 (last page of the block) */
 #define OWN_MARK  0xE83F200u                  /* u64 OWN_MAGIC: written only after a passed exec test in this game */
 #define OWN_MAGIC 0x4b4f4b434f4c424full       /* "OBLOCKOK" */
-#define OL_CAVE   0x8ECA500u                  /* asm/ownload.asm */
-#define OL_SITE   0x8389FC2u                  /* CPad::Update after scePadReadState (the Gyro aim site) */
-#define OL_S      0xE6E1E00u                  /* {u64 mmap, u32 req, u32 prot, u64 result} */
-static const char OL_HEX[] = "5051b801000000b903000000f00fb10df47881055958755b50515256574150415141524153554889e54883e4f0488d3dcc5a9305be000004008b15cd788105b9125000004983c8ff4531c9ff15af788105488905b8788105c705a6788105020000004889ec5d415b415a415941585f5e5a595883bbb005000000e94afa4bff";
 static const uint8_t OL_ORIG[7] = { 0x83, 0xbb, 0xb0, 0x05, 0x00, 0x00, 0x00 };   /* cmp dword [rbx+0x5b0], 0 */
 static int g_own;                             /* 1 = the block is in this game process */
 static int g_tab_ready, g_stations_ready;     /* corresponding group confirmed in this game */
@@ -425,11 +421,10 @@ static int own_ensure(pid_t pid, uint64_t base) {
     return g_own = 1;
 }
 
-#define W_         0xD6B2440u      /* type count, cloud count at +4, type array pointer at +0x38 */
 
 static uint64_t settings_obj(void) {
     uint64_t p = 0, o = 0;
-    if (phys_rw(g_base + 0xE68BC40u, &p, 8, 0) || !p || phys_rw(p + 8, &o, 8, 0)) return 0;
+    if (phys_rw(g_base + GAME_SETTINGS, &p, 8, 0) || !p || phys_rw(p + 8, &o, 8, 0)) return 0;
     return o;
 }
 static int row_here(uint32_t rva, uint32_t key) { uint32_t w = 0; return !phys_rw(g_base + rva, &w, 4, 0) && w == key; }
@@ -455,7 +450,10 @@ static const struct vtog TOG[] = {
 static int g_tog_last[16] = { -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 };
 static int cfg_index(const char *name) { for (int i = 0; i < (int)(sizeof GROUPS / sizeof GROUPS[0]); i++) if (!strcmp(GROUPS[i].name, name)) return i; return -1; }
 #include "live_code.h"
+#if HAS_RADIO
 #include "names_site.h"
+#endif
+#include "left_out.h"
 #include "cave_guard.h"
 static int nocase_n(const char *a, const char *b, size_t n) {   /* no strncasecmp import on the PS5 */
     for (size_t i = 0; i < n; i++) { char x = a[i], y = b[i]; if (x >= 'A' && x <= 'Z') x |= 0x20; if (y >= 'A' && y <= 'Z') y |= 0x20; if (x != y || !x) return 0; }
@@ -488,7 +486,7 @@ static void tog_tick(void) {
     for (int i = 0; i < NTOG; i++) {
         const struct vtog *t = &TOG[i];
         int group = cfg_index(t->name);
-        if (group < 0 || !ported(GROUPS[group].l)) continue;
+        if (group < 0 || !supported_setting(&GROUPS[group])) continue;
         if (!row_here(t->title_rva, joaat_l(t->key))) { g_tog_last[i] = -1; continue; }
         if (g_own_pending && lines_in_own(t->l, t->n)) {          /* Gyro aim: its code goes in the own block, made first */
             if (g_tog_last[i] != -2) { lg("%s row: waits for the own memory block", t->name); g_tog_last[i] = -2; }   /* once per menu visit */
@@ -543,8 +541,6 @@ static void tog_tick(void) {
    the shared projection hook 0x173A35C is pointed at the UW cave or back at the FOV cave (rel32 only). Only the first
    switch-on of a session installs the cave (not running yet) and the 8-byte site 0x97C05C (one instruction -> jmp).
    Off = 16:9 (neutral). Everything after the cave is written with the game stopped. */
-#define FOV_HOOK 0x8ECA2C1u
-#define UW_SITE  0x173A35Cu
 static int g_uw_last = -1;
 static int32_t rel5(uint32_t site, uint32_t to) { return (int32_t)(to - (site + 5)); }
 static void uw_tick(void) {
@@ -600,8 +596,6 @@ static void uw_tick(void) {
    The value is kept in /data/leonida-ee/fpfovrow.txt (no file = 0 = Off) and put back into the row at first sight. */
 #define FPFOV_MAX  74u
 #define FPFOV_FILE DIR_ "/fpfovrow.txt"
-#define GAME_FPFOV     0x8ECu          /* settings obj+0x8EC: game's MO_FPS_FOV (uint 0..20, default 13), read only, for the log */
-#define GAME_FPFOV_VEH 0x8F0u          /* obj+0x8F0: MO_FPS_VEH_FOV (uint 0..20, default 10), read only */
 static int g_fpfov_last = -1;
 static uint32_t fpfov_saved(void) {
     FILE *m = fopen(FPFOV_FILE, "r"); int s = 0;
@@ -716,9 +710,6 @@ static void store_tick(void) {                           /* once a second while 
 /* 120 Hz output without PS Patch System: the same method as PS Patch System (illusionyy, Apache-2.0,
    host/shellcode/user_videoout_120hz.cpp): sceVideoOutOpen is hooked, then IsOutputSupported / ConfigureOutput(handle, 15).
    The early screen-open method follows HSgod's research. */
-#define HZ_GOT  0xA346AF8u          /* GOT slot: sceVideoOutOpen */
-#define HZ_CAVE 0x8ECA400u
-#define HZ_S    0xE6E3E80u          /* bss: real, isp, cfg (u64), stat, r1, r2, handle (u32) */
 static int g_hz_state; static int64_t g_hz_t0; static uint32_t g_hz_nre;
 static const char *g_hz_off;   /* why 120 Hz cannot come on in this launch; NULL = it can (or not known yet) */
 static const char HZ_LATE[] = "the payload started after GTA";   /* g_hz_off when the late load itself is the reason */
@@ -780,8 +771,6 @@ static void hz_install(pid_t pid, uint64_t base) {
    and frames are shown for uneven times. Like HSgod's payload (ps5-fpsunlocker-gta6, built-in 120 Hz) the 60 / 61
    constants become 120 / 121 while 120 Hz is on: 120 / 60 = 2 refreshes = even 60 FPS. Only with 60 FPS (40 FPS uses its
    own fixed lock); never when 120 Hz did not come on (60 FPS would become 30). */
-#define FRAME_US  0xE2DA8A0u
-#define FRAMELOCK 0xE6D8228u        /* u8 requested frame lock, 0xFF = auto: writing it makes the game redo SetFlipRate */
 static void hz_pacing(void) {
     int g60 = cfg_index("60 FPS"), g40 = cfg_index("40 FPS");
     if (g60 < 0 || !g_on[g60] || (g40 >= 0 && g_on[g40])) { lg("120 Hz pacing: left stock (60 FPS not the active cap)"); return; }
@@ -883,7 +872,6 @@ static void hz_tick(void) {
 /* Freecam (asm/freecam.asm, R3 + D-pad Left): the cave keeps its state at FC_S (bss tail). Once per game start the
    payload gives it the speed / look values of freecam.txt; when D-pad Up / Down change the speed in game it is saved
    back. On / off is shown as a notification, and the hook counters go to the log (H_CAM has to count every frame). */
-#define FC_S     0xE6E3E00u
 #define FCCFG    DIR_ "/freecam.txt"
 struct fcst { uint32_t on, prev, npad, ncam, ncamon, supp; float yaw, pitch, pos[4], right[4], fwd[4], up[4], speed, look; uint32_t ntog; };
 static int g_fc_init; static uint32_t g_fc_tog; static float g_fc_speed, g_fc_look;
@@ -1084,7 +1072,9 @@ static void gy_tick(void) {
         every = 0; last_f = fa[0]; last_a = fa[1];
     }
 }
+#if HAS_RADIO
 #include "radio_runtime.h"
+#endif
 /* Color filter (PR #105, SoftCastleCode): rows 15 / 16 of the LEONIDA tab (runs/owntab TOG_ROWS) */
 #define CFROW_TITLE_0 OWNTOG_TITLE_15
 #define CFROW_VAL_0   OWNTOG_VAL_15
@@ -1235,35 +1225,9 @@ static void cf_tick(void) {
     else if (ev == CF_EV_ERR) { if (!g_cf_err) lg("Color filter: override slot not readable / writable"); g_cf_err = 1; }
     else g_cf_err = 0;
 }
-#include "weather_runtime.h"
-#include "world_rows.h"
-#include "water_sun.h"
-
-static int64_t wf_latest_save(void) {   /* newest sdimg_SAVEDATASARC* mtime across all users, 0 if none */
-    int64_t newest = 0;
-    DIR *home = opendir("/user/home");
-    if (!home) {
-        if (!(g_wf_logged & 1)) lg("Weather fix: /user/home cannot be read, so saves are not seen (only the whole-day rule)");
-        g_wf_logged |= 1;
-        return 0;
-    }
-    for (struct dirent *u; (u = readdir(home));) {
-        char dir[160], path[320];
-        if (u->d_name[0] == '.') continue;
-        snprintf(dir, sizeof dir, "/user/home/%s/savedata_prospero/%s", u->d_name, g_gta_title);
-        DIR *d = opendir(dir);
-        if (!d) continue;
-        for (struct dirent *e; (e = readdir(d));) {
-            struct stat st;
-            if (strncmp(e->d_name, "sdimg_SAVEDATASARC", 18)) continue;
-            snprintf(path, sizeof path, "%s/%s", dir, e->d_name);
-            if (!stat(path, &st) && st.st_mtime > newest) newest = st.st_mtime;
-        }
-        closedir(d);
-    }
-    closedir(home);
-    return newest;
-}
+#if HAS_WORLD
+#include "world.h"
+#endif
 /* Smooth steering: the stick store site must hold the original bytes or ours; anything else (another mod's hook) is
    left alone, as for other groups. */
 static int ss_apply(void) {
@@ -1278,7 +1242,9 @@ static int ss_apply(void) {
     }
     return 0;
 }
+#if HAS_CASH
 #include "cash.h"   /* ATM cash steps: ca_on (own_tick, atm_set), ca_off (atm_set), ca_tick / ca_fast (game_loop) */
+#endif
 /* ------------------------------------------------------------ the 2.0.0 option rows (src/port/tabrows.py)
    Every option has a row in the LEONIDA tab, so nobody needs settings.txt. A start row shows and sets what settings.txt
    holds for the next game start (g_cfg); this game's g_on stays as it was applied. A live row shows what is in the game
@@ -1288,7 +1254,7 @@ static int ss_apply(void) {
 static const struct pgroup *group_named(const char *name) { int i = cfg_index(name); return i < 0 ? NULL : &GROUPS[i]; }
 static int live_get(const char *name) {
     const struct pgroup *g = group_named(name);
-    return g && g->n && ported(g->l) ? live_state(g->l, g->n) : -1;
+    return g && g->n && supported_setting(g) ? live_state(g->l, g->n) : -1;
 }
 static int live_set(const char *name, int on) {
     const struct pgroup *g = group_named(name);
@@ -1324,6 +1290,7 @@ static int sn_set(int v) {
     if (!r && v) phys_rw(g_base + ST_COUNT, &g_store_count, 4, 0);
     return r;
 }
+#if HAS_CASH
 static int atm_get(void) { return g_own ? g_ca.on && !g_ca.hq : -1; }
 static int atm_set(int v) {
     if (!g_own) return -1;
@@ -1339,29 +1306,16 @@ static int atm_set(int v) {
     }
     return 0;
 }
+#endif
 static int kpr_get(void) { return g_own ? live_get("Cash keypad") : -1; }
 static int kpr_set(int v) { return live_set("Cash keypad", v); }
 static int gdr_get(void) { return live_get("Gore dead bodies"); }
 static int gdr_set(int v) { return live_set("Gore dead bodies", v); }
 static int exr_get(void) { return live_get("Explosion dismemberment"); }
 static int exr_set(int v) { return live_set("Explosion dismemberment", v); }
+#if HAS_CLOTHES
 #include "clothes.h"
-static int wfr_get(void) { int i = cfg_index("Weather fix"); return i < 0 ? -1 : g_on[i]; }
-static int wfr_set(int v) {
-    int i = cfg_index("Weather fix");
-    if (i < 0) return -1;
-    if (v) wf_reset();                                     /* from scratch: the next sample counts as a load */
-    g_on[i] = v;
-    return 0;
-}
-static int rfr_get(void) { int i = cfg_index("Rain fix"); return i < 0 ? -1 : g_on[i]; }
-static int rfr_set(int v) {
-    int i = cfg_index("Rain fix");
-    if (i < 0) return -1;
-    g_on[i] = v;
-    if (v) rf_reset(); else rf_undo();                     /* rf_undo logs what it could not put back */
-    return 0;
-}
+#endif
 /* Menu Music row: 0 the game's, 1 off (gMM), 2 the radio plays on (gMM and the hooks gMR) */
 #define MR_N (int)(sizeof gMR / sizeof gMR[0])
 #define MR_S 0xE824200u                                /* asm/menu_radio.asm: u8 HEARD, MENU, SWEEP, PLAY, WAIT, 3 pointers KEEP */
@@ -1568,7 +1522,7 @@ static void dm_tick(void) {
 }
 static void rows_tick(void) {
     tog_tick();
-    uw_tick();
+    if (IS_HERE(gW21)) uw_tick();
     orow_tick();
     world_tick();
 }
@@ -1713,11 +1667,11 @@ static void own_tick(void) {
 static void fov_tick(void) {
     int t, p;
     if (g_tab_ready) fpfov_tick();
-    if (ported(gSN)) store_tick();
+    if (IS_HERE(gSN)) store_tick();
     fov_read(&t, &p);
     if (g_tab_ready) { rows_tick(); tpfov_tick(t); }
-    if (g_own) { dm_tick(); nc_tick(); }
-    if (ported(gGY) && g_own) gy_tick();
+    if (g_own) { if (IS_HERE(gDM)) dm_tick(); nc_tick(); }
+    if (IS_HERE(gGY) && g_own) gy_tick();
     if (!g_game || !g_cave || (t == g_mem_t && p == g_mem_p)) return;
     int first = !g_mem_t, tch = t != g_mem_t;
     if (!fov_write(t, p)) {
@@ -1730,16 +1684,11 @@ static void game_loop(pid_t pid, uint64_t base, const struct pgroup *fovg) {
     int64_t cave_at = 0;
     const int steering = cfg_index("Smooth steering");
     int steering_seen = 0;
-    g_pid = pid; g_base = base; g_game = 1; g_cave = 0; g_mem_t = g_mem_p = 0; memset(g_tog_last, 0xff, sizeof g_tog_last); memset(g_or_last, 0xff, sizeof g_or_last); g_tpfov_last = g_tpfov_file = -1; g_uw_last = -1; g_dm = g_dm_row = -1; memset(&g_nc, 0, sizeof g_nc); g_nc_ready = 0; g_hz_state = 0; g_hz_nre = 0; g_fc_init = 0; g_gy_init = 0;
-    g_gyr_last = -1; g_fpfov_last = -1; g_rv_last = -1;   /* new game: the rows start empty, put the saved values back */
-    g_rc_state = 0; g_rc_stable = 0; g_rc_obj = 0; g_rc_play = 0; g_rc_cap = 0; g_ri = 0; g_ri_target = 0xFFFF; g_ri_st = 0; g_ri_tries = 0; g_ri_fail_obj = 0; g_ri_fail_count = 0; g_ri_fail_wheel = 0; g_lw_prev = 0; g_lw_prev_veh = 0; g_lw_prev_open = 0; g_lw_n = 0; g_lw_logged = 0; g_kl_logged = 0; g_kl_fixes = 0; g_kl_other_wheel = 0; g_kp_logged = 0; g_kp_repairs = 0; g_rw_seen = 0; g_rw_mm_since = 0; g_rw_custom_veh = 0; g_rw_custom_cur = 0; g_rw_cb = 0; g_rw_note = 0; g_rw_nother = 0; g_rw_entry = -1; g_ri_blank = 0; g_ri_stay = 0; g_lbl_obj = 0; g_lbl_orig = 0; g_lbl_last[0] = 0; g_lbl_on = 0; g_lbl_good = 0; g_lbl_lost = 0; g_lbl_rearms = 0; g_lbl_bad = 0; g_lbl_blips = 0; g_lbl_calls = 0; g_lbl_rearm_t = 0; g_lbl_live_t = 0; g_lbl_ran_t = 0; g_lbl_seen_t = 0; g_ic = 0; g_ic_tex = 0; g_ic_ui = 0; g_ic_img = 0; g_ri_iconkey = 0; g_ip = 0; g_fic_n = 1; g_fold = 0;
-    g_fic_loaded = 0; memset(g_fic_name, 0, sizeof g_fic_name);   /* names from this game's folders.txt only */
-    lv_reset(); memset(&g_sw, 0, sizeof g_sw); memset(g_rbm, 0, sizeof g_rbm); g_rbm_dirty = 1; g_lv_mute = 0xFFFF; g_lv_blankhop = 0;
+    g_pid = pid; g_base = base; g_game = 1; g_cave = 0; g_mem_t = g_mem_p = 0; memset(g_tog_last, 0xff, sizeof g_tog_last); memset(g_or_last, 0xff, sizeof g_or_last); g_tpfov_last = g_tpfov_file = -1; g_uw_last = -1; g_dm = g_dm_row = -1; nc_new_game(); g_hz_state = 0; g_hz_nre = 0; g_fc_init = 0; g_gy_init = 0;
+    g_gyr_last = -1; g_fpfov_last = -1;                   /* new game: the rows start empty, put the saved values back */
+    radio_new_game();
     cf_reset();
-    rf_reset(); g_rf_nundo = 0;
-    wf_reset();
-    world_reset();
-    ws_reset();
+    world_new_game();
     ca_reset();
     g_guard_told = 0;
     for (;;) {
@@ -1759,7 +1708,7 @@ static void game_loop(pid_t pid, uint64_t base, const struct pgroup *fovg) {
         rain_tick();   /* data only, checks the filtered Rain fix setting */
         wf_tick();     /* also checks the filtered Weather fix setting */
         hz_tick();
-        if (ported(gFC)) fc_tick();
+        if (IS_HERE(gFC)) fc_tick();
         if (g_own && !steering_seen && steering >= 0 && g_on[steering]) {
             uint32_t frames = 0;
             if (!phys_rw(g_base + 0xE803888u, &frames, sizeof frames, 0) && frames) {
@@ -1778,23 +1727,23 @@ static void game_loop(pid_t pid, uint64_t base, const struct pgroup *fovg) {
             if (!g_ca.drive) ws_tick();
             if (g_own_gone) { alive = 0; break; }                  /* it closed during the shader search */
             if (!g_own) continue;
-            if (ported(gCA)) ca_fast();
+            if (IS_HERE(gCA)) ca_fast();
             if (g_ca.drive && now_ms() < pad_at) continue;         /* the 50 ms ticks keep their own clock */
             pad_at = now_ms() + 50;
-            if (ported(gCA)) ca_tick();
-            if (g_tab_ready && ported(gCFS) && now_ms() >= cf_at) { cf_at = now_ms() + 100; cf_tick(); }
+            if (IS_HERE(gCA)) ca_tick();
+            if (g_tab_ready && IS_HERE(gCFS) && now_ms() >= cf_at) { cf_at = now_ms() + 100; cf_tick(); }
             if (!g_stations_ready) continue;
             /* LEONIDA > Radio > Radio Volume row -> player "vol N": every 50 ms, so quick presses come one step at a time (#278) */
             if (g_tab_ready) radvol_tick();
             rc_pad();
-            if (g_tab_ready && g_game && g_rc_state == 2 && g_ri == 1) ri_label();   /* new song text within 50 ms (was 250 ms) */
+            if (g_tab_ready && g_game && radio_label_live()) ri_label();   /* new song text within 50 ms (was 250 ms) */
             lv_tick();
             if (now_ms() >= fast_at) { fast_at = now_ms() + 250; rc_fast(); }
         }
         if (!alive) break;
     }
     g_game = g_cave = 0; g_mem_t = g_mem_p = 0; g_own = g_own_pending = g_own_tries = g_own_mapped = g_own_claimed = g_own_gone = 0;
-    if (g_rc_play) { player_cmd("pause"); g_rc_play = 0; lg("Radio: game closed while Custom played: player pause"); }
+    radio_game_closed();
     lg("GTA VI closed: waiting for the next launch");
 }
 
@@ -1803,7 +1752,7 @@ static int patch_game(uint64_t base, int n) {
     g_own = g_own_pending = 0; g_own_tries = g_own_mapped = g_own_claimed = g_own_gone = 0; g_own_last_n = -1;
     for (int i = 0; i < n; i++)
         if (g_on[i] && in_own(&GROUPS[i])) g_own_pending = 1;
-    if (dm_saved()) g_own_pending = 1;                  /* Dismemberment has no settings.txt line */
+    if (IS_HERE(gDM) && dm_saved()) g_own_pending = 1;                  /* Dismemberment has no settings.txt line */
     if (ws_needs_block(base)) g_own_pending = 1;        /* its mark is there, but none of its code */
     names_site_reset(base);                             /* also with Custom radio off: an earlier run may have left its jump */
 
@@ -1925,7 +1874,7 @@ static void run_game(pid_t pid, uint64_t base) {
     g_cfg_mtime = -1;                    /* cfg_follow reads it once more: the lines load_config added */
     for (int i = 0; i < ng; i++) {
         if (g_on[i] && !supported_setting(&GROUPS[i])) {
-            lg("%s: disabled pending port to " GAME_VERSION, GROUPS[i].name);
+            lg("%s: left out, this build does not have it for " GAME_VERSION, GROUPS[i].name);
             g_on[i] = 0;
         }
     }

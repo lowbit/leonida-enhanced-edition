@@ -1,6 +1,7 @@
-"""Check the code lines the LEONIDA rows switch while the game runs, against the 01.003.001 executable.
+"""Check the code lines the LEONIDA rows switch while the game runs, against the
+executable of a version. Groups that version leaves out are skipped.
 
-Usage: python3 -B src/port/check_live.py EBOOT_ELF [PATCHES_H]
+Usage: python3 -B src/port/check_live.py game/<version> EBOOT_ELF
 
 The rows write them with the game's threads stopped (vipatch.c live_write, uw_tick, the colour filter hook), so a
 thread can still be stopped at any instruction boundary inside the instructions a line touches. A line is live safe
@@ -24,6 +25,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 SRC = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(SRC))
+from check_asm import body, headers
+from check_caves import zones
+
 ROW = re.compile(r'\{(0x[\da-f]+),\s*(\d+),\s*"([\da-f]+)",\s*"([\da-f]+)"\}')
 # Every group a LEONIDA row switches while the game runs (TOG and the live OROWS in vipatch.c, uw_tick's Ultrawide
 # lines, the colour filter's hook) with the line indexes the row writes (None: all). gV: the FOV caves return into the
@@ -34,21 +39,18 @@ LIVE = {
     "gV": [0, 1, 5], "gGD": None, "gEXD": None, "gDM": None, "gNC": None, "gWR": None, "gMM": None, "gMR": None,
 }
 
-TAIL = (0x8EC92CC, 0x8ECC000)      # cave_guard.h TEXT_TAIL_LO / HI
-
-
-def to_tail(rva, new):
+def to_tail(rva, new, tail):
     """cave_guard.h site_to_tail"""
-    return (len(new) >= 5 and new[0] in (0xE8, 0xE9) and not TAIL[0] <= rva < TAIL[1]
-            and TAIL[0] <= rva + 5 + struct.unpack_from("<i", new, 1)[0] < TAIL[1])
+    return (len(new) >= 5 and new[0] in (0xE8, 0xE9) and not tail[0] <= rva < tail[1]
+            and tail[0] <= rva + 5 + struct.unpack_from("<i", new, 1)[0] < tail[1])
 
 
-def groups(header):
+def groups(header, tail):
     """LIVE plus the guard's sites (the caves of such a group come along for the check of their way back)."""
-    out = {g: (i, True) for g, i in LIVE.items()}
+    out = {g: (i, True) for g, i in LIVE.items() if body(header, g) is not None}
     for m in re.finditer(r"struct pline (\w+)\[\] = \{(.*?)\n\};", header, re.S):
         rows = ROW.findall(m[2])
-        sites = [i for i, r in enumerate(rows) if to_tail(int(r[0], 16), bytes.fromhex(r[3]))]
+        sites = [i for i, r in enumerate(rows) if to_tail(int(r[0], 16), bytes.fromhex(r[3]), tail)]
         if m[1] not in LIVE and sites:
             out[m[1]] = (sites + [i for i, r in enumerate(rows) if set(r[2]) == {"0"}], False)
     return out
@@ -113,18 +115,16 @@ def containing(tmp, elf, segs, rva, n):
     return start, end
 
 
-def check(elf_path, header_path):
+def check(folder, elf_path):
     elf = Path(elf_path).read_bytes()
     segs = segments(elf)
-    header = Path(header_path).read_text(encoding="utf-8")
+    header = headers(folder)
     bad, sites, caves = [], [], []
     with TemporaryDirectory() as tmp:
-        for group, (indexes, on_live) in groups(header).items():
-            if f"struct pline {group}[] = {{" not in header:
-                raise SystemExit(f"live: no group {group} in {header_path}")
-            body = header.split(f"struct pline {group}[] = {{", 1)[1].split("};", 1)[0]
-            rows = ROW.findall(body)
-            if len(rows) != body.count("{0x"):
+        for group, (indexes, on_live) in groups(header, zones(folder)["text"]).items():
+            lines = body(header, group)
+            rows = ROW.findall(lines)
+            if len(rows) != lines.count("{0x"):
                 raise SystemExit(f"live: {group}: a line is not in the {{0x.., n, \"orig\", \"new\"}} form")
             for i, (addr, length, orig, new) in enumerate(rows):
                 if indexes is not None and i not in indexes:
@@ -170,12 +170,12 @@ def check(elf_path, header_path):
                                    f"but not on an instruction start of both the game's bytes and ours")
     for line in bad:
         print("live:", line, file=sys.stderr)
-    print(f"live: {len(sites)} site lines and {len(caves)} caves the rows switch while the game runs checked, "
+    print(f"live {Path(folder).name}: {len(sites)} site lines and {len(caves)} caves the rows switch while the game runs checked, "
           f"{len(bad)} problem(s)", file=sys.stderr if bad else sys.stdout)
     return 1 if bad else 0
 
 
 if __name__ == "__main__":
-    if len(sys.argv) not in (2, 3):
+    if len(sys.argv) != 3:
         raise SystemExit(__doc__)
-    sys.exit(check(sys.argv[1], sys.argv[2] if len(sys.argv) == 3 else SRC / "patches.h"))
+    sys.exit(check(sys.argv[1], sys.argv[2]))
