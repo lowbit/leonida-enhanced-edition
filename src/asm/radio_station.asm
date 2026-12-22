@@ -1,11 +1,16 @@
 ; Game station rules for the alternate Custom station. The two priority
-; loops in 01.003.001 keep the station in r15. Retuning still uses r12.
+; loops keep the station in r15, in r12 where the version's data_radio.h has RS_PRIORITY_R12. Retuning uses r12.
 BITS 64
 DEFAULT REL
 %define START 0xE802000
 %define STATION RADIO_CLONE
 %define COUNTS RS_COUNTS
 %define R(x) ($$ + ((x) - START))
+%ifdef RS_PRIORITY_R12
+%define PRIORITY_ST r12
+%else
+%define PRIORITY_ST r15
+%endif
 ORG START
 
 retune:
@@ -24,10 +29,10 @@ retune:
 ; Both paths next test the listener priority in ebx.
 %macro priority 3
     times %1 - ($-$$) db 0
-    mov r15, [rbp-0x2a0]
+    mov PRIORITY_ST, [rbp-0x2a0]
     push rax
     lea rax, [R(STATION)]
-    cmp r15, rax
+    cmp PRIORITY_ST, rax
     pop rax
     jne %%regular
     xor ebx, ebx
