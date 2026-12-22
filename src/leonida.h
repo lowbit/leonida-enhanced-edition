@@ -10,9 +10,10 @@
 #define CFG       DIR_ "/settings.txt"
 #define ST_FILE   DIR_ "/store.txt"
 #define RADIO_DIR DIR_ "/radio"
-/* the comment lines at the top of settings.txt (also put in place of VI-Patch's when its file is taken over) */
+/* the comment lines at the top of settings.txt (also put in place of VI-Patch's when its file is
+   taken over). No version in it: the file outlives the build that wrote it. */
 #define CFG_HEAD \
-    "# Leonida Enhanced Edition " VERSION ": 1 = on, 0 = off.\n" \
+    "# Leonida Enhanced Edition: 1 = on, 0 = off.\n" \
     "# Set everything in the game: Settings > LEONIDA has a row for every option, and a change there is saved here,\n" \
     "# so there is no need to edit this file. It is read every time GTA VI starts.\n" \
     "# 40 FPS needs 120 Hz output (the 120 Hz switch does it); without it 40 FPS is left out.\n" \

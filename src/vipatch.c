@@ -497,9 +497,14 @@ static int file_set(const char *path, const char *name, int v) {
         l += len;
     }
     if (!found) { if (o && out[o - 1] != '\n') out[o++] = '\n'; o += (size_t)snprintf(out + o, sizeof out - o, "%s=%d\n", name, v); }
-    if (!(f = fopen(path, "w"))) return -1;
-    fwrite(out, 1, o, f); fclose(f);
-    return 0;
+    char tmp[160];                       /* first whole next to it: a full disk must not cost the player's settings */
+    snprintf(tmp, sizeof tmp, "%s.tmp", path);
+    if (!(f = fopen(tmp, "w"))) return -1;
+    int r = fwrite(out, 1, o, f) != o;
+    r |= fclose(f) != 0;
+    if (!r && !rename(tmp, path)) return 0;
+    unlink(tmp);
+    return -1;
 }
 static int cfg_set(const char *name, int v) { return file_set(CFG, name, v); }
 static void tog_tick(void) {
