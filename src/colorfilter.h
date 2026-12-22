@@ -10,7 +10,6 @@
 #include <string.h>
 #include "data_code.h"
 
-
 /* Own presets (CF_VARS): the host is the first modifier with no params of its own (count 0, params at its inline slot
    obj+0x10, flags +0x48 0, +0x20 0, no second array +0x28). Its params pointer is aimed at CF_HOST_BUF (in the payload's
    own memory block, vipatch.c OWN_RVA) and its group (+0x50, blend order) set to 5000 like Miami Pink: group 0 is

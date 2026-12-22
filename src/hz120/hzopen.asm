@@ -1,4 +1,4 @@
-; GTA VI 01.003.001. Request 120 Hz on each screen open.
+; Request 120 Hz on each screen open.
 ; IsOutputSupported / ConfigureOutput mode 15 from illusionyy / PS Patch System (Apache-2.0).
 ; Open-slot approach and flip-rate constants from HSgod.
 ; Entered via the PLT `jmp [GOT]`: rsp = 8 mod 16, the game's arguments untouched.

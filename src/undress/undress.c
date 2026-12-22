@@ -1,4 +1,4 @@
-/* No clothing for PPSA38500 01.003.001: hold R3 and press D-pad Up, and Jason or Lucia takes their clothes off or puts
+/* No clothing: hold R3 and press D-pad Up, and Jason or Lucia takes their clothes off or puts
  * the same clothes back on. Port of ZiZc3's No clothing 2.2 (VI-Patch 1.9.5), written again in C without the character
  * swap branches. It uses only the game's own outfit requests, as its "change one item" function 0x7C1AFA0 does.
  *

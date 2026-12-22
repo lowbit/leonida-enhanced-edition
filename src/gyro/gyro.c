@@ -1,4 +1,4 @@
-/* Gyro aim for PPSA38500 01.003.001. Called in CPad::Update after scePadReadState for pad 0.
+/* Gyro aim. Called in CPad::Update after scePadReadState for pad 0.
  * Direct camera rotation follows the method of Gyro4All's RAGE module (gfgerard/Gyro4All, MIT).
  * Yaw is in player space (rotation about gravity), with soft smoothing of small moves.
  * The heading and pitch fields below were measured on 01.002.001. Live checks on 01.003.001 are pending.

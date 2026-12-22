@@ -1,4 +1,4 @@
-; PPSA38500 01.003.001. Site 0x8389FC2 replaces cmp dword [rbx+0x5b0],0 (7 B).
+; Gyro aim's site (0x8389FC2 in 01.003.001) replaces cmp dword [rbx+0x5b0],0 (7 B).
 ; rax = scePadReadState result, rbx = pad object, rbp-0xA0 = ScePadData. Calls gyro() (gyro.c) for pad 0.
 BITS 64
 extern gyro, PAD0, GSTATE, RADIO, FCST, BACK

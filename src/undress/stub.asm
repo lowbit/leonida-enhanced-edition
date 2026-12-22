@@ -1,4 +1,4 @@
-; PPSA38500 01.003.001: the two jumps into undress.c. Each hook replaces one whole game instruction; the other three
+; No clothing: the two jumps into undress.c. Each hook replaces one whole game instruction; the other three
 ; sites are calls of the game that go to tick and script_capture instead.
 BITS 64
 extern pad, tick, guard, PAD_BACK, DRESS_GO, DRESS_NOT
