@@ -1,8 +1,8 @@
 # One Leonida for several versions of GTA VI
 
 This build is for GTA VI 01.003.001 only, tested on `PPSA38500`. Players on
-01.002.001 stay on 1.2.0: this build recognises that version, has no settings
-for it yet and leaves it alone.
+01.002.001 stay on 1.2.0: this build recognises that version, but it is not
+ready yet (`GAME_READY`) and is left alone.
 
 Both versions have the same title ID. Before applying changes, Leonida compares
 three unmodified portions of the game code with the bytes in
@@ -18,7 +18,7 @@ for that version. A core is `vipatch.c` with everything it includes, compiled on
 
 | File in `game/<version>/` | What is in it |
 |---|---|
-| `build.h` | version, the three code windows |
+| `build.h` | version, `GAME_READY`, the three code windows |
 | `shared.h` | addresses the frame and several parts use |
 | `data_code.h`, `data_tab.h`, `data_world.h`, `data_radio.h`, `data_clothes.h`, `data_cash.h` | one part each: its addresses, the values that differ between versions, its patch lines |
 | `caves.map` | who owns which bytes of the free text and bss tails. The own memory block is the same in every version: [`src/caves.map`](../caves.map) |
@@ -30,8 +30,24 @@ same names from [`game_addr.py`](../game_addr.py). A version leaves something ou
 - a patch group: `= LEFT_OUT`. Its setting is off, the line in settings.txt stays.
 - a whole part: `#define HAS_... 0`. Its code is not compiled, [`left_out.h`](../left_out.h) stands in for it.
 
+`GAME_READY 0` in `build.h` keeps the whole version switched off, however much of it is filled in: the game is left alone
+and the player is pointed at 1.2.0. It becomes 1 in a test build, and for good once every part is in and tested.
+
 An address nobody has looked up is simply not in the folder: whatever needs it does not build. Never put a zero or the
-other version's value there; `check_caves.py` refuses both.
+other version's value there. `check_caves.py` refuses
+
+- a zero, and a number the other version has: the same name with the same value, or the same address under any name or in
+  a patch line. A number that really is the same says "same in every version" in its comment;
+- an address not written as `0x...u`, or as a sum;
+- a part that is on while all its groups are `LEFT_OUT`;
+- an address of the game in the shared code. There, a hex number that is none is a run of set bits (a size, a mask) or is
+  written with all 8 digits (a hash, a float).
+
+The number of lines of a group may differ between versions, the code counts them (`N_LINES`). The groups it takes apart
+by line number have a fixed shape, checked by the `SHAPE` lines in [`patches.h`](../patches.h).
+
+No check sees a wrong address that looks right and has no original bytes, or a wrong small number (an offset in an
+object, a register): those are compared by hand in both programs.
 
 ## State
 
@@ -76,7 +92,8 @@ bash src/tests/run.sh
 All three take every version, or the folders given (`src/game/01.003.001`). A test for a part a version leaves out is
 skipped there.
 
-For a comparison with the game itself, supply the unpacked eboots. The layout check needs the original scan of the 1.2.0
+For a comparison with the game itself, supply the unpacked eboots. **This is a fixed step before every release**: `make` and
+GitHub cannot see wrong original bytes. The layout check needs the original scan of the 1.2.0
 source; its line numbers belong to that tag. Keep the game files and the scan outside this repository.
 
 ```sh
