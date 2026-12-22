@@ -189,7 +189,7 @@ static const struct pline g4[] = {
   {0x38398d0, 2, "0f84", "0f81"},
   {0x3839b50, 1, "74", "71"},
   {0x383ba3e, 2, "0f84", "0f81"},
-  {0x3840e31, 6, "0f8448020000", "0f8148020000"},
+  {0x3840e31, 6, "0f8448020000", "0f8140020000"},
 };
 static const struct pline g5[] = {
   {0x4477f50, 16, "e94be8ffffcccccccccccccccccccccc", "817f04a45f0e057502ebe8e940e8ffff"},
