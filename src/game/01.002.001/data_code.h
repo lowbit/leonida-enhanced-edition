@@ -3,6 +3,9 @@
 #define LEONIDA_DATA_CODE_H
 #include "shared.h"
 
+/* Nobody of us runs this version: values without original bytes are looked at before the first write (data_look in vipatch.c). */
+#define HAS_DATA_LOOK 1
+
 #define UW_CAVE            0x8F6A220u
 #define FOV_S              0xE7C7F80u   /* u32 percent, third person (0 = not set) */
 #define FOV_SFP            0xE7C7F88u   /* u32 percent, first person */

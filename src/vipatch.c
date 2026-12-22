@@ -224,6 +224,26 @@ static int fov_read(int *tp, int *fp) {
 }
 static int g_cave, g_game, g_mem_t, g_mem_p;   /* g_mem = last value written to the game (0 = none) */
 static pid_t g_pid; static uint64_t g_base;
+/* HAS_DATA_LOOK (data_code.h of a version): a place without original bytes is written only when it holds what it should.
+   Elsewhere these two are always 1 and cost nothing. */
+#if HAS_DATA_LOOK
+static int frame_data_ok(void) {                   /* FRAME_US 5 to 100 ms or not set yet, FRAMELOCK auto or 0 to 4 refreshes */
+    uint32_t us = 0; uint8_t lock = 0;
+    if (phys_rw(g_base + FRAME_US, &us, 4, 0) || phys_rw(g_base + FRAMELOCK, &lock, 1, 0)) { lg("frame time: not readable, left alone"); return 0; }
+    if ((!us || (us >= 5000 && us <= 100000)) && (lock == 0xFF || lock <= 4)) return 1;
+    lg("frame time: %x holds %u, %x holds 0x%02x, not a frame time and lock: left alone", FRAME_US, us, FRAMELOCK, lock);
+    return 0;
+}
+static int bss_free(uint32_t rva, uint32_t n) {    /* our place in the bss tail before its first use: zeros */
+    uint8_t b[64] = {0};
+    if (n > sizeof b || phys_rw(g_base + rva, b, n, 0)) { lg("our place at %x: not readable", rva); return 0; }
+    for (uint32_t i = 0; i < n; i++) if (b[i]) { lg("our place at %x: not free (byte %u is 0x%02x)", rva, i, b[i]); return 0; }
+    return 1;
+}
+#else
+static int frame_data_ok(void) { return 1; }
+static int bss_free(uint32_t rva, uint32_t n) { (void)rva; (void)n; return 1; }
+#endif
 static int fov_write(int t, int p) {               /* two u32 writes + read back; 0 = ok */
     uint32_t vt = (uint32_t)t, vp = (uint32_t)p, ct = 0, cp = 0;
     if (!g_cave) return -1;
@@ -758,6 +778,7 @@ static void hz_install(pid_t pid, uint64_t base) {
         g_hz_off = st == S_MIXED ? "another mod's code is in its place" : "its place could not be read";
         return;
     }
+    if (st == S_ORIG && !bss_free(HZ_S, 0x2C)) { g_hz_off = "its place in memory is not free"; return; }
     if ((st == S_ORIG && lines_write(gHZ, N_LINES(gHZ), 1)) || phys_rw(base + HZ_S, v, 24, 1) || phys_rw(base + HZ_S + 24, z, sizeof z, 1)) { lg("120 Hz: cave/bss write failed"); return; }
     if (phys_rw(base + HZ_GOT, &cave, 8, 1) || phys_rw(base + HZ_GOT, &chk, 8, 0) || chk != cave) { lg("120 Hz: GOT write failed"); return; }
     if (g_found_running)   /* loaded in the first seconds of a launch: the hook's own report says whether it was in time */
@@ -774,6 +795,7 @@ static void hz_pacing(void) {
     int g60 = cfg_index("60 FPS"), g40 = cfg_index("40 FPS");
     if (g60 < 0 || !g_on[g60] || (g40 >= 0 && g_on[g40])) { lg("120 Hz pacing: left stock (60 FPS not the active cap)"); return; }
     if (group_state(g_base, &GROUPS[g60]) != S_DONE) { lg("120 Hz pacing: 60 FPS bytes did not match"); return; }
+    if (!frame_data_ok()) return;
     int st = lines_state(gHZK, N_LINES(gHZK));
     if (st != S_DONE) {
         if (st != S_ORIG) { lg("120 Hz pacing: SKIPPED (bytes not " GAME_VERSION " originals)"); return; }
@@ -802,7 +824,7 @@ static void fps40_in(void) {
     if (st == S_ORIG && !kill(g_pid, SIGSTOP)) {   /* code changes with the game's threads stopped, as hz_install */
         usleep(10000);                              /* a moment for every thread to reach the stop */
         st = proc_cr3(g_pid) == g_cr3 ? group_state(g_base, g) : S_FAIL;
-        if (st == S_ORIG && !(r = apply_group(g_base, g))) {
+        if (st == S_ORIG && frame_data_ok() && !(r = apply_group(g_base, g))) {
             uint32_t us = 1000000 / 40; uint8_t lock = 3;   /* the frame time the game computed at 30; 3 vblanks = 40 */
             phys_rw(g_base + FRAME_US, &us, 4, 1);
             phys_rw(g_base + FRAMELOCK, &lock, 1, 1);
@@ -1854,7 +1876,7 @@ static int patch_game(uint64_t base, int n) {
         }
         if (!strcmp(g->name, "60 FPS")) {   /* game already running: refresh the frame time it computed at 30 */
             uint32_t us = 1000000 / FPS;
-            phys_rw(base + FRAME_US, &us, 4, 1);
+            if (frame_data_ok()) phys_rw(base + FRAME_US, &us, 4, 1);
         }
     }
     if (skipped) notify("%d patches in place, %d skipped (see /data/leonida-ee/payload.log)", ok + already, skipped);
