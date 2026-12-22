@@ -196,9 +196,33 @@ static void time_row(void) {
     lg("Time of Day row: %02d:00", row);
     notify("Time of day: %02d:00", row);
 }
+#ifdef WR_LOOK_FIRST
+/* A version whose memory we could not look at ourselves: no request while its weather state does not look like one. */
+static int g_wr_odd;
+static int wr_plausible(void) {
+    struct wr_view v;
+    struct wr_box none = {0};
+    int32_t n[2] = {0};
+    if (cf_prd(NULL, g_base + WX_TYPES, n, sizeof n) || n[0] <= 0 || wr_view_read(&v, &none)) return 0;   /* not loaded yet */
+    const int32_t any[] = { v.w.target, v.w.pin, v.over, v.w.from, v.w.to };   /* a type or -1 */
+    int ok = n[0] <= 512 && n[1] > 0 && n[1] <= 64 && v.w.cur >= 0 && v.w.cur < n[0] && v.w.next >= 0 && v.w.next < n[0] &&
+             v.w.hold >= 0 && v.w.frozen <= 1 && v.offset >= -366 && v.offset <= 366 && v.fraction >= -1 && v.fraction <= 1 &&
+             wr_type(1) >= 0;
+    for (unsigned i = 0; i < sizeof any / sizeof *any; i++) ok &= any[i] >= -1 && any[i] < n[0];
+    if (!ok && !g_wr_odd)
+        lg("World rows: not used, the weather state looks wrong: %d types, %d clouds, now %d next %d target %d hold %d pin %d "
+           "frozen %u blend %d to %d override %d day offset %d", n[0], n[1], v.w.cur, v.w.next, v.w.target, v.w.hold, v.w.pin,
+           v.w.frozen, v.w.from, v.w.to, v.over, v.offset);
+    g_wr_odd = !ok;
+    return ok;
+}
+#endif
 static void world_tick(void) {                     /* once a second, with the other rows */
     struct wr_box b;
     if (wr_box_read(&b)) return;
+#ifdef WR_LOOK_FIRST
+    if (!wr_plausible()) return;
+#endif
     weather_row(&b);
     time_row();
     /* Only our own hook: another mod's at that place is not ours to touch. */

@@ -70,6 +70,15 @@ static void lg(const char *fmt, ...) {
     ++log_lines;
 }
 static void notify(const char *fmt, ...) { (void)fmt; }
+/* No season code here: the payload's own rule is tested for every version. The code itself runs in test_weather_code.c. */
+struct pline;
+enum { S_ORIG, S_DONE, S_MIXED, S_FAIL };
+#define N_LINES(l) (int)(sizeof l / sizeof l[0])
+__attribute__((unused)) static int lines_state(const struct pline *l, int n) { (void)l; (void)n; return S_FAIL; }
+__attribute__((unused)) static int lines_write(const struct pline *l, int n, int on) { (void)l; (void)n; (void)on; assert(0); return -1; }
+__attribute__((unused)) static int live_write(const struct pline *l, int n, int on) { return lines_write(l, n, on); }
+__attribute__((unused)) static int game_stop(void) { assert(0); return -1; }
+__attribute__((unused)) static void game_cont(void) {}
 #include "weather_runtime.h"
 
 static void decisions(void) {
@@ -305,7 +314,7 @@ static void rain(void) {
         u64(0x7008 + i*16, 0x8000 + i*256);
         u32(0x8004 + i*256, 1);
         u64(0x8008 + i*256, 0x9000 + i*256);
-        struct cf_prm p = {500, i ? 0.4f : 1.0f, 0.0f};
+        struct cf_prm p = {RF_RAIN_VAR == 504 ? 500 : 504,   /* the other version's number */ i ? 0.4f : 1.0f, 0.0f};
         put(0x9000 + i*256, &p, sizeof p);
     }
     rf_reset();
@@ -313,7 +322,7 @@ static void rain(void) {
     rain_tick();
     timestamp += 5000;
     rain_tick();
-    assert(writes == 0); /* Old rain ID must fail donor verification. */
+    assert(writes == 0); /* A wrong rain ID must fail donor verification. */
     u32(0x9000, RF_RAIN_VAR);
     u32(0x9100, RF_RAIN_VAR);
     u32(0x5170, RF_OVERCAST_CLOUD);
@@ -349,6 +358,7 @@ static void rain(void) {
     assert(!rf_undo() && writes == (WEATHER_OBSERVE ? 0 : 4));   /* nothing left to put back */
 }
 int main(void) {
+    se_reset();
     decisions();
     seasons();
     flag_list();
