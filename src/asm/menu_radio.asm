@@ -119,8 +119,13 @@ ORG CAVE
 ; game calls its Pause, which stops its mixer source. The player's own sounds go on past that call as long as timer 2,
 ; their station's clock, runs. eax and the flags are free (both are set next, 0x6D0E2B is the way of a sound paused
 ; before), r14 is where the game sets it on its way to that call.
+; Where data_radio.h has MR_SOUND_R12, the game stores r12 at [rbx + MR_SOUND_R12] right behind the hook and takes it from
+; there again after that call: the ways out of here that do not go through that store need it done.
     times 0x150 - ($ - $$) int3
     movzx eax, byte [rdi + rcx + 0x20]
+%ifdef MR_SOUND_R12
+    mov [rbx + MR_SOUND_R12], r12
+%endif
     test al, al
     jz .back
     cmp r11, R(KEEP)
