@@ -48,6 +48,7 @@ static int line_look(uint64_t base, const struct pline *group, const struct plin
 #define LOOK_ODD 2
 #define LOOK_OLDER (-2)        /* 1.2.0 patched this game */
 #define LOOK_WAIT_MS 3000      /* the code is loaded within 200 ms of the start (our logs); the Close game fix has to be in by 6 s */
+#define LOOK_FEW_MS 300        /* one or two that stay odd are another mod's: the 120 Hz hook must be in before the game opens its screen (1 to 2 s) */
 struct look { int places, game, ours, taken, other, unread, odd; };
 static void look_pass(uint64_t base, struct look *k, int say) {
     static uint8_t cur[2048];
@@ -80,7 +81,7 @@ static void look_pass(uint64_t base, struct look *k, int say) {
 }
 static int look_all(pid_t pid, uint64_t base) {
     struct look k;
-    int64_t t0 = now_ms();
+    int64_t t0 = now_ms(), few = -1;
 #ifdef OLDER_SITE
     static const uint8_t older[8] = { JMP5(OLDER_SITE, OLDER_NAMES), 0x90, 0x90, 0x90 };
     uint8_t site[8];
@@ -93,6 +94,9 @@ static int look_all(pid_t pid, uint64_t base) {
         if (proc_cr3(pid) != g_cr3) return -1;
         look_pass(base, &k, 0);
         if (!k.odd || now_ms() - t0 >= LOOK_WAIT_MS) break;
+        if (k.odd > LOOK_ODD) few = -1;
+        else if (few < 0) few = now_ms();
+        else if (now_ms() - few >= LOOK_FEW_MS) break;
         usleep(20000);
     }
     if (k.odd || k.taken) look_pass(base, &k, 1);

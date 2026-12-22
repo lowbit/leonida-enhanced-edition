@@ -122,7 +122,9 @@ int main(void) {
         for (int odd = 1; odd <= 3; odd++) {                   /* two may differ, three are too many */
             fresh();
             for (int i = 0; i < odd; i++) image[at[i]] ^= 0x5A;
+            int64_t t = clock_ms;                              /* another mod's one or two must not make 120 Hz late */
             assert(look_all(1, BASE) == (odd > LOOK_ODD ? -1 : 0) && has("is not the game's code") && has("NOTHING") == (odd > LOOK_ODD));
+            assert(odd > LOOK_ODD ? clock_ms - t >= LOOK_WAIT_MS : clock_ms - t < 500);
         }
         fresh(); put(own[0], 1); put(own[1], 1); put(own[2], 1); put(own[3], 1);   /* our own bytes of an earlier run fit */
         assert(!look_all(1, BASE) && has("0 option(s) do not fit"));
