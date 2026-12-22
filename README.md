@@ -62,6 +62,7 @@ This is a test version. Back up your save first. If something is wrong, please o
 - Play for 90 seconds after every start of the game. If the game ends sooner, Leonida takes it for a crash: at the next start only the
   LEONIDA tab and the Close game fix are on, and a notification says so. Your settings are kept and count again at the start after
   that. If one option makes the game crash at the start, switch that option on and off once in the tab, then it stays off.
+  If the game crashes while you do that, set the option to 0 in `/data/leonida-ee/settings.txt`.
 - Leonida saves a copy of a part of the game's menus as `/data/leonida-ee/ui-module-01.002.001.bin` (4.7 MB). It is needed to bring
   the cash options to this version. You can delete it.
 - Coming from 1.2.0: take 1.2.0 out of autoload and restart the console before you start the game. To go back, take this version out
@@ -90,7 +91,7 @@ This is a test version. Back up your save first. If something is wrong, please o
 | Gyro aim | off | Hold L2 on foot and turn the controller to aim. | Partly |
 | FOV | on | Third and first person field of view, both live in the tab. | Yes (third person) |
 | Ultrawide 21:9 / 32:9 | off | For ultrawide monitors set to stretch. | Yes |
-| Unlock hidden settings | on | The LEONIDA tab and the game's hidden settings rows. | Yes (the tab) |
+| Unlock hidden settings | on | The LEONIDA tab and the game's hidden settings rows. The game saves what you change in its own hidden rows, and you cannot see them any more without Leonida. | Yes (the tab) |
 | Color filter | off | Eleven color looks, with a strength row. | Yes |
 | No Vignette, No lens flare, No Bloom | off | Picture options, switched live in the tab. | Yes |
 | No Dark Edges, No depth of field, No Motion Blur, No Camera Shake | off | Picture options, switched live in the tab. The blur behind the radio wheel stays. | Yes |
