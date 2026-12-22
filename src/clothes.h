@@ -88,6 +88,7 @@ static int nc_same(const struct ncwho *a, const struct ncwho *b) {
 static void nc_tick(void) {
     struct ncst s;
     if (ncr_get() != 1 || phys_rw(g_base + NC_S, &s, sizeof s, 0)) return;
+    check_ran("No clothing", s.calls);
     if (!g_nc_ready) {
         nc_read();
         if (!s.loaded) {                           /* a new game: what is stored goes in before the game side starts */

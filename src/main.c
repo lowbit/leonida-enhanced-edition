@@ -28,6 +28,12 @@
 #include "phys_mem.h"
 
 #define LOCK_PORT 47991
+/* The build's number: the first digits of the SHA-256 over its sources, given by the Makefile. */
+#ifndef BUILD_ID
+#define BUILD_ID "without a build number"
+#endif
+const char g_build[] = "Leonida Enhanced Edition v" VERSION " (" BUILD_ID ")";
+#define OLD_LOGS 5
 
 typedef struct { char pad[45]; char msg[3075]; } notify_t;
 int sceKernelSendNotificationRequest(int, notify_t *, size_t, int);
@@ -42,7 +48,7 @@ static int local_tm(time_t t, struct tm *tm) {
     (void)localtime_r(&t, tm);
     return tm->tm_mday >= 1 && tm->tm_mday <= 31 && tm->tm_mon >= 0 && tm->tm_mon <= 11;
 }
-/* payload.log: one session per file, the previous one kept as payload.log.1 (main). Each line starts with the
+/* payload.log: one session per file, the OLD_LOGS before it kept as payload.log.1 (the last) and up (main). Each line starts with the
    time from local_tm, to the millisecond, in the time zone named in the first line (the payload may only see UTC),
    so crashes and notes can be lined up with other logs. */
 void lg(const char *fmt, ...) {
@@ -143,17 +149,22 @@ static const struct game_core *identify_game(pid_t pid, uint64_t *base) {
            (unsigned long long)*base);
         return core;
     }
-    lg("GTA VI %s pid %d skipped (%s%s, expected " FOR_GAME ")", g_gta_title, pid, result == GAME_MATCH ? core->version :
+    char known[64] = "";                              /* the versions this build is ready for, newest first */
+    int ready = 0, old_too = 0;
+    for (size_t i = 0; i < NCORES; i++) {
+        if (!CORES[i]->settings()) continue;
+        size_t k = strlen(known);
+        snprintf(known + k, sizeof known - k, "%s%s", ready++ ? " and " : "", CORES[i]->version);
+        old_too |= CORES[i] == &core_01002001;
+    }
+    lg("GTA VI %s pid %d skipped (%s%s, expected %s)", g_gta_title, pid, result == GAME_MATCH ? core->version :
        result == GAME_MISMATCH ? "different executable" : "executable unreadable",
-       result == GAME_MATCH ? ": not ready in this build" : "");
+       result == GAME_MATCH ? ": not ready in this build" : "", known);
     if (result == GAME_UNREADABLE)
         notify("could not read the code of this GTA VI, so nothing was changed (see payload.log).");
-    else if (!strcmp(g_gta_title, "PPSA38500"))
-        notify("this GTA VI is not version " FOR_GAME ", or another mod changed its code: nothing was changed. "
-               "Leonida " VERSION " is for GTA VI " FOR_GAME ". On 01.002.001 use Leonida 1.2.0.");
     else
-        notify("this GTA VI (%s) does not have the " FOR_GAME " code, or another mod changed it: nothing was "
-               "changed. Leonida " VERSION " is for GTA VI " FOR_GAME " only.", g_gta_title);
+        notify("this GTA VI (%s) is a version Leonida " VERSION " does not know, or another mod changed its code: nothing was "
+               "changed. It is for GTA VI %s.%s", g_gta_title, known, old_too ? "" : " On 01.002.001 use Leonida 1.2.0.");
     return NULL;
 }
 
@@ -367,7 +378,12 @@ int main(void) {
     }
     syscall(SYS_thr_set_name, -1, "leonida-ee.elf");
     mkdir(DIR_, 0777);
-    rename(DIR_ "/payload.log", DIR_ "/payload.log.1");   /* keep the previous session (one generation) */
+    for (int i = OLD_LOGS; i > 0; i--) {                  /* payload.log -> .1 -> .2 ..., the oldest goes */
+        char from[64], to[64];
+        snprintf(from, sizeof from, i > 1 ? DIR_ "/payload.log.%d" : DIR_ "/payload.log", i - 1);
+        snprintf(to, sizeof to, DIR_ "/payload.log.%d", i);
+        rename(from, to);
+    }
     g_log = fopen(DIR_ "/payload.log", "w");
     {
         /* the offset of the times lg() writes, worked out by hand from local_tm (no %Z / %z: the libc may not fill
@@ -382,7 +398,7 @@ int main(void) {
             long long am = (off < 0 ? -off : off) + 30;
             snprintf(z, sizeof z, "UTC%c%02lld:%02lld", off < 0 ? '-' : '+', am / 3600, am / 60 % 60);
         }
-        lg("Leonida Enhanced Edition v%s fw %08x, log times are %s", VERSION, kernel_get_fw_version(), z);
+        lg("%s fw %08x, log times are %s", g_build, kernel_get_fw_version(), z);
     }
     int first_match = 1;
     /* stays running until the console is turned off or rest mode ends the process: every GTA VI launch is

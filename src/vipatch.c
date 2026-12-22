@@ -1149,6 +1149,7 @@ static void cf_cfg_load(uint32_t *p, uint32_t *s) {
     if (cf_cfg_parse(b, p, s)) { *p = 0; *s = 0; }
     if (*p >= (uint32_t)CF_N) *p = 0;
     if (*s > 10) *s = 10;
+    if (g_only_tab) *p = 0;
 }
 static void cf_cfg_save(uint32_t p, uint32_t s) {
     char b[256]; FILE *f = fopen(CFCFG, "w");
@@ -1489,7 +1490,7 @@ static int g_dm = -1, g_dm_row = -1;                   /* percent in this game, 
 static uint32_t dm_saved(void) {
     FILE *f = fopen(DM_FILE, "r"); int v = 0;
     if (f) { if (fscanf(f, "%d", &v) != 1) v = 0; fclose(f); }
-    return v < 0 || v > (int)DM_MAX ? 0u : (uint32_t)v;
+    return g_only_tab || v < 0 || v > (int)DM_MAX ? 0u : (uint32_t)v;
 }
 static int dm_save(uint32_t v) {
     FILE *f = fopen(DM_FILE, "w");
@@ -1533,6 +1534,9 @@ static void rows_tick(void) {
     orow_tick();
     world_tick();
 }
+#include "look.h"
+#include "safe_start.h"
+#include "ui_module.h"
 /* ------------------------------------------------------------ resident loop */
 /* once a second while the game runs: make the own memory block once the game has finished starting (timecycle modifier
    table filled and the same count two seconds running), then apply the enabled patches that live in it. A try that
@@ -1697,6 +1701,8 @@ static void game_loop(pid_t pid, uint64_t base, const struct pgroup *fovg) {
     cf_reset();
     world_new_game();
     ca_reset();
+    look_new_game();
+    um_new_game();
     g_guard_told = 0;
     for (;;) {
         int64_t t0 = now_ms();
@@ -1716,15 +1722,19 @@ static void game_loop(pid_t pid, uint64_t base, const struct pgroup *fovg) {
         wf_tick();     /* also checks the filtered Weather fix setting */
         hz_tick();
         if (IS_HERE(gFC)) fc_tick();
-        if (g_own && !steering_seen && steering >= 0 && g_on[steering]) {
+        if (g_own && steering >= 0 && g_on[steering]) {
             uint32_t frames = 0;
-            if (!phys_rw(g_base + 0xE803888u, &frames, sizeof frames, 0) && frames) {
+            if (!phys_rw(g_base + 0xE803888u, &frames, sizeof frames, 0)) check_ran("Smooth steering", frames);
+            if (frames && !steering_seen) {
                 lg("Smooth steering: curve active on %u vehicle frames", frames);
                 steering_seen = 1;
             }
         }
         fov_tick();
         if (g_stations_ready) rc_tick();
+        look_tick();
+        safe_tick();
+        um_tick();
         int alive = 1;
         int64_t fast_at = now_ms() + 250, cf_at = 0, pad_at = 0;
         for (int64_t wait; (wait = t0 + 1000 - now_ms()) > 0;) {   /* pad every 50 ms, Color filter every 100 ms, rc_fast every 250 ms */
@@ -1749,6 +1759,7 @@ static void game_loop(pid_t pid, uint64_t base, const struct pgroup *fovg) {
         }
         if (!alive) break;
     }
+    look_end();
     g_game = g_cave = 0; g_mem_t = g_mem_p = 0; g_own = g_own_pending = g_own_tries = g_own_mapped = g_own_claimed = g_own_gone = 0;
     radio_game_closed();
     lg("GTA VI closed: waiting for the next launch");
@@ -1855,7 +1866,7 @@ static int patch_game(uint64_t base, int n) {
         }
         if (!strcmp(g->name, "60 FPS")) {   /* game already running: refresh the frame time it computed at 30 */
             uint32_t us = 1000000 / FPS;
-            phys_rw(base + FRAME_US, &us, 4, 1);
+            if (data_ok(g->name, FRAME_US, 4, 5000, 100000)) phys_rw(base + FRAME_US, &us, 4, 1);
         }
     }
     if (skipped) notify("%d patches in place, %d skipped (see /data/leonida-ee/payload.log)", ok + already, skipped);
@@ -1878,6 +1889,7 @@ static void run_game(pid_t pid, uint64_t base, uint64_t cr3) {
     g_cr3 = cr3;
     load_config(ng);
     memcpy(g_cfg, g_on, sizeof g_cfg);
+    look_top();
     g_cfg_mtime = -1;                    /* cfg_follow reads it once more: the lines load_config added */
     for (int i = 0; i < ng; i++) {
         if (g_on[i] && !supported_setting(&GROUPS[i])) {
@@ -1892,6 +1904,16 @@ static void run_game(pid_t pid, uint64_t base, uint64_t cr3) {
     }
     if (proc_cr3(pid) != g_cr3 || eboot_base(pid) != base) return;
     g_late = gta_age_ms() >= GTA_STARTED_MS;
+    if (!TESTED_BY_US) {
+        if (look_all(pid, base)) {
+            if (proc_cr3(pid) != g_cr3) return;
+            notify("this GTA VI is not as expected in several places, so nothing was changed. Take other mods and older versions "
+                   "of Leonida out, then restart the console (see payload.log).");
+            while (find_gta() == pid) usleep(100000);
+            return;
+        }
+        safe_begin();
+    }
     g_hz_off = hz_wanted() ? NULL : "120 Hz is off in settings.txt"; g_late_note[0] = g_taken[0] = 0; g_40_wait = 0;
     if (hz_wanted() && !kill(pid, SIGSTOP)) {   /* early, before the game opens the screen / sets up memory */
         hz_install(pid, base);

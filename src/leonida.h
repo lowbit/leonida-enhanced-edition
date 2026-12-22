@@ -6,14 +6,13 @@
 #include <sys/types.h>
 
 #define VERSION   "2.2.0"
-#define FOR_GAME  "01.003.001"   /* the GTA VI versions as told to the player */
 #define DIR_      "/data/leonida-ee"
 #define CFG       DIR_ "/settings.txt"
 #define ST_FILE   DIR_ "/store.txt"
 #define RADIO_DIR DIR_ "/radio"
 /* the comment lines at the top of settings.txt (also put in place of VI-Patch's when its file is taken over) */
 #define CFG_HEAD \
-    "# Leonida Enhanced Edition " VERSION " for GTA VI " FOR_GAME ": 1 = on, 0 = off.\n" \
+    "# Leonida Enhanced Edition " VERSION ": 1 = on, 0 = off.\n" \
     "# Set everything in the game: Settings > LEONIDA has a row for every option, and a change there is saved here,\n" \
     "# so there is no need to edit this file. It is read every time GTA VI starts.\n" \
     "# 40 FPS needs 120 Hz output (the 120 Hz switch does it); without it 40 FPS is left out.\n" \
@@ -29,6 +28,7 @@
 /* one log and one kind of notification for the whole payload */
 void lg(const char *fmt, ...);
 void notify(const char *fmt, ...);
+extern const char g_build[];         /* version and build number, for the log */
 /* the game that runs now */
 extern char g_gta_title[16];         /* find_gta: its title ID (game_titles in game_build.h; identify_game checks the code) */
 extern int g_found_running;          /* the game was already running when this payload started (late load or restart) */
