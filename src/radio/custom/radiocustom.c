@@ -7,7 +7,7 @@
  * list: no objects shared with the template; T2 shared them and crashed), only the name hash changed, goes into
  * the BSS reservation RADIO_CLONE (station 0x670 at +0, asset copy at +0x700), then:
  * list[count] = list[wheel]; count + 1; list[wheel] = clone; wheel + 1; changed = 1. Originals go to custom.bak.
- * The 01.003.001 station data is provisional. The 01.002.001 optional helpers are not ported. */
+ * All addresses are those of the version it is built for (data_radio.h). */
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
