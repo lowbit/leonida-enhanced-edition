@@ -43,6 +43,11 @@ static uint32_t joaat_l(const char *s) { uint32_t h = 0; for (; *s; s++) { h += 
 static int row_here(uint32_t rva, uint32_t key) { (void)rva; (void)key; return 1; }
 static int live_state(const struct pline *l, int n) { assert(l == gWR && n == N_LINES(gWR)); return hook_bad ? -1 : hooked; }
 static int live_write(const struct pline *l, int n, int on) { (void)l; (void)n; if (write_bad) return -1; hooked = on; live_writes++; return 0; }
+enum { S_ORIG, S_DONE, S_MIXED, S_FAIL };
+static int lines_state(const struct pline *l, int n) { (void)l; (void)n; return S_MIXED; }   /* no season code here */
+static int lines_write(const struct pline *l, int n, int on) { (void)l; (void)n; (void)on; assert(0); return -1; }
+static int game_stop(void) { assert(0); return -1; }
+static void game_cont(void) {}
 #include "world_rows.h"
 #pragma GCC diagnostic pop
 
@@ -80,7 +85,7 @@ static void fresh(void) {
     hooked = hook_bad = write_bad = live_writes = writes = notes = logs = 0; sched = 19;
     now_c = (struct wf_clock){0,17,7,2019,16,0,0,0};
     put(g_base + WF_CLOCK, &now_c, sizeof now_c);
-    i32(WX_TYPES, TYPES); u64(g_base + WX_TYPES + 0x38, 0x1000);
+    i32(WX_TYPES, TYPES); i32(WX_TYPES + 4, 25); u64(g_base + WX_TYPES + 0x38, 0x1000);
     for (int v = 1; v < 18; v++) { uint32_t h = joaat_l(WR_KEY[v]); put(0x1000 + pick[v] * 0x38ull, &h, 4); }
     i32(PIN, -1); i32(WF_TARGET, -1); i32(WR_BLEND, -1); i32(WR_BLEND + 4, -1); i32(WR_OVER, -1);
     i32(WR_CUR, sched); i32(WR_CUR + 4, sched);

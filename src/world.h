@@ -49,6 +49,7 @@ static int rfr_set(int v) {
 }
 static void world_new_game(void) {
     rf_reset(); g_rf_nundo = 0;
+    se_reset();
     wf_reset();
     world_reset();
     ws_reset();

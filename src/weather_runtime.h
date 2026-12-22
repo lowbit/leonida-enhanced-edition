@@ -18,6 +18,8 @@ static int64_t g_wf_at;
 static struct wf_state g_wf;
 static enum wf_action g_wf_event;
 
+#include "season.h"
+
 static void wf_reset(void) {
     wf_init(&g_wf);
     g_wf_at = 0;
@@ -136,6 +138,7 @@ static int wf_sample_read(struct wf_sample *w) {
 static void wf_tick(void) {
     /* The Weather row needs the lock rules too: a lock a mission left would keep the player's pick away for good. */
     int gi = cfg_index("Weather fix"), fix = gi >= 0 && g_on[gi];
+    if (IS_HERE(gSE) && g_base) se_tick(fix);
     if (!fix && !wr_active()) { if (g_wf.have) wf_reset(); return; }
     const char *who = fix ? "Weather fix" : "Weather row";
     if (!g_base || now_ms() < g_wf_at) return;
@@ -164,8 +167,10 @@ static void wf_tick(void) {
            w.step < WF_STEPS ? wf_story[w.step].name : "no matching flag", flags, used, slots,
            w.pin, w.target, w.hold, w.offset, WEATHER_OBSERVE ? " (observe only)" : "");
     }
+    se_sample(&w);
     enum wf_action action = wf_decide(&g_wf, &w, wf_latest_save());
     if (action == WF_SEASON && !fix) action = WF_WAIT;
+    if (action == WF_SEASON && WF_IN_GAME) { se_again(&w); return; }
     if (action == WF_WAIT) { g_wf_event = WF_WAIT; return; }
     static const char *const why[] = {"wait", "expired hold", "pin after save", "pin after a day", "story season"};
     if (WEATHER_OBSERVE) {
