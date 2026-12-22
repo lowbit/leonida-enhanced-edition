@@ -5,7 +5,7 @@
 #include <time.h>
 #include <sys/types.h>
 
-#define VERSION   "2.2.0"
+#define VERSION   "2.2.0-test1"
 #define DIR_      "/data/leonida-ee"
 #define CFG       DIR_ "/settings.txt"
 #define ST_FILE   DIR_ "/store.txt"
