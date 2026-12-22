@@ -69,6 +69,7 @@ static void um_copy(const struct um *m) {
     FILE *f = fopen(UM_FILE ".tmp", "wb");
     int r = !f;
     for (uint64_t o = 0; !r && o < end; o += sizeof page) {
+        if (proc_cr3(g_pid) != g_cr3) { r = 1; break; }         /* it closed meanwhile: never walk its freed page tables */
         if (phys_rw(m->base + o, page, sizeof page, 0)) { memset(page, 0, sizeof page); holes++; }
         r = fwrite(page, 1, sizeof page, f) != sizeof page;
     }
@@ -80,7 +81,7 @@ static void um_copy(const struct um *m) {
 }
 static void um_tick(void) {                                     /* once a second, in the game */
     struct stat st; struct um m;
-    if (g_um_done || g_play_s < 30) return;
+    if (g_um_done || g_play_s < 30 || proc_cr3(g_pid) != g_cr3) return;
     if (!stat(UM_FILE, &st)) { g_um_done = 1; return; }
     if (um_find(&m)) { g_um_done = 1; um_copy(&m); }
     else if (g_um_passes >= 5) { g_um_done = 1; lg("UI module: not found, tried again at the next start"); }

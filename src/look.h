@@ -115,6 +115,7 @@ static const struct look_data LOOK_DATA[] = {
 };
 static void look_values(void) {
     int bad = 0;
+    if (proc_cr3(g_pid) != g_cr3) return;
     for (size_t i = 0; i < sizeof LOOK_DATA / sizeof LOOK_DATA[0]; i++) {
         const struct look_data *d = &LOOK_DATA[i];
         uint64_t v = 0;
@@ -231,6 +232,7 @@ static void check_all(void) {
     lg("CHECK: %ld s in the game", g_play_s);
     for (int i = 0; i < N_GROUPS; i++) {
         if (!supported_setting(&GROUPS[i])) continue;
+        if (proc_cr3(g_pid) != g_cr3) return;          /* it closed meanwhile: never walk its freed page tables */
         if (GROUPS[i].n) { check_group(i, &off, &off_bad); continue; }
         if (!g_on[i]) off++;
         else {

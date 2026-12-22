@@ -33,6 +33,7 @@ static uint8_t *image, heap[HEAP_SIZE], module[0x80000];
 static uint64_t g_base = BASE, g_cr3 = 1;
 static int g_on[48], g_own = 1, g_40_wait, notes, g_found_running, unread;
 static const char *g_hz_off;
+static int gone, gone_in, dead_reads;                          /* the game closes after gone_in reads */
 static char logged[1 << 20], last_note[512];
 static int64_t clock_ms = 1000000, age_ms = 1000;
 static const char g_build[] = "test build";
@@ -60,6 +61,8 @@ static uint8_t *place(uint64_t va, size_t n) {
 static int phys_rw(uint64_t va, void *b, size_t n, int wr) {
     uint8_t *p = place(va, n);
     assert(!wr);                                               /* everything here only reads the game */
+    if (gone) dead_reads++;
+    if (gone_in && !--gone_in) gone = 1;
     if (!p || unread) return -1;
     memcpy(b, p, n);
     return 0;
@@ -68,7 +71,7 @@ static int cfg_index(const char *name) { for (int i = 0; i < (int)(sizeof GROUPS
 static int group_state(uint64_t base, const struct pgroup *g) { (void)base; (void)g; return S_ORIG; }
 static int tab_obj_ours(const struct pline *l, const uint8_t *c, const uint8_t *n) { (void)l; (void)c; (void)n; return 0; }
 static int track_moved_on(const struct pline *l, const uint8_t *c) { (void)l; (void)c; return 0; }
-static uint64_t proc_cr3(pid_t pid) { (void)pid; return g_cr3; }
+static uint64_t proc_cr3(pid_t pid) { (void)pid; return gone ? 0 : g_cr3; }
 static pid_t g_pid = 1;
 static int own_gone(pid_t pid) { (void)pid; return 0; }
 static int fake_usleep(unsigned us) { clock_ms += us / 1000; return 0; }
@@ -162,6 +165,10 @@ int main(void) {
     g_on[cfg_index("FOV")] = 1; g_on[cfg_index("40 FPS")] = g_40_wait = 1;
     check_all(); assert(!has("WRONG,") && !has("off, WRONG") && has(" 0 of them WRONG")); g_40_wait = 0;
 
+    /* the game closes while a CHECK reads it: nothing goes on through its page tables but the option it was at */
+    logged[0] = 0; gone_in = 1; check_all(); assert(gone && dead_reads < 20 && !has("option(s) off"));
+    dead_reads = 0; look_values(); assert(!dead_reads); gone = 0;
+
     fresh(); check_value("Rain fix", 1, "%d of %d types", 24, 24); check_ran("Freecam", 7);
     check_ran("Freecam", 9); check_value("Some row", 0, "asked 3, holds 4"); check_all();
     assert(has("CHECK Some row: asked 3, holds 4, WRONG") && !has("CHECK Rain fix") && !has("CHECK Freecam: its"));   /* the last two are off */
@@ -234,6 +241,9 @@ int main(void) {
     struct stat st; assert(!stat(UM_FILE, &st) && st.st_size == 0x50000 && has("0 pages were not in memory"));
     FILE *f = fopen(UM_FILE, "rb"); static uint8_t back[0x50000]; assert(f && fread(back, 1, sizeof back, f) == sizeof back && !memcmp(back, module, sizeof back)); fclose(f);
     logged[0] = 0; um_new_game(); um_tick(); assert(!logged[0]);
+    unlink(UM_FILE); struct um u = { MODULE, table, count };   /* the game closes in the middle of the copy: it stops, no half file */
+    gone_in = 5; dead_reads = 0; um_copy(&u); assert(gone && !dead_reads && has("NOT written") && access(UM_FILE, F_OK) && access(UM_FILE ".tmp", F_OK));
+    um_new_game(); um_tick(); assert(!dead_reads); gone = 0;
     unlink(UM_FILE);
     memset(heap, 0, sizeof heap); um_new_game(); for (int i = 0; i < 10; i++) um_tick();
     assert(has("not found") && access(UM_FILE, F_OK));
