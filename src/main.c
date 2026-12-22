@@ -145,7 +145,7 @@ static const struct game_core *identify_game(pid_t pid, uint64_t *base) {
     }
     lg("GTA VI %s pid %d skipped (%s%s, expected " FOR_GAME ")", g_gta_title, pid, result == GAME_MATCH ? core->version :
        result == GAME_MISMATCH ? "different executable" : "executable unreadable",
-       result == GAME_MATCH ? ": this build has no settings for it" : "");
+       result == GAME_MATCH ? ": not ready in this build" : "");
     if (result == GAME_UNREADABLE)
         notify("could not read the code of this GTA VI, so nothing was changed (see payload.log).");
     else if (!strcmp(g_gta_title, "PPSA38500"))
@@ -406,7 +406,7 @@ int main(void) {
             migrate_from_vipatch();
             first_match = 0;
         }
-        core->run(pid, base);
+        core->run(pid, base, g_cr3);
         pid = -1;
     }
 }

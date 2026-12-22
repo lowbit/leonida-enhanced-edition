@@ -12,8 +12,6 @@
 #include "patches.h"
 
 #define IMAGE 0xE840000u
-#define PAD0  0xDF7FCB0u
-#define POOL  0xDC0927Cu
 #define STATE 0xE803880u
 enum { CAR = 2, OBJECT = 4 };
 
@@ -66,11 +64,11 @@ int main(void) {
     write_line(&gSS[0]); write_line(&gSS[1]);
     image[gSS[1].rva + 5] = 0xC3;                             /* ret after the store */
 
-    put64(image + 0xDBF8000, player);
+    put64(image + PLAYER_PED, player);
     put32(player + 0x9C, 0x60000);                            /* the first ped */
-    put32(image + POOL, 0x80);
-    put64(image + POOL + 0xC, slots);
-    put64(image + POOL + 0x1C, tables);
+    put32(image + ENTITY_POOL, 0x80);
+    put64(image + ENTITY_POOL + 0xC, slots);
+    put64(image + ENTITY_POOL + 0x1C, tables);
     put64(tables + 0x470, seat); put32(tables + 0x478, sizeof seat);
     put64(seat + 0x8A8, vehicle);
     vehicle[0x30] = CAR;

@@ -11,11 +11,13 @@
 static const char *const version_new = GAME_VERSION;
 #undef GAME_VERSION
 #undef GAME_CORE
+#undef GAME_READY
 #define game_signatures signatures_old
 #include "game/01.002.001/build.h"
 static const char *const version_old = GAME_VERSION;
 #undef GAME_VERSION
 #undef GAME_CORE
+#undef GAME_READY
 #undef game_signatures
 #define signatures_new game_signatures
 
@@ -134,7 +136,7 @@ static void check_patches(const struct image *m) {
         here += (size_t)supported_setting(&GROUPS[i]);
     }
 #define ALONE(g) check_lines(g, COUNT(g), m)
-    ALONE(gHZK); ALONE(g3_xml); ALONE(gCFS); ALONE(gDM); ALONE(gWR); ALONE(gCAL);      /* groups without a setting */
+    ALONE(gHZK); ALONE(g3_xml); ALONE(gCFS); ALONE(gDM); ALONE(gWR); ALONE(gSE); ALONE(gCAL);      /* groups without a setting */
     if (m) {
         static const uint8_t pad_site[7] = { 0x83, 0xbb, 0xb0, 0x05, 0x00, 0x00, 0x00 };   /* vipatch.c OL_ORIG */
         assert(!memcmp(at(m, OL_SITE, 7), pad_site, 7) && OL_BACK == OL_SITE + 7);

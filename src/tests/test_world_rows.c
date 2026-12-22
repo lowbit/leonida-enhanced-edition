@@ -13,16 +13,15 @@
 #include "colorfilter.h"
 #include "patches.h"
 
-#define W_ 0xD6B2440u
 static uint64_t g_base = 0x400000;
 static int g_own = 1, g_on[48], hooked, hook_bad, write_bad, logs, live_writes, writes, notes;
 static char last_note[256];
 static unsigned char weather[0x800], clock_data[32], story[16], box[0x40], vals[0x100], heap[0x8000];
 static void *region(uint64_t a, size_t n) {
     const struct { uint64_t addr; void *data; size_t len; } blocks[] = {
-        {g_base + W_, weather, sizeof weather}, {g_base + 0xDC08A20u, clock_data, sizeof clock_data},
-        {g_base + 0xC2BD318u, story, sizeof story}, {g_base + 0xE818600u, box, sizeof box},
-        {g_base + 0xE6E3D00u, vals, sizeof vals}, {0x1000, heap, sizeof heap},
+        {g_base + WX_TYPES, weather, sizeof weather}, {g_base + WF_CLOCK, clock_data, sizeof clock_data},
+        {g_base + WF_FLAGS, story, sizeof story}, {g_base + 0xE818600u, box, sizeof box},
+        {g_base + OWNTOG_VAL_0, vals, sizeof vals}, {0x1000, heap, sizeof heap},
     };
     for (unsigned i = 0; i < sizeof blocks / sizeof *blocks; i++)
         if (n <= blocks[i].len && a - blocks[i].addr <= blocks[i].len - n)
@@ -42,7 +41,7 @@ static void lg(const char *f, ...) { (void)f; logs++; }
 static void notify(const char *f, ...) { va_list a; va_start(a, f); vsnprintf(last_note, sizeof last_note, f, a); va_end(a); notes++; }
 static uint32_t joaat_l(const char *s) { uint32_t h = 0; for (; *s; s++) { h += (uint8_t)*s; h += h << 10; h ^= h >> 6; } h += h << 3; h ^= h >> 11; return h + (h << 15); }
 static int row_here(uint32_t rva, uint32_t key) { (void)rva; (void)key; return 1; }
-static int live_state(const struct pline *l, int n) { assert(l == gWR && n == 2); return hook_bad ? -1 : hooked; }
+static int live_state(const struct pline *l, int n) { assert(l == gWR && n == N_LINES(gWR)); return hook_bad ? -1 : hooked; }
 static int live_write(const struct pline *l, int n, int on) { (void)l; (void)n; if (write_bad) return -1; hooked = on; live_writes++; return 0; }
 #include "world_rows.h"
 #pragma GCC diagnostic pop
@@ -58,7 +57,7 @@ static void game(void) {                        /* one weather update: the reque
     memcpy(&b, box, sizeof b);
     if (hooked && b.req == 1) {
         if (get(PIN) == b.expect && get(WF_TARGET) == -1 && b.type < TYPES) {
-            i32(WR_CUR, b.type); i32(WR_CUR + 4, b.type); i32(PIN, b.type); i32(WF_HOLD, 0); i32(0xD6B27A8, -1); i32(0xD6B27AC, -1);
+            i32(WR_CUR, b.type); i32(WR_CUR + 4, b.type); i32(PIN, b.type); i32(WF_HOLD, 0); i32(WR_BLEND, -1); i32(WR_BLEND + 4, -1);
             b.owned = (uint32_t)b.type + 1; b.sets++;
         } else b.refused++;
         b.req = 0;
@@ -81,9 +80,9 @@ static void fresh(void) {
     hooked = hook_bad = write_bad = live_writes = writes = notes = logs = 0; sched = 19;
     now_c = (struct wf_clock){0,17,7,2019,16,0,0,0};
     put(g_base + WF_CLOCK, &now_c, sizeof now_c);
-    i32(W_, TYPES); u64(g_base + W_ + 0x38, 0x1000);
+    i32(WX_TYPES, TYPES); u64(g_base + WX_TYPES + 0x38, 0x1000);
     for (int v = 1; v < 18; v++) { uint32_t h = joaat_l(WR_KEY[v]); put(0x1000 + pick[v] * 0x38ull, &h, 4); }
-    i32(PIN, -1); i32(WF_TARGET, -1); i32(0xD6B27A8, -1); i32(0xD6B27AC, -1); i32(WR_OVER, -1);
+    i32(PIN, -1); i32(WF_TARGET, -1); i32(WR_BLEND, -1); i32(WR_BLEND + 4, -1); i32(WR_OVER, -1);
     i32(WR_CUR, sched); i32(WR_CUR + 4, sched);
     i32(WF_SETS - 8, 181); i32(WF_SETS + 8, 4); u64(g_base + WF_SETS, 0x3000);
     static const uint32_t set[4] = { 0x3eac282a, 0x6a4fdbc9, 0x91f6d955, 0x6c51f409 };

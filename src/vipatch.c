@@ -421,7 +421,6 @@ static int own_ensure(pid_t pid, uint64_t base) {
     return g_own = 1;
 }
 
-
 static uint64_t settings_obj(void) {
     uint64_t p = 0, o = 0;
     if (phys_rw(g_base + GAME_SETTINGS, &p, 8, 0) || !p || phys_rw(p + 8, &o, 8, 0)) return 0;
@@ -436,15 +435,15 @@ static uint32_t joaat_l(const char *s) { uint32_t h = 0; for (; *s; s++) { h += 
    stays): No Vignette = one byte per site (je -> jo, same target), No Dark Edges = load addresses only. */
 struct vtog { uint32_t title_rva; const char *key; uint32_t val_rva; const struct pline *l; int n; const struct pline *alt; int altn; const char *name; int cfg; };
 static const struct vtog TOG[] = {
-    { OWNTOG_TITLE_0, "vip_no_vignette",   OWNTOG_VAL_0, g3, 2, g3_xml, 2, "No Vignette", 0 },
-    { OWNTOG_TITLE_1, "vip_no_dark_edges", OWNTOG_VAL_1, gD, 5, NULL, 0, "No Dark Edges", 0 },
-    { OWNTOG_TITLE_2, "vip_no_dof",        OWNTOG_VAL_2, g4, 4, NULL, 0, "No depth of field", 0 },
-    { OWNTOG_TITLE_3, "vip_no_lens_flare", OWNTOG_VAL_3, gL, 2, NULL, 0, "No lens flare", 0 },   /* + the force lines (nb_force) */
-    { OWNTOG_TITLE_7, "vip_no_motion_blur", OWNTOG_VAL_7, gMB, 1, NULL, 0, "No Motion Blur", 0 },
-    { OWNTOG_TITLE_8, "vip_no_bloom",       OWNTOG_VAL_8, gNB, 2, NULL, 0, "No Bloom", 0 },
-    { OWNTOG_TITLE_17, "vip_no_cam_shake",  OWNTOG_VAL_17, gCS, 3, NULL, 0, "No Camera Shake", 0 },
-    { OWNTOG_TITLE_11, "vip_gyro",         OWNTOG_VAL_11, gGY + 1, 5, NULL, 0, "Gyro aim", 0 },   /* code + site only (constants: gy_tick) */
-    { OWNTOG_TITLE_6, "vip_skip_logos",    OWNTOG_VAL_6, g5, 2, NULL, 0, "Skip intro logos", 1 },   /* start only: saved to settings.txt */
+    { OWNTOG_TITLE_0, "vip_no_vignette",   OWNTOG_VAL_0, ROW_LINES(g3), ROW_LINES(g3_xml), "No Vignette", 0 },
+    { OWNTOG_TITLE_1, "vip_no_dark_edges", OWNTOG_VAL_1, ROW_LINES(gD), NULL, 0, "No Dark Edges", 0 },
+    { OWNTOG_TITLE_2, "vip_no_dof",        OWNTOG_VAL_2, ROW_LINES(g4), NULL, 0, "No depth of field", 0 },
+    { OWNTOG_TITLE_3, "vip_no_lens_flare", OWNTOG_VAL_3, gL, LENS_LINES, NULL, 0, "No lens flare", 0 },   /* + the force lines (nb_force) */
+    { OWNTOG_TITLE_7, "vip_no_motion_blur", OWNTOG_VAL_7, ROW_LINES(gMB), NULL, 0, "No Motion Blur", 0 },
+    { OWNTOG_TITLE_8, "vip_no_bloom",       OWNTOG_VAL_8, ROW_LINES(gNB), NULL, 0, "No Bloom", 0 },
+    { OWNTOG_TITLE_17, "vip_no_cam_shake",  OWNTOG_VAL_17, ROW_LINES(gCS), NULL, 0, "No Camera Shake", 0 },
+    { OWNTOG_TITLE_11, "vip_gyro",         OWNTOG_VAL_11, gGY + 1, N_LINES(gGY) - 1, NULL, 0, "Gyro aim", 0 },   /* code + site only (constants: gy_tick) */
+    { OWNTOG_TITLE_6, "vip_skip_logos",    OWNTOG_VAL_6, ROW_LINES(g5), NULL, 0, "Skip intro logos", 1 },   /* start only: saved to settings.txt */
 };
 #define NTOG (int)(sizeof TOG / sizeof TOG[0])
 static int g_tog_last[16] = { -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 };
@@ -687,7 +686,7 @@ static int store_text_write(void) {
 /* gSN's state for own_tick. The Store dot (gSN's only 1-byte line) may already be in place from a PS Patch System XML:
    the rest still original then counts as S_ORIG (apply_group writes the same byte again), not S_MIXED. */
 static int sn_state(void) {
-    int n = sizeof gSN / sizeof gSN[0], orig = 0, done = 0, dot_done = 0;
+    int n = N_LINES(gSN), orig = 0, done = 0, dot_done = 0;
     for (int i = 0; i < n; i++) {
         int s = lines_state(&gSN[i], 1);
         if (s == S_FAIL) return S_FAIL;
@@ -700,7 +699,7 @@ static int sn_state(void) {
 }
 static void store_tick(void) {                           /* once a second while the game runs */
     if (!g_game) { g_store_mtime = -1; g_store_count = 0; return; }
-    if (!g_own || g_store_mtime < 0 || lines_state(gSN, sizeof gSN / sizeof gSN[0]) != S_DONE) return;
+    if (!g_own || g_store_mtime < 0 || lines_state(gSN, N_LINES(gSN)) != S_DONE) return;
     struct stat st;
     int64_t mt = stat(ST_FILE, &st) ? 0 : (int64_t)st.st_mtime;
     if (mt != g_store_mtime) store_text_write();        /* edited (or removed: the default comes back) */
@@ -736,7 +735,7 @@ static void hz_install(pid_t pid, uint64_t base) {
     g_base = base;
     uint64_t cave = base + HZ_CAVE;
     if (slot == cave) {
-        if (lines_state(gHZ, 1) != S_DONE) { g_hz_off = "different screen hook"; return; }
+        if (lines_state(gHZ, N_LINES(gHZ)) != S_DONE) { g_hz_off = "different screen hook"; return; }
         uint32_t stat = 0;
         if (phys_rw(base + HZ_S + 24, &stat, 4, 0)) { lg("120 Hz: hook already in (result not readable)"); return; }
         if (stat > 1) g_hz_off = "the display does not take 120 Hz";
@@ -752,14 +751,14 @@ static void hz_install(pid_t pid, uint64_t base) {
         return;
     }
     uint64_t v[3] = { slot, (uint64_t)isp, (uint64_t)cfg }; uint32_t z[5] = {0}; uint64_t chk = 0;
-    int st = lines_state(gHZ, 1);
+    int st = lines_state(gHZ, N_LINES(gHZ));
     if (st != S_ORIG && st != S_DONE) {
         lg("120 Hz: cave area not free (state %d)", st);
         if (st == S_MIXED) taken_note("120 Hz");
         g_hz_off = st == S_MIXED ? "another mod's code is in its place" : "its place could not be read";
         return;
     }
-    if ((st == S_ORIG && lines_write(gHZ, 1, 1)) || phys_rw(base + HZ_S, v, 24, 1) || phys_rw(base + HZ_S + 24, z, sizeof z, 1)) { lg("120 Hz: cave/bss write failed"); return; }
+    if ((st == S_ORIG && lines_write(gHZ, N_LINES(gHZ), 1)) || phys_rw(base + HZ_S, v, 24, 1) || phys_rw(base + HZ_S + 24, z, sizeof z, 1)) { lg("120 Hz: cave/bss write failed"); return; }
     if (phys_rw(base + HZ_GOT, &cave, 8, 1) || phys_rw(base + HZ_GOT, &chk, 8, 0) || chk != cave) { lg("120 Hz: GOT write failed"); return; }
     if (g_found_running)   /* loaded in the first seconds of a launch: the hook's own report says whether it was in time */
         lg("120 Hz: Open hooked %lld ms after GTA started: 120 Hz comes on if the game had not opened its screen yet (the"
@@ -775,10 +774,10 @@ static void hz_pacing(void) {
     int g60 = cfg_index("60 FPS"), g40 = cfg_index("40 FPS");
     if (g60 < 0 || !g_on[g60] || (g40 >= 0 && g_on[g40])) { lg("120 Hz pacing: left stock (60 FPS not the active cap)"); return; }
     if (group_state(g_base, &GROUPS[g60]) != S_DONE) { lg("120 Hz pacing: 60 FPS bytes did not match"); return; }
-    int st = lines_state(gHZK, sizeof gHZK / sizeof *gHZK);
+    int st = lines_state(gHZK, N_LINES(gHZK));
     if (st != S_DONE) {
         if (st != S_ORIG) { lg("120 Hz pacing: SKIPPED (bytes not " GAME_VERSION " originals)"); return; }
-        if (lines_write(gHZK, sizeof gHZK / sizeof *gHZK, 1)) { lg("120 Hz pacing: write FAILED"); return; }
+        if (lines_write(gHZK, N_LINES(gHZK), 1)) { lg("120 Hz pacing: write FAILED"); return; }
     }
     /* the byte holds the interval the game already picked (1 with the old constants): set it back to auto (0xFF, like
        HSgod's SetFlipRate recalculation) so the game picks again with 120 -> 2 (console 2026-12-01: 0x01 -> 0x02) */
@@ -816,14 +815,14 @@ static void fps40_in(void) {
 }
 static int hz_installed(void) {
     uint64_t slot = 0;
-    return !phys_rw(g_base + HZ_GOT, &slot, 8, 0) && slot == g_base + HZ_CAVE && lines_state(gHZ, 1) == S_DONE;
+    return !phys_rw(g_base + HZ_GOT, &slot, 8, 0) && slot == g_base + HZ_CAVE && lines_state(gHZ, N_LINES(gHZ)) == S_DONE;
 }
 /* Another mod wrote over the hook after the game opened its screen: the slot goes back to the game's own function, so
    the next screen open cannot run into the other code. The output stays at 120 Hz. */
 static void hz_guard(void) {
     uint64_t slot = 0, real = 0;
     if (phys_rw(g_base + HZ_GOT, &slot, 8, 0) || slot != g_base + HZ_CAVE) return;
-    int st = lines_state(gHZ, 1);
+    int st = lines_state(gHZ, N_LINES(gHZ));
     if (st == S_DONE || st == S_FAIL || phys_rw(g_base + HZ_S, &real, 8, 0) || !real) return;
     int r = phys_rw(g_base + HZ_GOT, &real, 8, 1);
     lg("120 Hz: another mod wrote over the screen hook: hook taken out rc %d", r);
@@ -1043,7 +1042,7 @@ static int gyrows_tick(void) {
 static void gy_tick(void) {
     if (!g_own) return;
     int rows = g_tab_ready && gyrows_tick();
-    if (lines_state(gGY + 1, sizeof gGY / sizeof *gGY - 1) != S_DONE) return;
+    if (lines_state(gGY + 1, N_LINES(gGY) - 1) != S_DONE) return;
     /* A first menu activation needs the constants too. Never overwrite a foreign or unreadable block. */
     int constants = lines_state(gGY, 1);
     if (constants != S_DONE) {
@@ -1125,8 +1124,8 @@ static void cf_own_sync(int32_t idx, float s) {
         g_cf_oidx = idx; g_cf_ostr = s;
     }
     if (g_cf_hook) return;
-    int st = lines_state(gCFS, 2);                                     /* S_DONE: left in by an earlier payload run */
-    g_cf_hook = st == S_DONE || (st == S_ORIG && !live_write(gCFS, 2, 1)) ? 1 : -1;   /* the site with the game stopped */
+    int st = lines_state(gCFS, N_LINES(gCFS));                                     /* S_DONE: left in by an earlier payload run */
+    g_cf_hook = st == S_DONE || (st == S_ORIG && !live_write(gCFS, N_LINES(gCFS), 1)) ? 1 : -1;   /* the site with the game stopped */
     lg("Color filter: apply hook %s", g_cf_hook > 0 ? "in" : "FAILED (bytes not as expected): slot only, as before");
 }
 static void cf_reset(void) {
@@ -1185,7 +1184,7 @@ static void cf_tick(void) {
             phys_rw(g_base + CFROW_VAL_0, &p, 4, 1); phys_rw(g_base + CFROW_VAL_1, &s, 4, 1);
             lg("Color filter: restored preset %u strength %u", p, s);
             int32_t prior = -1;
-            if (p && g_cf_idx[p] >= 0 && lines_state(gCFS, 2) == S_DONE &&
+            if (p && g_cf_idx[p] >= 0 && lines_state(gCFS, N_LINES(gCFS)) == S_DONE &&
                 !phys_rw(g_base + CF_OWN_IDX, &prior, sizeof prior, 0) && prior == g_cf_idx[p] &&
                 cf_adopt(&m, &g_cf, prior)) lg("Color filter: took back the filter left in the slot (modifier %d)", g_cf.idx);
             g_cf_ready = 1;
@@ -1282,11 +1281,11 @@ static int fcr_set(int v) {
 static int sn_get(void) {                              /* S_MIXED with only our caves left in: switched off by the row */
     if (!g_own) return -1;
     int s = sn_state();
-    return s == S_DONE ? 1 : s == S_ORIG || live_state(gSN, sizeof gSN / sizeof gSN[0]) == 0 ? 0 : -1;
+    return s == S_DONE ? 1 : s == S_ORIG || live_state(gSN, N_LINES(gSN)) == 0 ? 0 : -1;
 }
 static int sn_set(int v) {
     if (sn_get() < 0 || (v && store_text_write())) return -1;
-    int r = live_write(gSN, sizeof gSN / sizeof gSN[0], v);
+    int r = live_write(gSN, N_LINES(gSN), v);
     if (!r && v) phys_rw(g_base + ST_COUNT, &g_store_count, 4, 0);
     return r;
 }
@@ -1317,7 +1316,6 @@ static int exr_set(int v) { return live_set("Explosion dismemberment", v); }
 #include "clothes.h"
 #endif
 /* Menu Music row: 0 the game's, 1 off (gMM), 2 the radio plays on (gMM and the hooks gMR) */
-#define MR_N (int)(sizeof gMR / sizeof gMR[0])
 #define MR_S 0xE824200u                                /* asm/menu_radio.asm: u8 HEARD, MENU, SWEEP, PLAY, WAIT, 3 pointers KEEP */
 static int mm_get(void) {
     int off = live_get("Menu music off"), radio = live_get("Menu music radio");
@@ -1330,14 +1328,14 @@ static int mm_set(int v) {
         /* the sound update's hook (the last line) goes a moment later: with PLAY at 0 it gives the station sound it kept
            in an open menu its Pause, which the game itself would not do any more. SWEEP to 0: nothing counts it down now */
         if (live_get("Menu music radio")) {
-            if (live_write(gMR, MR_N - 1, 0) || phys_rw(g_base + MR_S + 2, (void *)none, 2, 1)) return -1;   /* SWEEP, PLAY */
+            if (live_write(gMR, N_LINES(gMR) - 1, 0) || phys_rw(g_base + MR_S + 2, (void *)none, 2, 1)) return -1;   /* SWEEP, PLAY */
             usleep(200000);
         }
-        return live_write(gMR, MR_N, 0) || live_set("Menu music off", v) ? -1 : 0;
+        return live_write(gMR, N_LINES(gMR), 0) || live_set("Menu music off", v) ? -1 : 0;
     }
     /* Off first: never the radio over the menu's own music, and a payload stopped in between leaves a plain Off */
     if (live_set("Menu music off", 1) || phys_rw(g_base + MR_S, (void *)none, sizeof none, 1)) return -1;
-    return live_write(gMR, MR_N, 1);
+    return live_write(gMR, N_LINES(gMR), 1);
 }
 
 struct orow {
@@ -1381,6 +1379,13 @@ static const struct orow OROWS[] = {
 };
 #define NOR (int)(sizeof OROWS / sizeof OROWS[0])
 static int g_or_last[NOR];                     /* value shown at the last tick; -1 = not seen yet (reset per game) */
+static int or_here(const struct orow *r) {     /* this version of the game has every setting of the row */
+    for (int k = 0; k < 2 && r->cfg[k]; k++) {
+        const struct pgroup *g = group_named(r->cfg[k]);
+        if (!g || !supported_setting(g)) return 0;
+    }
+    return 1;
+}
 static int or_stored(const struct orow *r) {   /* settings.txt's value: the first choice that is on wins, as at a start */
     int a = cfg_index(r->cfg[0]), b = r->cfg[1] ? cfg_index(r->cfg[1]) : -1;
     if (a < 0 || (r->cfg[1] && b < 0)) return -1;
@@ -1401,6 +1406,7 @@ static void orow_tick(void) {
     cfg_follow(sizeof GROUPS / sizeof GROUPS[0]);
     for (int i = 0; i < NOR; i++) {
         const struct orow *r = &OROWS[i];
+        if (!or_here(r)) continue;
         if (!row_here(r->title, joaat_l(r->key))) { g_or_last[i] = -1; continue; }
         uint32_t max = r->cfg[1] ? 2 : 1, v = 0;
         int cur = r->get ? r->get() : or_stored(r);
@@ -1491,7 +1497,7 @@ static int dm_save(uint32_t v) {
     return fclose(f) || r ? -1 : 0;
 }
 static int dm_apply(uint32_t v) {                      /* the chance first, then the code that reads it */
-    const int n = sizeof gDM / sizeof gDM[0];
+    const int n = N_LINES(gDM);
     float chance = (float)v / 100.0f;
     int st = live_state(gDM, n);
     if (st < 0) return -1;
@@ -1843,7 +1849,7 @@ static int patch_game(uint64_t base, int n) {
         if (apply_group(base, g)) { skipped++; continue; }
         lg("%s: applied", g->name); ok++;
         if (g->l == gNB) {                     /* No Bloom alone needs No lens flare's force lines (shared) */
-            struct pgroup f = { "", 0, 2, NB_FORCE };
+            struct pgroup f = { "", 0, NB_FORCE_LINES, NB_FORCE };
             if (group_state(base, &f) == S_ORIG && !apply_group(base, &f)) lg("No Bloom: force lines added");
         }
         if (!strcmp(g->name, "60 FPS")) {   /* game already running: refresh the frame time it computed at 30 */
@@ -1862,13 +1868,13 @@ static int patch_game(uint64_t base, int n) {
 
 /* One launch of the game, from its version check to its end. Every launch is patched again, and fov.txt is followed while
    the game runs. */
-static void run_game(pid_t pid, uint64_t base) {
+static void run_game(pid_t pid, uint64_t base, uint64_t cr3) {
     const int ng = sizeof GROUPS / sizeof GROUPS[0];
     const struct pgroup *fovg = NULL;
     for (int i = 0; i < ng; i++) if (!strcmp(GROUPS[i].name, "FOV")) fovg = &GROUPS[i];
     g_pid = pid;
     g_base = 0;
-    g_cr3 = proc_cr3(pid);
+    g_cr3 = cr3;
     load_config(ng);
     memcpy(g_cfg, g_on, sizeof g_cfg);
     g_cfg_mtime = -1;                    /* cfg_follow reads it once more: the lines load_config added */
@@ -1883,7 +1889,7 @@ static void run_game(pid_t pid, uint64_t base) {
         lg("Custom radio needs the LEONIDA tab for station labels. Enabling the tab for this launch.");
         g_on[tab] = 1;
     }
-    if (!g_cr3 || proc_cr3(pid) != g_cr3 || eboot_base(pid) != base) return;
+    if (proc_cr3(pid) != g_cr3 || eboot_base(pid) != base) return;
     g_late = gta_age_ms() >= GTA_STARTED_MS;
     g_hz_off = hz_wanted() ? NULL : "120 Hz is off in settings.txt"; g_late_note[0] = g_taken[0] = 0; g_40_wait = 0;
     if (hz_wanted() && !kill(pid, SIGSTOP)) {   /* early, before the game opens the screen / sets up memory */
@@ -1897,6 +1903,7 @@ static void run_game(pid_t pid, uint64_t base) {
 }
 static int settings_here(void) {
     int n = 0;
+    if (!GAME_READY) return 0;
     for (size_t i = 0; i < sizeof GROUPS / sizeof GROUPS[0]; i++) n += supported_setting(&GROUPS[i]);
     return n;
 }

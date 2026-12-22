@@ -14,8 +14,8 @@
 #pragma GCC diagnostic ignored "-Wunused-function"
 #include "colorfilter.h"
 #pragma GCC diagnostic pop
+#include "data_world.h"
 
-#define W_ 0xD6B2440u
 static uint64_t g_base = 0x400000;
 static int g_on[2], writes;
 static int64_t timestamp;
@@ -24,9 +24,9 @@ static uint64_t unavailable;
 static void *region(uint64_t a, size_t n) {
     if (a == unavailable) return NULL;
     const struct { uint64_t addr; void *data; size_t len; } blocks[] = {
-        {g_base + W_, weather, sizeof weather},
-        {g_base + 0xDC08A20u, clock_data, sizeof clock_data},
-        {g_base + 0xC2BD318u, story, sizeof story},
+        {g_base + WX_TYPES, weather, sizeof weather},
+        {g_base + WF_CLOCK, clock_data, sizeof clock_data},
+        {g_base + WF_FLAGS, story, sizeof story},
         {0x1000, world, sizeof world},
     };
     for (unsigned i = 0; i < sizeof blocks / sizeof *blocks; i++)
@@ -127,7 +127,7 @@ static void decisions(void) {
 static void seasons(void) {
     struct wf_clock c = {0,22,8,2019,12,37,33,0};
     put(g_base + WF_CLOCK, &c, sizeof c);
-    u32(g_base + W_, 168);
+    u32(g_base + WX_TYPES, 168);
     u32(g_base + WF_TARGET, UINT32_MAX);
     u32(g_base + WF_PINNED, UINT32_MAX);
     u32(g_base + WF_FLAGS, 32);
@@ -278,9 +278,9 @@ static void rain(void) {
     assert(rf_cloud(0x6c98f28eu, 0.0f) == 0x6c98f28eu);
     assert(rf_cloud(0x6c98f28eu, 2.0f) == 0x6c98f28eu);
     assert(rf_cloud(1234, 1.0f) == 1234);
-    u32(g_base + W_, 5);
-    u32(g_base + W_ + 4, 3);
-    u64(g_base + W_ + 0x38, 0x4000);
+    u32(g_base + WX_TYPES, 5);
+    u32(g_base + WX_TYPES + 4, 3);
+    u64(g_base + WX_TYPES + 0x38, 0x4000);
     u64(g_base + RF_RECS, 0x5000);
     u32(0x5000, RF_OVERCAST_CLOUD);
     u32(0x5170, RF_RAIN_CLOUD);

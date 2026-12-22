@@ -5,7 +5,7 @@
 
 #define HAS_WORLD 1
 
-#define W_                 0xD6B2440u   /* type count, cloud count at +4, type array pointer at +0x38 */
+#define WX_TYPES           0xD6B2440u   /* type count, cloud count at +4, type array pointer at +0x38 */
 #define WF_CLOCK           0xDC08A20u
 #define WF_DAYOFS          0xD6B2700u
 #define WF_TARGET          0xD6B2770u
@@ -30,6 +30,9 @@
 #define WR_FLAGS           0xD6B2784u   /* u16 */
 #define WR_RELPEND         0xD6B2786u   /* u8 */
 #define WR_BLEND           0xD6B27A8u   /* {from, to} types, f32 at, f32 length, f32 time */
+
+/* Weather fix's season cave: only 01.002.001 has one, here the payload sets the season itself (weather_runtime.h). */
+static const struct pline gSE[] = LEFT_OUT;
 
 /* Weather and Time of Day rows (src/asm/weather_req.asm): requests carried out in the per-frame weather update. No
    settings.txt line: world_rows.h puts the hook in while a row needs it. */

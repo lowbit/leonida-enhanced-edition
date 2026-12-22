@@ -41,8 +41,9 @@ struct game_core {
     const char *version;
     const struct game_window *windows;
     size_t nwindows;
-    int (*settings)(void);                  /* how many settings this build has for that version; 0 = leave the game alone */
-    void (*run)(pid_t pid, uint64_t base);  /* patch the game and follow it until it closes */
+    int (*settings)(void);   /* how many settings this build has for that version; 0 = not ready (GAME_READY): leave the game alone */
+    void (*run)(pid_t pid, uint64_t base, uint64_t cr3);   /* patch the game and follow it until it closes; cr3 = the page
+                                table the code was checked through, so a game that closed since then is noticed */
 };
 /* The core whose windows all match. GAME_MISMATCH only when no version can match any more: as long as the windows of
    one of them cannot be read, the answer is "try again". */

@@ -763,7 +763,7 @@ static int in_vehicle(void) {
     uint64_t ped = 0, words = 0, tbl = 0, cbase = 0, cstride = 0;
     uint32_t id = 0, slots = 0, fl = 0;
     uint16_t w = 0;
-    if (!grd(g_gbase + RADIO_PED, &ped, 8) || !ped || !grd(ped + 0x9C, &id, 4)) return -1;
+    if (!grd(g_gbase + PLAYER_PED, &ped, 8) || !ped || !grd(ped + 0x9C, &id, 4)) return -1;
     if ((id & 0x3E0000) != 0x60000) return -1;
     if (!grd(g_gbase + ENTITY_POOL, &slots, 4) || !grd(g_gbase + RVA_ECS_WRD, &words, 8) || !words) return -1;
     uint32_t idx = (id & 0x1FFFF) * slots + ECS_SLOT_VEH;
@@ -895,7 +895,7 @@ int main(void) {
     mkdir("/data/leonida-ee", 0777);
     mkdir(DIR_, 0777);
     g_log = fopen(DIR_ "/radio.log", "w");
-    L("Leonida Enhanced radio player for GTA VI 01.003.001");
+    L("Leonida Enhanced radio player for GTA VI " GAME_VERSION);
 
     int lock = socket(AF_INET, SOCK_DGRAM, 0);
     struct sockaddr_in la;

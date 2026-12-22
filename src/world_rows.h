@@ -96,15 +96,15 @@ static int wr_active(void) { return g_wr_row.used != 0; }
 
 /* The hook goes in with the first request and out when no row needs it. 0 = in the wanted state. */
 static int wr_hook(int on) {
-    int st = live_state(gWR, 2);
+    int st = live_state(gWR, N_LINES(gWR));
     if (st == on) return 0;
-    return st < 0 || live_write(gWR, 2, on) ? -1 : 0;
+    return st < 0 || live_write(gWR, N_LINES(gWR), on) ? -1 : 0;
 }
 static int wr_type(uint32_t row) {                /* the row value's weather type by name, -1 = no table yet, -2 = not in it */
     static uint8_t t[512 * 0x38];
     uint32_t n, h = joaat_l(WR_KEY[row]), name;
     uint64_t p;
-    if (cf_prd(NULL, g_base + W_, &n, 4) || !n || n > 512 || cf_prd(NULL, g_base + W_ + 0x38, &p, 8) || !p ||
+    if (cf_prd(NULL, g_base + WX_TYPES, &n, 4) || !n || n > 512 || cf_prd(NULL, g_base + WX_TYPES + 0x38, &p, 8) || !p ||
         cf_prd(NULL, p, t, n * 0x38ull)) return -1;
     for (uint32_t i = 0; i < n; i++) { memcpy(&name, t + i * 0x38, 4); if (name == h) return (int)i; }
     return -2;
@@ -202,7 +202,7 @@ static void world_tick(void) {                     /* once a second, with the ot
     weather_row(&b);
     time_row();
     /* Only our own hook: another mod's at that place is not ours to touch. */
-    if (wr_active() || wr_box_read(&b) || b.req || b.owned || b.time || live_state(gWR, 2) != 1 || !wr_hook(0) || g_wr_stuck) return;
+    if (wr_active() || wr_box_read(&b) || b.req || b.owned || b.time || live_state(gWR, N_LINES(gWR)) != 1 || !wr_hook(0) || g_wr_stuck) return;
     g_wr_stuck = 1;
     lg("World rows: the weather hook could not be taken out (tried again every second)");
 }

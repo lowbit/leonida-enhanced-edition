@@ -138,7 +138,7 @@ static int ca_apply(void) {
     }
     if (!real) lg("ATM cash steps: libScePad's scePadReadState not found: whatever the GOT slot holds is called");
     if (ca_rd(g_base + CA_GOT, &slot, 8) || !slot) { lg("ATM cash steps: GOT slot %x not readable", CA_GOT); return -1; }
-    int st = lines_state(gCA, 1);
+    int st = lines_state(gCA, N_LINES(gCA));
     if (slot == cave) {
         if (st != S_DONE) { lg("ATM cash steps: the GOT slot points at our cave but the cave holds other bytes"); return -1; }
         ca_wr32(g_base + CA_ST + 8, 0);   /* an earlier run may have stopped with a picker open */
@@ -152,7 +152,7 @@ static int ca_apply(void) {
         return 1;
     }
     if (st == S_MIXED || st == S_FAIL) { lg("ATM cash steps: cave area at rva %x not free (state %d)", CA_CAVE, st); return -1; }
-    if (st == S_ORIG && lines_write(gCA, 1, 1)) { lg("ATM cash steps: cave write at rva %x FAILED", CA_CAVE); return -1; }
+    if (st == S_ORIG && lines_write(gCA, N_LINES(gCA), 1)) { lg("ATM cash steps: cave write at rva %x FAILED", CA_CAVE); return -1; }
     struct ca_st s; memset(&s, 0, sizeof s);
     s.next = slot; s.mask = CA_MASK; s.stick = 1; s.y = 128;
     struct ca_st c;
@@ -176,10 +176,10 @@ static void ca_watch(void) {
 }
 static int ca_watch_in(void) {            /* 0 = the object hook is in the game */
     struct ca_al z = {0};
-    int s = live_state(gCAL, sizeof gCAL / sizeof gCAL[0]);
+    int s = live_state(gCAL, N_LINES(gCAL));
     if (s == 1) return 0;
     if (s < 0) { lg("ATM cash steps: rva %x is neither the game's nor ours: another mod uses it", gCAL[1].rva); return -1; }
-    if (ca_wr(g_base + CA_AL_ST, &z, sizeof z) || live_write(gCAL, sizeof gCAL / sizeof gCAL[0], 1)) {
+    if (ca_wr(g_base + CA_AL_ST, &z, sizeof z) || live_write(gCAL, N_LINES(gCAL), 1)) {
         lg("ATM cash steps: object hook at rva %x FAILED", gCAL[1].rva); return -1;
     }
     return 0;
@@ -211,7 +211,7 @@ static void ca_off(void) {
     ca_reset();
     ca_wr32(g_base + CA_ST + 8, 0);
     ca_watch();
-    if (live_write(gCAL, sizeof gCAL / sizeof gCAL[0], 0)) lg("ATM cash steps: off, the object hook stays in (it only passes on)");
+    if (live_write(gCAL, N_LINES(gCAL), 0)) lg("ATM cash steps: off, the object hook stays in (it only passes on)");
     ca_unhook();
 }
 
@@ -502,7 +502,7 @@ static void ca_op_tick(const struct ca_pick *p, const struct ca_st *s, int64_t t
 }
 
 /* ---- keypad */
-static void ca_kp_ready(void) { g_ca.kp.ready = live_state(gCAK, sizeof gCAK / sizeof gCAK[0]) == 1; g_ca.kp.triangle = 1; }
+static void ca_kp_ready(void) { g_ca.kp.ready = live_state(gCAK, N_LINES(gCAK)) == 1; g_ca.kp.triangle = 1; }
 static void ca_kp_ask(const struct ca_pick *p, int64_t t) {
     struct ca_kp k; char name[64];
     if (ca_rd(g_base + CA_KP_ST, &k, sizeof k) || k.ask != k.done || ca_mask(CA_MASK_ALL)) return;

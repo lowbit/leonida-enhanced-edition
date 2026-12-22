@@ -88,6 +88,7 @@ def check_asm(folder, compiled=False):
         ("gV", [1], "asm/fov_fp"),
         ("gFC", [0], "asm/freecam"),
         ("gWR", [0], "asm/weather_req"),
+        ("gSE", [0], "asm/season"),
         ("gNCP", [0], "asm/profile_clamp_set"),
         ("gNCP", [1], "asm/profile_clamp_load"),
         ("gNCP", [2], "asm/profile_lock"),

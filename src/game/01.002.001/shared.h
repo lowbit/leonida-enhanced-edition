@@ -7,7 +7,7 @@
 #define ENTITY_POOL        0xDCECE4Cu   /* stride, +0xC index table, +0x1C component array */
 #define UI_TIME_FLAGS      0xADB71ACu   /* byte 0 bit 0x04 slow time (a wheel is open), byte 1 the game is paused */
 #define GAME_TEXT_VTABLE   0xA3B7D20u   /* class of the game's text objects: station names, ATM prompts */
-#define RADIO_PED          0xDCDBCB0u   /* player character */
+#define PLAYER_PED         0xDCDBCB0u   /* player character */
 #define RADIO_OBJECT       0xDCEC6C0u   /* station list and current selection */
 #define TEXT_TAIL_LO       0x8F692DCu   /* caves:ignore: bounds of the text tail, compared against only */
 #define TEXT_TAIL_HI       0x8F6C000u   /* caves:ignore */

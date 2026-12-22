@@ -1,6 +1,8 @@
 /* GTA VI 01.002.001: how it is recognised. */
 #define GAME_VERSION "01.002.001"
 #define GAME_CORE    core_01002001
+#define GAME_READY   0   /* 0 = recognised and left alone, whatever is filled in here. 1 only when every part is in and tested,
+                            and in a test build */
 
 /* These unpatched text windows are at the entry path, weather update and profile update. */
 static const struct game_window game_signatures[] = {

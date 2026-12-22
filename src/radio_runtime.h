@@ -292,7 +292,7 @@ static void rc_tick(void) {
                 return;
             }
         }
-        rc_rd(g_base + RADIO_PED, &ped, 8);
+        rc_rd(g_base + PLAYER_PED, &ped, 8);
         /* inject mode: any list that stayed the same (count and wheel) for 10 s; ri_unlock finds the hidden station by
            its hash. The exact 141 / 22 (or 23 with Custom already unlocked) would never start Custom in a game where the
            story has unlocked another station (The Vault starts locked; 117 of the 141 are hidden). The clone mode keeps

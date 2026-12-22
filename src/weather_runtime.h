@@ -1,4 +1,4 @@
-/* 01.003.001 game data only. Included by vipatch.c after the color filter.
+/* The season and rain checks on the running game. Included by vipatch.c after the color filter.
    WEATHER_OBSERVE reports intended changes without writing any of them. */
 #ifndef LEONIDA_WEATHER_RUNTIME_H
 #define LEONIDA_WEATHER_RUNTIME_H
@@ -17,7 +17,6 @@ static int g_wf_logged;
 static int64_t g_wf_at;
 static struct wf_state g_wf;
 static enum wf_action g_wf_event;
-
 
 static void wf_reset(void) {
     wf_init(&g_wf);
@@ -95,7 +94,7 @@ static int wf_sample_read(struct wf_sample *w) {
     uint16_t n, patterns;
     memset(w, 0, sizeof *w);
     if (cf_prd(NULL, g_base + WF_CLOCK, &w->clock, sizeof w->clock) ||
-        cf_prd(NULL, g_base + W_, &w->types, 4) ||
+        cf_prd(NULL, g_base + WX_TYPES, &w->types, 4) ||
         cf_prd(NULL, g_base + WF_TARGET, &w->target, 4) ||
         cf_prd(NULL, g_base + WF_HOLD, &w->hold, 4) ||
         cf_prd(NULL, g_base + WF_PINNED, &w->pin, 4) ||
@@ -201,8 +200,8 @@ static void wf_tick(void) {
 /* Rain changes only the cloud record pointer. Type names and cloud names
    identify the two donors independently of their indices. */
 #define RF_MAXT 512
-#define RF_RECS  (W_ + 0x18)
-#define RF_REMAP (W_ + 0x54)
+#define RF_RECS  (WX_TYPES + 0x18)
+#define RF_REMAP (WX_TYPES + 0x54)
 
 struct rf_name { uint32_t from, to; };
 struct rf_key {
@@ -256,9 +255,9 @@ static int rf_undo(void) {
 
 static int rf_tables(struct rf_key *k) {
     memset(k, 0, sizeof *k);
-    if (cf_prd(NULL, g_base + W_, &k->nt, 4) || !k->nt || k->nt > RF_MAXT ||
-        cf_prd(NULL, g_base + W_ + 4, &k->nc, 4) || !k->nc || k->nc > 64 ||
-        cf_prd(NULL, g_base + W_ + 0x38, &k->types, 8) || !k->types ||
+    if (cf_prd(NULL, g_base + WX_TYPES, &k->nt, 4) || !k->nt || k->nt > RF_MAXT ||
+        cf_prd(NULL, g_base + WX_TYPES + 4, &k->nc, 4) || !k->nc || k->nc > 64 ||
+        cf_prd(NULL, g_base + WX_TYPES + 0x38, &k->types, 8) || !k->types ||
         cf_prd(NULL, g_base + RF_RECS, &k->clouds, 8) || !k->clouds ||
         cf_prd(NULL, g_base + RF_REMAP, &k->nn, 4) || !k->nn || k->nn > 64 ||
         cf_prd(NULL, g_base + RF_REMAP + 4, &k->names, 8) || !k->names ||

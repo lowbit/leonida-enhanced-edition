@@ -11,10 +11,26 @@
 #include "data_cash.h"
 
 struct pgroup { const char *name; int def; int n; const struct pline *l; };
-#define LINES(l) sizeof l / sizeof l[0], l
+#define N_LINES(l) (int)(sizeof l / sizeof l[0])
+#define LINES(l) N_LINES(l), l
+#define ROW_LINES(l) l, N_LINES(l)
 /* a setting the payload does with data alone, without code bytes: no lines */
 static const struct pline NOT_HERE[] = LEFT_OUT;
 #define PAYLOAD_DATA(here) 0, (here) ? NULL : NOT_HERE
+
+/* Groups the code takes apart by line number: a version has them in this shape or not at all. */
+#define IN_SHAPE(l) (N_LINES(l) != N_LINES(NOT_HERE))
+#define SHAPE(l, n) _Static_assert(!IN_SHAPE(l) || N_LINES(l) == (n), #l ": another number of lines than the code expects")
+SHAPE(gL, 4);     /* LENS_LINES of its own, then the force lines No Bloom shares (live_code.h) */
+SHAPE(gGY, 6);    /* the constants, the code, the site */
+SHAPE(gSS, 2);    /* the cave, the site */
+SHAPE(gCAL, 2);   /* the cave, the site */
+SHAPE(gW21, 3);   /* the cave, the projection site, the aspect site */
+SHAPE(gW32, 3);
+SHAPE(gV, 6);     /* the two caves first, the projection site last */
+#define LENS_LINES 2
+_Static_assert(!IN_SHAPE(gNB) || IN_SHAPE(gL), "No Bloom needs the force lines of No lens flare (gL)");
+_Static_assert(!IN_SHAPE(gHZ) || IN_SHAPE(gHZK), "120 Hz needs its frame pacing (gHZK), or 60 FPS runs uneven");
 
 /* The same list, in the same order, for every version: settings.txt is shared, and a setting a version does not have
    stays in the file. */

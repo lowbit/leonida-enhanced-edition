@@ -249,7 +249,7 @@ static int do_label(uint64_t base, uint32_t off, uint32_t idx) {
 }
 /* ---- Custom = Radio Off + our player (2026-12-01, RADIO.md "Custom = Radio Off + our player") ----
  * The current station F68 comes from the player's vehicle radio emitter (getter 0x2EDAE0): hash map at obj+0xFA8
- * (bucket count) / obj+0xFB0 (buckets of 0x110: 16 control bytes + 16 {key, emitter}), key = [[[RADIO_PED]+0x20]+0x60].
+ * (bucket count) / obj+0xFB0 (buckets of 0x110: 16 control bytes + 16 {key, emitter}), key = [[[PLAYER_PED]+0x20]+0x60].
  * Emitter: +0x1C0 station, +0x1D0 next station, +0x200 on/off request (1 on, 2 off; the radio update at 0x1184D4C
  * copies it to +0x3D7), +0x3D7 radio on. "emit" logs these (read only). "auto" asks the game to switch the radio off
  * when the emitter tunes to Custom (one word written by a cave on the game thread: offcave.asm) and sends resume /
@@ -300,7 +300,7 @@ static int hexb(const char *h, uint8_t *o, int max) {
     int n = 0; for (; h[0] && h[1] && n < max; h += 2) { unsigned v; sscanf(h, "%2x", &v); o[n++] = (uint8_t)v; } return n;
 }
 static uint64_t find_emitter(uint64_t base, uint64_t obj) {
-    uint64_t g = rq(base + RADIO_PED), v = g ? rq(g + 0x20) : 0, key = v ? rq(v + 0x60) : 0;
+    uint64_t g = rq(base + PLAYER_PED), v = g ? rq(g + 0x20) : 0, key = v ? rq(v + 0x60) : 0;
     uint32_t n = rdw(obj + O_MAPN); uint64_t tb = rq(obj + O_MAPB);
     if (!n || !tb || (n & (n - 1)) || n > 4096) return 0;
     uint32_t h = (uint32_t)key, mask = n - 1, b = (h >> 7) & mask; uint8_t want = h & 0x7f;
@@ -372,7 +372,7 @@ static int do_auto(uint64_t base, int secs) {
     usleep(500000); uint32_t cnt = 0; prw(base + OFF_COUNT, &cnt, 4, 0);
     lg("auto: cave in, %u frames in 0.5 s", cnt);
     if (!cnt) { lg("cave not running (paused / menu?)"); unsite(base); return -1; }
-    { uint64_t g = rq(base + RADIO_PED), v = g ? rq(g + 0x20) : 0;
+    { uint64_t g = rq(base + PLAYER_PED), v = g ? rq(g + 0x20) : 0;
       lg("lookup key used before: %llx (g %llx veh %llx)", (unsigned long long)(v ? rq(v + 0x60) : 0), (unsigned long long)g, (unsigned long long)v); }
     scan_emitters(obj, 0, 1);
     int active = 0, t = 0, dumped = 0; uint64_t act_em = 0;

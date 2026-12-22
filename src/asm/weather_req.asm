@@ -18,7 +18,7 @@ BITS 64
 %define SETCLOCK WR_SETCLOCK      ; (hour, minute, second)
 %define SCRIPTCS WR_SCRIPTCS
 %define CLOCKCS  WR_CLOCKCS
-%define NTYPES   W_
+%define NTYPES   WX_TYPES
 %define CUR      WR_CUR           ; +4 next
 %define SNAP     WR_SNAP          ; u8
 %define TARGET   WF_TARGET        ; +4 f32 total ms, +8 f32 ms left, +0xC f32 progress

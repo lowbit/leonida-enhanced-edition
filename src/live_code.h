@@ -58,15 +58,16 @@ static int live_write(const struct pline *l, int n, int on) {
     game_cont();
     return r;
 }
-/* No Bloom and No lens flare share the force lines gL[2] and gL[3] (0x97323F: the slot strength read from 1.0;
+/* No Bloom and No lens flare share the force lines, the last two of gL (0x97323F: the slot strength read from 1.0;
    0x973250: the branch to the modifier apply path always taken). They stay in while either of the two is on and go
    back only when both are off. */
-#define NB_FORCE (&gL[2])
+#define NB_FORCE (&gL[LENS_LINES])
+#define NB_FORCE_LINES (N_LINES(gL) - LENS_LINES)
 static int nb_force(int want) {
-    int fst = live_state(NB_FORCE, 2);
+    int fst = live_state(NB_FORCE, NB_FORCE_LINES);
     if (fst < 0) return -1;                        /* not ours nor the game's (an older build's 23-byte line): left alone */
-    if (want) return fst == 1 ? 0 : live_write(NB_FORCE, 2, 1);
-    int keep = live_state(gL, 2) == 1 || live_state(gNB, 2) == 1;   /* the other patch still on */
-    return keep || fst == 0 ? 0 : live_write(NB_FORCE, 2, 0);
+    if (want) return fst == 1 ? 0 : live_write(NB_FORCE, NB_FORCE_LINES, 1);
+    int keep = live_state(gL, LENS_LINES) == 1 || live_state(gNB, N_LINES(gNB)) == 1;   /* the other patch still on */
+    return keep || fst == 0 ? 0 : live_write(NB_FORCE, NB_FORCE_LINES, 0);
 }
 #endif
