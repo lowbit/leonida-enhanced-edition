@@ -230,8 +230,8 @@ static void rc_cap_poll(void) {
         lg("Radio: name capture: object %llx unreadable (hits %u), site restored", (unsigned long long)obj, hits); return;
     }
     size_t n = strnlen(old, sizeof old - 1);
-    lg("Radio: name capture: object %llx vtable %llx string %llx \"%s\" (hits %u), site restored", (unsigned long long)obj,
-       (unsigned long long)vt, (unsigned long long)str, old, hits);
+    lg("Radio: name capture: object %llx vtable %llx string %llx (%s; hits %u), site restored", (unsigned long long)obj,
+       (unsigned long long)vt, (unsigned long long)str, text_id(old), hits);
     if (vt != g_base + GAME_TEXT_VTABLE) { lg("Radio: name capture: not the expected text class: not written"); return; }
     if (!strncmp(old, "Custom", 7)) { lg("Radio: name text already \"Custom\""); return; }
     if (n < 7) { lg("Radio: name text too short (%u): not written", (unsigned)n); return; }
@@ -836,8 +836,7 @@ static void ri_label(void) {
         if (rr || !label_text_is_custom(cur, sizeof cur)) {
             if (warned != str) {
                 warned = str;
-                for (size_t i = 0; i < sizeof cur - 1; i++) if ((unsigned char)cur[i] < 0x20) cur[i] = '.';
-                lg("Radio inject: wheel label object %llx now holds \"%s\" (string %llx): not Custom's, not written", (unsigned long long)obj, cur, (unsigned long long)str);
+                lg("Radio inject: wheel label object %llx now holds another text (%s; string %llx): not Custom's, not written", (unsigned long long)obj, text_id(cur), (unsigned long long)str);
             }
             if (obj == g_lbl_good) ri_label_lost(obj, "was reused for another text");
             return;
@@ -887,7 +886,7 @@ static void ri_label(void) {
     strcpy(g_lbl_last, t);
     if (mine) phys_rw(str, t, strlen(t) + 1, 1);      /* the old buffer too: a view still holding the old pointer shows the
                                                           new song, not the previous one (flicker, console 2026-12-03) */
-    lg("Radio inject: wheel label \"%s\"", t);
+    lg("Radio inject: wheel label written (%s)", text_id(t));
     /* live label v3: only a new SONG starts a hop (both texts carry a song); station <-> station + song (the radio
        switching off/on while the player scrolls the wheel) never does (console 2026-12-03: hops during scrolling).
        Mode 2 (no hop) also refreshes for station -> station + song, else the first song after tuning in or switching
@@ -1301,7 +1300,7 @@ static void fic_load(void) {                 /* folders.txt -> count, songs, cov
         for (int k = 0; nm[0] && k < g_fic_n; k++)
             if (g_fic_songs[k] && !strcmp(nm, g_fic_name[k])) {
                 if (k != g_fold) { char c[24]; snprintf(c, sizeof c, "folder %d", k); player_cmd(c); g_fold = k; }
-                lg("Radio folders: last folder \"%s\" = folder %d", nm, k); break;
+                lg("Radio folders: last folder = folder %d", k); break;
             }
     }
     lg("Radio folders: %d folder(s), playing folder %d", g_fic_n, g_fold);
@@ -1653,6 +1652,7 @@ static int ri_tick(void) {
             uint32_t c[7] = {0}; uint64_t ring = 0; phys_rw(g_base + RADIO_STATE + 0x30, c, 28, 0); phys_rw(g_base + RADIO_STATE + 8, &ring, 8, 0);
             uint32_t pos[2] = {0}, kept = 0; phys_rw(g_base + RADIO_STATE + 0x10, pos, 8, 0);
             if (g_ri_stay == 1) phys_rw(g_base + RI_STAY_CNT, &kept, 4, 0);
+            check_ran("Custom radio", c[0]);
             lg("Radio inject: ring %llx w %u r %u target %u calls %u hits %u under %u allocs %u blocks %u, vehicles kept Custom %u times",
                (unsigned long long)ring, pos[0], pos[1], g_ri_target, c[0], c[1], c[2], c[3], c[6], kept);
         }

@@ -1781,6 +1781,7 @@ static void game_loop(pid_t pid, uint64_t base, const struct pgroup *fovg) {
         }
         fov_tick();
         if (g_stations_ready) rc_tick();
+        world_check();
         look_tick();
         safe_tick();
         um_tick();
