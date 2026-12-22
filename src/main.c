@@ -40,6 +40,8 @@ int sceKernelSendNotificationRequest(int, notify_t *, size_t, int);
 int sceKernelGetAppInfo(pid_t pid, void *info);
 
 static FILE *g_log;
+static long g_log_size;
+#define LOG_MAX 1000000                /* about 20 hours of play; then the next file, as after a start */
 /* Broken-down local time from the libc's localtime_r (Sony's localtime_s underneath). The struct is zeroed first and
    only trusted when the day got filled in, so it does not matter whether the call returns the pointer or 0, or leaves
    tm_gmtoff / tm_zone unset. Returns 0 when nothing came back. */
@@ -48,9 +50,20 @@ static int local_tm(time_t t, struct tm *tm) {
     (void)localtime_r(&t, tm);
     return tm->tm_mday >= 1 && tm->tm_mday <= 31 && tm->tm_mon >= 0 && tm->tm_mon <= 11;
 }
-/* payload.log: one session per file, the OLD_LOGS before it kept as payload.log.1 (the last) and up (main). Each line starts with the
-   time from local_tm, to the millisecond, in the time zone named in the first line (the payload may only see UTC),
-   so crashes and notes can be lined up with other logs. */
+static void log_open(void) {
+    if (g_log) fclose(g_log);
+    for (int i = OLD_LOGS; i > 0; i--) {                  /* payload.log -> .1 -> .2 ..., the oldest goes */
+        char from[64], to[64];
+        snprintf(from, sizeof from, i > 1 ? DIR_ "/payload.log.%d" : DIR_ "/payload.log", i - 1);
+        snprintf(to, sizeof to, DIR_ "/payload.log.%d", i);
+        rename(from, to);
+    }
+    g_log = fopen(DIR_ "/payload.log", "w");
+    g_log_size = 0;
+}
+/* payload.log: one session per file (or LOG_MAX bytes), the OLD_LOGS before it kept as payload.log.1 (the last) and up. Each
+   line starts with the time from local_tm, to the millisecond, in the time zone named in the first line (the payload may only
+   see UTC), so crashes and notes can be lined up with other logs. */
 void lg(const char *fmt, ...) {
     char b[1024]; va_list ap; va_start(ap, fmt); vsnprintf(b, sizeof b, fmt, ap); va_end(ap);
     if (g_log) {
@@ -58,7 +71,11 @@ void lg(const char *fmt, ...) {
         gettimeofday(&tv, NULL);
         time_t t = tv.tv_sec;
         if (local_tm(t, &tm)) strftime(ts, sizeof ts, "%Y-%m-%d %H:%M:%S", &tm);
-        fprintf(g_log, "%s.%03d %s\n", ts, (int)(tv.tv_usec / 1000), b); fflush(g_log);
+        g_log_size += fprintf(g_log, "%s.%03d %s\n", ts, (int)(tv.tv_usec / 1000), b); fflush(g_log);
+        if (g_log_size > LOG_MAX) {
+            log_open();
+            if (g_log) g_log_size += fprintf(g_log, "%s: the log goes on here, the part before is payload.log.1\n", g_build);
+        }
     }
     klog_printf("[leonida-ee] %s\n", b);
 }
@@ -378,13 +395,7 @@ int main(void) {
     }
     syscall(SYS_thr_set_name, -1, "leonida-ee.elf");
     mkdir(DIR_, 0777);
-    for (int i = OLD_LOGS; i > 0; i--) {                  /* payload.log -> .1 -> .2 ..., the oldest goes */
-        char from[64], to[64];
-        snprintf(from, sizeof from, i > 1 ? DIR_ "/payload.log.%d" : DIR_ "/payload.log", i - 1);
-        snprintf(to, sizeof to, DIR_ "/payload.log.%d", i);
-        rename(from, to);
-    }
-    g_log = fopen(DIR_ "/payload.log", "w");
+    log_open();
     {
         /* the offset of the times lg() writes, worked out by hand from local_tm (no %Z / %z: the libc may not fill
            tm_zone or tm_gmtoff) */
