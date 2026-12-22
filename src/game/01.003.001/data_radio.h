@@ -20,7 +20,7 @@
 #define RI_BLANK_ST        0xE6E2E78u   /* station word of the blank and stay caves (ri_song keeps it) */
 #define RI_VT              0xA2F1688u
 #define RI_GENF            0x5CC5E0u
-#define RI_FX_REF          0x20283Cu   /* the hidden station's effect reference (asset +0x2C), 01.002.001 */
+#define RI_FX_REF          0x20283Cu   /* the hidden station's effect reference (asset +0x2C), same in every version */
 #define RI_STAY_SLOT       0xA2AD0B0u
 #define RI_STAY_ORIG       0x189CA20u
 #define LV_EVENTS          0xE684FF0u

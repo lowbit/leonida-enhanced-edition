@@ -1,4 +1,5 @@
-/* The cash steps from pad to amount: the real hooks (the bytes in patches.h, run here), the payload's step code and
+/* needs: HAS_CASH */
+/* The cash steps from pad to amount: the real hooks (the bytes in game/<version>/, run here), the payload's step code and
    a model of the game's script code (UI module: ATM 0x1EA297, 0x88B4E, Confirm 0x1EAA90; BuckMe 0xD5071, 0x202B28),
    frame by frame. The rule under test: what Confirm would pay is always what the screen shows. */
 #define _GNU_SOURCE

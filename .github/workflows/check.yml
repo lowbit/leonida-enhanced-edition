@@ -14,15 +14,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Cave map
+      - name: Cave maps
         run: python3 -B src/check_caves.py
 
       - name: Host tests
         run: |
-          for test in src/tests/test_*.c; do
-            output="$RUNNER_TEMP/$(basename "$test" .c)"
-            cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc "$test" -o "$output"
-            "$output"
-          done
-          cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc -DWEATHER_OBSERVE=1 src/tests/test_weather.c -o "$RUNNER_TEMP/weather-observe"
+          bash src/tests/run.sh
+          cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc -Isrc/game/01.003.001 -DWEATHER_OBSERVE=1 src/tests/test_weather.c -o "$RUNNER_TEMP/weather-observe"
           "$RUNNER_TEMP/weather-observe"

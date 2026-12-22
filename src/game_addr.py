@@ -24,6 +24,27 @@ def addresses(folder):
     return out
 
 
+def suspicious(folders):
+    """A zero, or a value another version has too: what a half-filled folder looks like. An address of the game never
+    stays the same between two versions; a number that does says so in its comment ("same in every version")."""
+    errs, seen = [], {}
+    for folder in folders:
+        for path in sorted(Path(folder).glob("*.h")):
+            for line in path.read_text(encoding="utf-8").splitlines():
+                m = DEFINE.match(line)
+                if not m or "same in every version" in line:
+                    continue
+                name, value = m[1], int(m[2], 16)
+                where = f"{Path(folder).name}/{path.name}: {name} {value:#x}"
+                if not value:
+                    errs.append(f"{where}: not an address")
+                if 0x1000 <= value and not 0xE800000 <= value < 0xE840000 and seen.get(name, (value, folder)) != (value, folder) \
+                        and seen[name][0] == value:
+                    errs.append(f"{where}: the value of {Path(seen[name][1]).name}")
+                seen.setdefault(name, (value, folder))
+    return errs
+
+
 def nasm(folder):
     return [f"-D{name}={value:#x}" for name, value in addresses(folder).items()]
 

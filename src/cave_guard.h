@@ -4,7 +4,7 @@
      which feature that cost (cave_foreign, taken_note, taken_tell).
    - After it: a cheat switched on later can still write over a cave our hooks jump to. guard_tick looks once a second
      and takes those hooks out. A cave the game runs every frame can crash it before that look, so the caves known to
-     collide are elsewhere (port/caves.map); nothing the payload does can stop the other write itself.
+     collide are elsewhere (caves.map); nothing the payload does can stop the other write itself.
    Included by vipatch.c after the live code switches. */
 #ifndef LEONIDA_CAVE_GUARD_H
 #define LEONIDA_CAVE_GUARD_H

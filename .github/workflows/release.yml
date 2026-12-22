@@ -28,7 +28,7 @@ jobs:
         run: |
           cd src
           sha256sum leonida-ee.elf > leonida-ee.elf.sha256
-          python3 fnv.py --header vi_radio_elf.h radiocustom_elf.h > embedded.txt
+          python3 fnv.py --header obj/*/vi_radio_elf.h obj/*/radiocustom_elf.h > embedded.txt
           cat leonida-ee.elf.sha256 embedded.txt
 
       - name: Attach to the release

@@ -1,3 +1,4 @@
+/* needs: HAS_CASH */
 #include <assert.h>
 #include <stdio.h>
 #include "cash_picker.h"

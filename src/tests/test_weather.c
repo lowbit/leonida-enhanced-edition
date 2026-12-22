@@ -1,3 +1,4 @@
+/* needs: HAS_WORLD */
 /* Exercise the real pollers against synthetic season and cloud data. Also
    compile with -DWEATHER_OBSERVE=1 to check that every write stays off. */
 #include <assert.h>

@@ -1,5 +1,5 @@
-/* clothes.txt, the payload side of No clothing: nc_read, nc_write and nc_tick of vipatch.c against real files and a
-   simulated game state. vipatch.c needs the PS5 SDK, so this test cuts the shipped section out of it, and compiles and
+/* clothes.txt, the payload side of No clothing: nc_read, nc_write and nc_tick of clothes.h against real files and a
+   simulated game state. This test cuts the section out of it, and compiles and
    runs itself a second time with that section included (NC_SOURCE) and a scratch folder in place of /data (DIR_). */
 #define _GNU_SOURCE
 #include <assert.h>
@@ -22,13 +22,13 @@ int main(void) {
     snprintf(path, sizeof path, "%s", __FILE__);
     char *slash = strstr(path, "tests/test_clothes_file.c");
     assert(slash);
-    strcpy(slash, "vipatch.c");
+    strcpy(slash, "clothes.h");
     FILE *f = fopen(path, "r");
     assert(f);
     size_t n = fread(text, 1, sizeof text - 1, f);
     fclose(f);
     text[n] = 0;
-    char *from = strstr(text, "#define NC_S "), *to = from ? strstr(from, "\nstatic int wfr_get(") : NULL;
+    char *from = strstr(text, "#define NC_S "), *to = from ? strstr(from, "\nstatic void nc_new_game(") : NULL;
     assert(from && to && mkdtemp(dir));                        /* the section moved: adjust the two markers */
     snprintf(path, sizeof path, "%s/section.c", dir);
     f = fopen(path, "w");

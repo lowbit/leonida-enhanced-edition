@@ -234,7 +234,7 @@ static int fov_write(int t, int p) {               /* two u32 writes + read back
     return 0;
 }
 
-/* ------------------------------------------------------------ own memory block (src/port/caves.map zone "own")
+/* ------------------------------------------------------------ own memory block (src/caves.map)
    The eboot caves are full, so mods that only the payload installs live in a block mapped into the game right after
    the eboot image: RVA 0xE800000, in rel32 reach of every hook site,
    so caves keep their 5-byte jmps. The game makes it itself: a one-shot loader (asm/ownload.asm) on the CPad::Update
@@ -1879,7 +1879,7 @@ static void run_game(pid_t pid, uint64_t base) {
         }
     }
     int tab = cfg_index("Unlock hidden settings");
-    if (radio_wanted() && tab >= 0 && !g_on[tab]) {
+    if (radio_wanted() && tab >= 0 && !g_on[tab] && supported_setting(&GROUPS[tab])) {
         lg("Custom radio needs the LEONIDA tab for station labels. Enabling the tab for this launch.");
         g_on[tab] = 1;
     }

@@ -1,155 +1,169 @@
+/* The version check and the patch lines of one version of the game (game/<version>/ on the include path).
+   Without arguments: the check's logic, and that the lines are well formed. With the unpacked eboot of this version and
+   that of the other one, in this order: every original byte is the file's, and each file is only ever taken for its own
+   version, whichever set of windows is asked first. */
 #include <assert.h>
 #include <stdio.h>
-#include "game_build.h"
+#include <stdlib.h>
 #include "patches.h"
+#include "game_build.h"
+#include "game/01.003.001/build.h"
+static const char *const version_new = GAME_VERSION;
+#undef GAME_VERSION
+#undef GAME_CORE
+#define game_signatures signatures_old
+#include "game/01.002.001/build.h"
+static const char *const version_old = GAME_VERSION;
+#undef GAME_VERSION
+#undef GAME_CORE
+#undef game_signatures
+#define signatures_new game_signatures
 
 #define COUNT(a) (sizeof(a) / sizeof((a)[0]))
+#define BASE 0x400000u
 
-static const uint64_t base = 0x400000;
-static size_t reads, fail_at, corrupt_at, zero_at;
-static FILE *image;
+/* an unpacked eboot: RVA = virtual address in its program headers */
+struct image { unsigned char *data; size_t size; };
+static struct image load(const char *path) {
+    struct image m = {0};
+    FILE *f = fopen(path, "rb");
+    assert(f && !fseek(f, 0, SEEK_END));
+    m.size = (size_t)ftell(f);
+    rewind(f);
+    m.data = malloc(m.size);
+    assert(m.data && fread(m.data, 1, m.size, f) == m.size && !fclose(f));
+    return m;
+}
+static const unsigned char *at(const struct image *m, uint64_t rva, size_t n) {   /* NULL: not in the file */
+    uint64_t phoff; uint16_t phnum;
+    memcpy(&phoff, m->data + 0x20, 8); memcpy(&phnum, m->data + 0x38, 2);
+    for (unsigned i = 0; i < phnum; i++) {
+        uint32_t type; uint64_t off, va, filesz;
+        const unsigned char *p = m->data + phoff + 56 * i;
+        memcpy(&type, p, 4); memcpy(&off, p + 8, 8); memcpy(&va, p + 16, 8); memcpy(&filesz, p + 32, 8);
+        if (type == 1 && rva >= va && rva + n <= va + filesz) return m->data + off + (rva - va);
+    }
+    return NULL;
+}
+static size_t occurrences(const struct image *m, const uint8_t *b, size_t n) {
+    size_t k = 0;
+    for (const unsigned char *p = m->data, *e = p + m->size - n; p <= e && (p = memchr(p, b[0], (size_t)(e - p) + 1)); p++) k += !memcmp(p, b, n);
+    return k;
+}
 
-/* Local mode takes the new and old ELF extracts, in that order. The target
-   has a 0x4000 file bias for every file-backed load segment. The last text
-   page's padding is not file-backed. Test its expected zeros separately. */
-static size_t check_rows(const struct pline *lines, size_t count, int deferred) {
-    static const char digits[] = "0123456789abcdefABCDEF";
-    size_t padding = 0;
-    for (size_t i = 0; i < count; i++) {
-        const struct pline *l = &lines[i];
-        uint64_t end = (uint64_t)l->rva + l->n;
-        assert(l->n && l->n <= 2048);
-        assert(strlen(l->orig) == 2 * l->n && strspn(l->orig, digits) == 2 * l->n);
-        assert(strlen(l->new_) == 2 * l->n && strspn(l->new_, digits) == 2 * l->n);
-        for (size_t j = 0; j < COUNT(game_signatures); j++) {
-            uint32_t start = game_signatures[j].rva;
-            assert(end <= start || l->rva >= start + sizeof game_signatures[j].bytes);
-        }
-        if ((l->rva >= 0x8EC92CC && end <= 0x8ECC000) ||
-            (deferred && l->rva >= 0xE6E1DA8 && end <= 0xE6E4000) ||
-            (deferred && l->rva >= 0xE800000 && end <= 0xE840000)) {
-            assert(strspn(l->orig, "0") == 2 * l->n);
-            padding++;
-            continue;
-        }
-        assert(end <= 0x8EC92CC || (l->rva >= 0xA34C000 && end <= 0xAB34FF6));
-        if (!image) continue;
-        assert(fseek(image, l->rva + 0x4000, SEEK_SET) == 0);
-        for (size_t j = 0; j < l->n; j++) {
-            unsigned expected;
-            assert(sscanf(l->orig + 2 * j, "%2x", &expected) == 1);
-            if (fgetc(image) != (int)expected) {
-                fprintf(stderr, "Original byte mismatch at RVA %#x + %zu\n", l->rva, j);
-                assert(0);
+/* ---- the check's logic, on made-up memory: every window readable, one of them changed, unreadable or not loaded yet */
+static const struct game_core cores[] = {
+    { "", signatures_new, COUNT(signatures_new), NULL, NULL }, { "", signatures_old, COUNT(signatures_old), NULL, NULL } };
+static const struct game_window *shown;       /* the version in memory */
+static size_t nshown, bad_window; static enum { FINE, FAILS, CHANGED, ZERO } bad;
+static int read_window(uint64_t va, void *dst, size_t n) {
+    memset(dst, 0x90, n);
+    for (size_t i = 0; i < nshown; i++) {
+        if (va != BASE + shown[i].rva) continue;
+        memcpy(dst, shown[i].bytes, n);
+        if (i != bad_window) continue;
+        if (bad == FAILS) return -1;
+        if (bad == CHANGED) ((uint8_t *)dst)[n - 1] ^= 1;
+        if (bad == ZERO) memset(dst, 0, n);
+    }
+    return 0;
+}
+static const struct image *image;
+static int read_image(uint64_t va, void *dst, size_t n) {
+    const unsigned char *p = at(image, va - BASE, n);
+    if (!p) return -1;
+    memcpy(dst, p, n);
+    return 0;
+}
+static void check_logic(void) {
+    const struct game_core *both[] = { &cores[0], &cores[1] }, *turned[] = { &cores[1], &cores[0] }, *got;
+    assert(game_windows_check(signatures_new, COUNT(signatures_new), 0, read_window) == GAME_UNREADABLE);
+    for (int v = 0; v < 2; v++) {
+        shown = cores[v].windows; nshown = cores[v].nwindows;
+        for (bad_window = 0; bad_window < nshown; bad_window++) {
+            static const enum game_build want[] = { GAME_MATCH, GAME_UNREADABLE, GAME_MISMATCH, GAME_UNREADABLE };
+            for (bad = FINE; bad <= ZERO; bad++) {
+                assert(game_windows_check(shown, nshown, BASE, read_window) == want[bad]);
+                got = NULL;
+                assert(game_pick(both, 2, BASE, read_window, &got) == want[bad] && got == (bad ? NULL : &cores[v]));
+                got = NULL;
+                assert(game_pick(turned, 2, BASE, read_window, &got) == want[bad] && got == (bad ? NULL : &cores[v]));
             }
         }
     }
-    return padding;
+    assert(game_title_known("PPSA38500") && game_title_known("PPSA01547") && game_title_known("PPSA29660"));
+    assert(!game_title_known("PPSA3850") && !game_title_known("CUSA38500") && !game_title_known(""));
 }
 
-static int uses_shared_data(const struct pline *p) {
-    return p == g_names || p == gGY || p == gCRG || p == gCA || p == gCAK || p == gSN || p == gSS || p == gNC || p == gFC || p == gMR;
-}
-
-static void check_shared(void) {
-    size_t total = 0, reserved = 0;
-    for (size_t i = 0; i < COUNT(GROUPS); ++i) {
-        const struct pgroup *g = &GROUPS[i];
-        if (!uses_shared_data(g->l)) continue;
-        assert(g->l != g_names || g->n == 128);
-        reserved += check_rows(g->l, g->n, 1);
-        total += g->n;
+/* ---- the lines */
+static const struct game_window *own; static size_t nown;      /* this version's windows */
+static size_t rows, matched, free_places;
+static int inside(const struct pline *l, uint32_t lo, uint32_t hi) { return l->rva >= lo && (uint64_t)l->rva + l->n <= hi; }
+static void check_lines(const struct pline *lines, size_t n, const struct image *m) {
+    static const char hex[] = "0123456789abcdefABCDEF";
+    if (!IS_HERE(lines)) {
+        for (size_t i = 0; i < n; i++) assert(!lines[i].n && !lines[i].rva && !*lines[i].orig && !*lines[i].new_);
+        return;
     }
-    reserved += check_rows(gCFS, COUNT(gCFS), 1) + check_rows(gDM, COUNT(gDM), 1) + check_rows(gWR, COUNT(gWR), 1) +
-                check_rows(gCAL, COUNT(gCAL), 1);
-    total += COUNT(gCFS) + COUNT(gDM) + COUNT(gWR) + COUNT(gCAL);
-    assert(total == 191 && reserved == 156);
-    printf("Shared settings, filter, dismemberment, World rows and cash screens: %zu file rows, %zu runtime reservations%s\n",
-           total - reserved, reserved, image ? " with target file" : "");
-}
-
-static void check_port(void) {
-    size_t groups = 0, rows = 0, padding = 0;
-    assert(!ported(NULL));
-    assert(!supported_setting(&(struct pgroup){"Unknown", 0, 0, NULL}));
-    assert(!supported_setting(&(struct pgroup){"Weather fix", 0, 1, NULL}));
-    assert(COUNT(GROUPS) == 40);
-    assert(ported(g_names) && ported(gGY) && ported(gSN) && ported(gSS));
-    size_t active = 0;
-    for (size_t i = 0; i < COUNT(GROUPS); i++) {
-        const struct pgroup *g = &GROUPS[i];
-        assert(supported_setting(g));
-        if (!g->n) {
-            assert(!g->l);
+    for (size_t i = 0; i < n; i++, rows++) {
+        const struct pline *l = &lines[i];
+        assert(l->n && l->n <= 2048 && strlen(l->orig) == 2 * l->n && strlen(l->new_) == 2 * l->n);
+        assert(strspn(l->orig, hex) == 2 * l->n && strspn(l->new_, hex) == 2 * l->n);
+        for (size_t j = 0; j < nown; j++)      /* a restarted payload has to know a patched game */
+            assert((uint64_t)l->rva + l->n <= own[j].rva || l->rva >= own[j].rva + sizeof own[j].bytes);
+        if (inside(l, TEXT_TAIL_LO, TEXT_TAIL_HI) || inside(l, BSS_TAIL_LO, BSS_TAIL_HI) || inside(l, 0xE800000, 0xE840000)) {
+            assert(strspn(l->orig, "0") == 2 * l->n);           /* only the running game can show that it is free */
+            free_places++;
             continue;
         }
-        active++;
-        if (uses_shared_data(g->l)) continue;
-        assert(g->n > 0);
-        padding += check_rows(g->l, g->n, 0);
-        groups++;
-        rows += g->n;
+        if (!m) continue;
+        const unsigned char *p = at(m, l->rva, l->n);
+        for (size_t j = 0; j < l->n; j++) {
+            unsigned b;
+            assert(sscanf(l->orig + 2 * j, "%2x", &b) == 1);
+            if (!p || p[j] != b) { fprintf(stderr, "original bytes differ from the file at RVA %#x\n", l->rva); abort(); }
+        }
+        matched++;
     }
-    assert(groups == 27 && rows == 136);
-    assert(active + ported(gCFS) + ported(gDM) + ported(gWR) + ported(gCAL) == COUNT(PORTED));
-    padding += check_rows(gHZK, COUNT(gHZK), 0);
-    padding += check_rows(g3_xml, COUNT(g3_xml), 0);
-    printf("%zu candidate groups, %zu rows, %zu pacing and %zu alternate vignette rows checked\n",
-           groups, rows, COUNT(gHZK), COUNT(g3_xml));
-    if (image)
-        printf("%zu rows matched target ELF, %zu padding rows expect zeros in memory\n",
-               rows + COUNT(gHZK) + COUNT(g3_xml) - padding, padding);
-    check_shared();
 }
-
-static int read_bytes(uint64_t va, void *dst, size_t n) {
-    size_t i = reads++;
-    assert(i < sizeof game_signatures / sizeof game_signatures[0]);
-    assert(va == base + game_signatures[i].rva && n == sizeof game_signatures[i].bytes);
-    if (i == fail_at) return -1;
-    if (image) {
-        /* Both local ELF extracts have a file offset of 0x4000 for text RVA 0. */
-        assert(fseek(image, (long)(va - base + 0x4000), SEEK_SET) == 0);
-        if (fread(dst, 1, n, image) != n) return -1;
-    } else {
-        memcpy(dst, game_signatures[i].bytes, n);
+static void check_patches(const struct image *m) {
+    size_t here = 0;
+    rows = matched = free_places = 0;
+    for (size_t i = 0; i < COUNT(GROUPS); i++) {
+        if (GROUPS[i].n) check_lines(GROUPS[i].l, (size_t)GROUPS[i].n, m);
+        here += (size_t)supported_setting(&GROUPS[i]);
     }
-    if (i == corrupt_at) ((uint8_t *)dst)[n - 1] ^= 1;
-    if (i == zero_at) memset(dst, 0, n);
-    return 0;
+#define ALONE(g) check_lines(g, COUNT(g), m)
+    ALONE(gHZK); ALONE(g3_xml); ALONE(gCFS); ALONE(gDM); ALONE(gWR); ALONE(gCAL);      /* groups without a setting */
+    if (m) {
+        static const uint8_t pad_site[7] = { 0x83, 0xbb, 0xb0, 0x05, 0x00, 0x00, 0x00 };   /* vipatch.c OL_ORIG */
+        assert(!memcmp(at(m, OL_SITE, 7), pad_site, 7) && OL_BACK == OL_SITE + 7);
+        printf("%zu original places match the file\n", matched);
+    }
+    printf("%zu of %zu settings here, %zu lines, %zu of them in free places\n", here, COUNT(GROUPS), rows, free_places);
 }
 
 int main(int argc, char **argv) {
-    const size_t count = COUNT(game_signatures);
-    check_port();
-    fail_at = corrupt_at = zero_at = count;
-    assert(game_title_known("PPSA38500") && game_title_known("PPSA01547") && game_title_known("PPSA29660"));
-    assert(!game_title_known("PPSA3850") && !game_title_known("CUSA38500") && !game_title_known(""));
-    assert(game_build_check(0, read_bytes) == GAME_UNREADABLE && reads == 0);
-    assert(game_build_check(base, read_bytes) == GAME_MATCH && reads == count);
-    for (size_t i = 0; i < count; i++) {
-        reads = 0;
-        fail_at = i;
-        assert(game_build_check(base, read_bytes) == GAME_UNREADABLE && reads == i + 1);
-        fail_at = count;
-        reads = 0;
-        corrupt_at = i;
-        assert(game_build_check(base, read_bytes) == GAME_MISMATCH && reads == i + 1);
-        corrupt_at = count;
-        reads = 0;
-        zero_at = i;   /* an all-zero window is a page not loaded yet: retried, never a mismatch */
-        assert(game_build_check(base, read_bytes) == GAME_UNREADABLE && reads == i + 1);
-        zero_at = count;
-    }
+    const int is_new = TEXT_TAIL_LO == 0x8EC92CCu;
+    own = is_new ? signatures_new : signatures_old; nown = is_new ? COUNT(signatures_new) : COUNT(signatures_old);
+    check_logic();
     assert(argc == 1 || argc == 3);
+    check_patches(NULL);
+    const struct game_core *both[] = { &cores[0], &cores[1] }, *turned[] = { &cores[1], &cores[0] };
     for (int i = 1; i < argc; i++) {
-        image = fopen(argv[i], "rb");
-        assert(image);
-        reads = 0;
-        assert(game_build_check(base, read_bytes) == (i == 1 ? GAME_MATCH : GAME_MISMATCH));
-        if (i == 1) check_port();
-        fclose(image);
+        struct image m = load(argv[i]);
+        int v = is_new == (i == 1) ? 0 : 1;                      /* which version this file is */
+        const struct game_core *a = NULL, *b = NULL;
+        image = &m;
+        assert(game_pick(both, 2, BASE, read_image, &a) == GAME_MATCH && a == &cores[v]);
+        assert(game_pick(turned, 2, BASE, read_image, &b) == GAME_MATCH && b == &cores[v]);
+        assert(game_windows_check(cores[!v].windows, cores[!v].nwindows, BASE, read_image) == GAME_MISMATCH);
+        for (size_t j = 0; j < cores[v].nwindows; j++) assert(occurrences(&m, cores[v].windows[j].bytes, 16) == 1);
+        for (size_t j = 0; j < cores[!v].nwindows; j++) assert(occurrences(&m, cores[!v].windows[j].bytes, 16) == 0);
+        printf("%s is %s and nothing else\n", argv[i], v ? version_old : version_new);
+        if (i == 1) check_patches(&m);
+        free(m.data);
     }
-    puts("game build checks passed");
+    puts(argc == 3 ? "version check and patch lines pass, against both files" : "version check and patch lines pass (no game files)");
     return 0;
 }

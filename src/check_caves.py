@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Check every use of the game's free areas against the cave maps (caves.map explains them), for every version.
+"""Check every use of the game's free areas against the cave maps (caves.map explains them), for every version, and that
+no version's folder holds a zero or another version's address.
 
   python3 check_caves.py [game/<version> ...]   check, exit 1 on any problem
   python3 check_caves.py --report               also print the free gaps of each zone
@@ -10,7 +11,7 @@ import re
 import sys
 from pathlib import Path
 
-from game_addr import addresses
+from game_addr import addresses, suspicious
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OWN = (0xE800000, 0xE840000)
@@ -198,7 +199,7 @@ def check_game(folder):
 
 def main():
     folders = [Path(a) for a in sys.argv[1:] if not a.startswith("--")] or games()
-    errs = misplaced({f: zones(f) for f in games()})
+    errs = misplaced({f: zones(f) for f in games()}) + suspicious(games())
     for folder in folders:
         errs += check_game(folder)
     for e in errs:

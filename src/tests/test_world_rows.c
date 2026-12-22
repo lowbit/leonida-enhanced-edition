@@ -1,3 +1,4 @@
+/* needs: HAS_WORLD */
 /* The Weather and Time of Day rows against a simulated game: its weather state, its season tables, and what
    asm/weather_req.asm does with a request. */
 #include <assert.h>

@@ -1,3 +1,4 @@
+/* needs: HAS_RADIO g_names */
 /* The text lookup site after an earlier payload run borrowed it (names_site.h): in this build's game, in a 2.0.0 game,
    and with the names code gone or changed. */
 #include <assert.h>

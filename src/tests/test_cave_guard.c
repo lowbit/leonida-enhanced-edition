@@ -1,5 +1,6 @@
+/* needs: gFC gNB gV gW21 g_names */
 /* Another mod's writes over our text tail caves, before and after our own (cave_guard.h), on a simulated image that
-   holds every patch line's original bytes. The cheat ranges are the 01.003.001 CheatRunner file's (port/caves.map). */
+   holds every patch line's original bytes. The cheat ranges are the 01.003.001 CheatRunner file's (game/01.003.001/caves.map). */
 #include <assert.h>
 #include <signal.h>
 #include <sys/types.h>

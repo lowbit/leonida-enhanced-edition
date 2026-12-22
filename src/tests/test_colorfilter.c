@@ -8,7 +8,7 @@ static unsigned writes, fail_write;
 static uint8_t *map(uint64_t a, size_t n) {
     if (bad == a) return NULL;
     const struct { uint64_t at; uint8_t *bytes; size_t size; } regions[] = {
-        {0xD6B2BC0, tables, sizeof tables}, {0xD6B8084, slot, sizeof slot},
+        {CF_MODS_PTR, tables, sizeof tables}, {CF_OV_IDX, slot, sizeof slot},
         {0x1000, objects, sizeof objects}, {0xE801000, params, sizeof params},
     };
     for (unsigned i = 0; i < sizeof regions / sizeof regions[0]; ++i)
@@ -33,52 +33,40 @@ static int wr(void *ctx, uint64_t a, const void *v, size_t n) {
 }
 static void put(uint64_t a, uint64_t v) { assert(!wr(NULL, a, &v, 8)); }
 
-/* Optional local comparison: test_colorfilter new.elf old.elf
-   The two image extracts each have 0x4000 bytes before the first segment.
-   Identify each field by its unique name hash and compare the entire
-   definition after the numeric index, including the default value. */
-static void check_fields(const char *new_path, const char *old_path) {
-    static const struct { uint32_t old_id, new_id, hash; } fields[] = {
-        {654, CF_SATURATION, 0x66c4fcf2},
-        {679, CF_TINT_R, 0x74ca0a02},
-        {680, CF_TINT_G, 0x78d211b2},
-        {681, CF_TINT_B, 0x8ab3b575},
-        {984, CF_PHOTO_GRADE, 0xa67d2b83},
-        {1003, CF_PHOTO_SATURATION, 0x616ca4b3},
-        {1007, CF_PHOTO_CONTRAST, 0x9614c2d5},
+/* Optional: with this version's unpacked eboot (0x4000 bytes before the first segment), every field number is that of
+   the field with this name hash in the game's own table of definitions: {number, name hash, ...}, 24 bytes each. */
+static void check_fields(const char *path) {
+    static const struct { uint32_t id, hash; } fields[] = {
+        {CF_SATURATION, 0x66c4fcf2}, {CF_TINT_R, 0x74ca0a02}, {CF_TINT_G, 0x78d211b2}, {CF_TINT_B, 0x8ab3b575},
+        {CF_PHOTO_GRADE, 0xa67d2b83}, {CF_PHOTO_SATURATION, 0x616ca4b3}, {CF_PHOTO_CONTRAST, 0x9614c2d5},
     };
-    uint32_t old[1407][6], current[1412][6];
-    FILE *a = fopen(old_path, "rb"), *b = fopen(new_path, "rb");
-    assert(a && b);
-    assert(!fseek(a, 0x4000 + 0x9e48870, SEEK_SET) && fread(old, 1, sizeof old, a) == sizeof old);
-    assert(!fseek(b, 0x4000 + 0x9da7920, SEEK_SET) && fread(current, 1, sizeof current, b) == sizeof current);
-    fclose(a);
-    fclose(b);
+    static const struct { uint32_t tail, table, count; } versions[] = {{0x8EC92CC, 0x9da7920, 1412}, {0x8F692DC, 0x9e48870, 1407}};
+    static uint32_t def[1412][6];
+    int v = versions[0].tail == TEXT_TAIL_LO ? 0 : 1;
+    assert(versions[v].tail == TEXT_TAIL_LO);
+    FILE *f = fopen(path, "rb");
+    assert(f && !fseek(f, 0x4000 + (long)versions[v].table, SEEK_SET) && fread(def, 24, versions[v].count, f) == versions[v].count);
+    fclose(f);
     for (size_t k = 0; k < sizeof fields / sizeof fields[0]; k++) {
-        uint32_t from = fields[k].old_id, to = fields[k].new_id;
-        assert(from < 1407 && to < 1412 && old[from][0] == from && current[to][0] == to);
-        assert(old[from][1] == fields[k].hash && !memcmp(old[from] + 1, current[to] + 1, 20));
-        unsigned a_hits = 0, b_hits = 0;
-        for (unsigned i = 0; i < 1407; i++) a_hits += old[i][1] == fields[k].hash;
-        for (unsigned i = 0; i < 1412; i++) b_hits += current[i][1] == fields[k].hash;
-        assert(a_hits == 1 && b_hits == 1);
+        unsigned hits = 0;
+        for (uint32_t i = 0; i < versions[v].count; i++) hits += def[i][1] == fields[k].hash;
+        assert(hits == 1 && fields[k].id < versions[v].count && def[fields[k].id][0] == fields[k].id && def[fields[k].id][1] == fields[k].hash);
     }
-    puts("All seven colour field definitions match across game builds");
+    puts("All seven colour field numbers match the game's definitions");
 }
 
 int main(int argc, char **argv) {
-    assert(argc == 1 || argc == 3);
-    if (argc == 3) check_fields(argv[1], argv[2]);
+    if (argc > 1) check_fields(argv[1]);
     const struct cf_mem m = {rd, wr, NULL, 0};
     const struct cf_prm tint = {CF_TINT_R, 0.4f, 0.8f};
     const struct cf_preset presets[] = {
         {"Off", CF_GAME, 0, 0, NULL, 0}, {"A", CF_GAME, 123, 8, NULL, 0},
         {"B", CF_VARS, 0, 5, &tint, 1}, {"Unknown", CF_GAME, 999, 0, NULL, 0},
     };
-    put(0xD6B2BC0, 0x1000);
-    put(0xD6B2BC8, 0xffff0002);
-    put(0xD6B2BD8, 0x1040);
-    put(0xD6B2BE0, 1);
+    put(CF_MODS_PTR, 0x1000);
+    put(CF_MODS_N, 0xffff0002);
+    put(CF_DICT_PTR, 0x1040);
+    put(CF_DICT_N, 1);
     put(0x1000, 0x1080);
     put(0x1008, 0x1100);
     put(0x1040, 123);

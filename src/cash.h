@@ -26,7 +26,7 @@
    besides the step keys is in use; during one every button and both sticks are hidden, and what was pressed meanwhile
    stays hidden until it is let go. A step the game does not make leaves the amount where the game has it. */
 
-#define CA_CAVE    0xE803900u            /* asm/cash_pad.asm, 317 B (gCA in patches.h) */
+#define CA_CAVE    0xE803900u            /* asm/cash_pad.asm, 317 B (gCA) */
 #define CA_ST      0xE803A80u            /* hook state, struct ca_st */
 #define CA_AL_ST   0xE81C100u            /* asm/cash_alloc.asm state, struct ca_al */
 #define CA_KP_ST    0xE81C300u            /* asm/cash_keypad.asm state, struct ca_kp */

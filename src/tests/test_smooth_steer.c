@@ -1,4 +1,5 @@
-/* Smooth steering from stick to pad object: the real hook and cave (the bytes in patches.h) run here. The curve is for
+/* needs: gSS */
+/* Smooth steering from stick to pad object: the real hook and cave (the bytes in game/<version>/) run here. The curve is for
    driving only; hot-wiring and the game's other stick games get the plain stick. */
 #define _GNU_SOURCE
 #include <assert.h>

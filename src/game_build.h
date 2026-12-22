@@ -6,8 +6,8 @@
 #include <sys/types.h>
 
 /* GTA VI title IDs the code check is run on. Tested on PPSA38500. PPSA01547 (EU and worldwide) and PPSA29660 (Japan)
-   are reported to run the same 01.003.001 program: they are taken only when every window below matches exactly, so
-   any other program is refused as another build is. */
+   are reported to run the same 01.003.001 program: they are taken only when every window of a version (game_signatures)
+   matches exactly, so any other program is refused as another build is. */
 static const char *const game_titles[] = { "PPSA38500", "PPSA01547", "PPSA29660" };
 static inline int game_title_known(const char *tid) {
     for (size_t i = 0; i < sizeof game_titles / sizeof game_titles[0]; i++)

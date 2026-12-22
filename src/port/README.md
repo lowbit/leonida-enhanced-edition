@@ -1,18 +1,41 @@
-# Leonida 2.1.1 for GTA VI 01.003.001
+# One Leonida for several versions of GTA VI
 
 This build is for GTA VI 01.003.001 only, tested on `PPSA38500`. Players on
-01.002.001 stay on 1.2.0.
+01.002.001 stay on 1.2.0: this build recognises that version, has no settings
+for it yet and leaves it alone.
 
 Both versions have the same title ID. Before applying changes, Leonida compares
 three unmodified portions of the game code with the bytes in
-[`game_build.h`](../game_build.h). All three must match. The title IDs
-`PPSA01547` and `PPSA29660` (listed there too) are accepted only through the
+`game/<version>/build.h`. All three must match. The title IDs
+`PPSA01547` and `PPSA29660` ([`game_build.h`](../game_build.h)) are accepted only through the
 same check; a user confirmed 2.0.0 on `PPSA01547`, `PPSA29660` is not tested. The radio player and the Custom station tool
 run the check too before they write to the game.
 
+## How the versions fit together
+
+`main.c` runs once, whatever the version: lock, log, waiting for the game, the version check. It hands the game to the core
+for that version. A core is `vipatch.c` with everything it includes, compiled once per folder in `src/game/`:
+
+| File in `game/<version>/` | What is in it |
+|---|---|
+| `build.h` | version, the three code windows |
+| `shared.h` | addresses the frame and several parts use |
+| `data_code.h`, `data_tab.h`, `data_world.h`, `data_radio.h`, `data_clothes.h`, `data_cash.h` | one part each: its addresses, the values that differ between versions, its patch lines |
+| `caves.map` | who owns which bytes of the free text and bss tails. The own memory block is the same in every version: [`src/caves.map`](../caves.map) |
+| `asm/<name>.asm` | only where a cave's code differs from `src/asm/<name>.asm` |
+
+Every address of the game has a name there. The C code includes the headers; assembly, link scripts and checks get the
+same names from [`game_addr.py`](../game_addr.py). A version leaves something out like this:
+
+- a patch group: `= LEFT_OUT`. Its setting is off, the line in settings.txt stays.
+- a whole part: `#define HAS_... 0`. Its code is not compiled, [`left_out.h`](../left_out.h) stands in for it.
+
+An address nobody has looked up is simply not in the folder: whatever needs it does not build. Never put a zero or the
+other version's value there; `check_caves.py` refuses both.
+
 ## State
 
-[`PORTED`](../patches.h) lists every setting group this build applies. All
+For 01.003.001 this build applies every setting group of [`patches.h`](../patches.h). All
 of them were applied and read back on the console with 01.003.001, except the
 PS5 Pro presets and PSSR auto exposure (no PS5 Pro to test on). What was seen
 working in the game is the README's Tested column. Not checked: Gyro aim with
@@ -31,8 +54,7 @@ relocated 1.2.0 data, gives the seven Gyro rows one description each and No Moti
 Weather and Time of Day are own rows ([world_rows.h](../world_rows.h)):
 the two game settings their 1.2.0 versions borrowed stay untouched.
 
-The [new memory map](caves.map) covers this build. External mod overlaps
-reported by `--compat` apply only to the [old map](../caves.map) of 01.002.001.
+External mod overlaps are known for 01.002.001 only (`check_caves.py --compat`).
 
 Other mods use the same gaps at the end of the code. Before writing, a group whose place holds another mod's code is
 left out, and the player is told which one. While the game runs, [cave_guard.h](../cave_guard.h) looks once a second
@@ -48,20 +70,19 @@ binutils matching the project build image.
 ```sh
 python3 -B src/check_caves.py --report
 python3 -B src/port/check_asm.py --compiled
-for test in src/tests/test_*.c; do
-    output="/tmp/$(basename "$test" .c)"
-    cc -std=c11 -Wall -Wextra -Werror -O2 -Isrc "$test" -o "$output" && "$output" || exit 1
-done
+bash src/tests/run.sh
 ```
 
-For a local comparison, supply the two ELF extracts in **new, old** order.
-Use the original scan of the 1.2.0 source for the layout check. Its line
-numbers belong to that tag. Keep the game files and scan outside this repository.
+All three take every version, or the folders given (`src/game/01.003.001`). A test for a part a version leaves out is
+skipped there.
+
+For a comparison with the game itself, supply the unpacked eboots. The layout check needs the original scan of the 1.2.0
+source; its line numbers belong to that tag. Keep the game files and the scan outside this repository.
 
 ```sh
-/tmp/test_game_build /path/to/01.003.001/eboot.elf /path/to/01.002.001/eboot.elf
-git show v1.2.0:src/patches.h | python3 -B src/port/layout.py - /path/to/sites.csv --verify src/patches.h
-python3 -B src/port/check_live.py /path/to/01.003.001/eboot.elf
+NEW_ELF=/path/to/01.003.001/eboot.elf OLD_ELF=/path/to/01.002.001/eboot.elf bash src/tests/run.sh
+git show v1.2.0:src/patches.h | python3 -B src/port/layout.py - /path/to/sites.csv --verify src/game/01.003.001/data_tab.h
+python3 -B src/port/check_live.py src/game/01.003.001 /path/to/01.003.001/eboot.elf
 ```
 
 `check_live.py` decodes every code line a LEONIDA row switches while the game runs (with objdump) and checks that
@@ -69,19 +90,11 @@ no thread stopped at an instruction boundary can be left inside a changed instru
 the hooks cave_guard.h takes out the same way. Add a
 group to its `LIVE` table when a row starts switching it live.
 
-After a change to the rows in `tabrows.py`, the same command with `--write src/patches.h` instead of `--verify`
-puts the tab data, the row defines and the row list pointer into patches.h and then verifies them.
+After a change to the rows in `tabrows.py`, the same command with `--write` instead of `--verify`
+puts the tab data, the row defines and the row list pointer into that file and then verifies them.
 
-The comparison covers 136 candidate rows, six pacing rows and two alternate
-vignette rows. Of those, 134 have original bytes in the target file. The
-remaining 10 expect zero-filled padding at the end of the code segment.
-Only a live check can confirm that padding. Some options share addresses,
-so the row count includes repeats. The assembly check compares rebuilt bytes
-with the header, including some disabled features. These tests cannot confirm
-game behavior.
-
-The ten deferred settings that use the shared block, the colour filter,
-Dismemberment, the World rows' hook and the cash screens' hook have a separate check. Of 191 rows, 35
-have file bytes and 156 expect runtime storage. The ATM and colour filter tests
-use simulated data. Confirm the installed executable matches the offline
-extract before relying on these comparisons.
+`test_game_build` compares every original byte of a version's patch lines with that version's file and expects zeros for lines
+in free places; only the running game can confirm those. It also shows that each file is taken for its own version and
+for no other. The assembly check compares rebuilt bytes with the lines. These tests cannot confirm game behavior. The ATM
+and colour filter tests use simulated data. Confirm the installed executable matches the offline extract before relying on
+these comparisons.
