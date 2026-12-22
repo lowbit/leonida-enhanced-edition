@@ -148,7 +148,7 @@ static const struct game_core *const CORES[] = { &core_01003001, &core_01002001 
 
 /* Called for every launch, including a payload restart: the core for this game, NULL = leave it alone. Wait for
    readable text without stopping the game. A mismatch is final for this launch, and nothing is written to that game:
-   the player is told once, and on PPSA38500 pointed at 1.2.0 (its 01.002.001 build). */
+   the player is told once, with the versions this build is for. */
 static const struct game_core *identify_game(pid_t pid, uint64_t *base) {
     const struct game_core *core = NULL;
     enum game_build result = GAME_UNREADABLE;
@@ -167,12 +167,11 @@ static const struct game_core *identify_game(pid_t pid, uint64_t *base) {
         return core;
     }
     char known[64] = "";                              /* the versions this build is ready for, newest first */
-    int ready = 0, old_too = 0;
+    int ready = 0;
     for (size_t i = 0; i < NCORES; i++) {
         if (!CORES[i]->settings()) continue;
         size_t k = strlen(known);
         snprintf(known + k, sizeof known - k, "%s%s", ready++ ? " and " : "", CORES[i]->version);
-        old_too |= CORES[i] == &core_01002001;
     }
     lg("GTA VI %s pid %d skipped (%s%s, expected %s)", g_gta_title, pid, result == GAME_MATCH ? core->version :
        result == GAME_MISMATCH ? "different executable" : "executable unreadable",
@@ -181,7 +180,7 @@ static const struct game_core *identify_game(pid_t pid, uint64_t *base) {
         notify("could not read the code of this GTA VI, so nothing was changed (see payload.log).");
     else
         notify("this GTA VI (%s) is a version Leonida " VERSION " does not know, or another mod changed its code: nothing was "
-               "changed. It is for GTA VI %s.%s", g_gta_title, known, old_too ? "" : " On 01.002.001 use Leonida 1.2.0.");
+               "changed. It is for GTA VI %s.", g_gta_title, known);
     return NULL;
 }
 
