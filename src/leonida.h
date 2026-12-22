@@ -1,0 +1,44 @@
+/* What the program start (main.c) and the game cores (vipatch.c, compiled once per GTA VI version) share. */
+#ifndef LEONIDA_H
+#define LEONIDA_H
+#include <stdint.h>
+#include <time.h>
+#include <sys/types.h>
+
+#define VERSION   "2.1.1"
+#define FOR_GAME  "01.003.001"   /* the GTA VI versions as told to the player */
+#define DIR_      "/data/leonida-ee"
+#define CFG       DIR_ "/settings.txt"
+#define ST_FILE   DIR_ "/store.txt"
+#define RADIO_DIR DIR_ "/radio"
+/* the comment lines at the top of settings.txt (also put in place of VI-Patch's when its file is taken over) */
+#define CFG_HEAD \
+    "# Leonida Enhanced Edition " VERSION " for GTA VI " FOR_GAME ": 1 = on, 0 = off.\n" \
+    "# Set everything in the game: Settings > LEONIDA has a row for every option, and a change there is saved here,\n" \
+    "# so there is no need to edit this file. It is read every time GTA VI starts.\n" \
+    "# 40 FPS needs 120 Hz output (the 120 Hz switch does it); without it 40 FPS is left out.\n" \
+    "# Use 60 FPS OR 40 FPS, not both.\n" \
+    "# First person: R3 + D-pad Right. Freecam: R3 + D-pad Left. No clothing: R3 + D-pad Up.\n" \
+    "# FOV: field of view from fov.txt (third person, fov=150), changed live while you play.\n\n"
+/* store.txt as the payload writes it */
+#define ST_DEFAULT_TEXT \
+    "The Store needs a PSN connection and is not available offline.\n" \
+    "You can change this text in " ST_FILE ".\n"
+
+#pragma GCC visibility push(hidden)
+/* one log and one kind of notification for the whole payload */
+void lg(const char *fmt, ...);
+void notify(const char *fmt, ...);
+/* the game that runs now */
+extern char g_gta_title[16];         /* find_gta: its title ID (game_titles in game_build.h; identify_game checks the code) */
+extern int g_found_running;          /* the game was already running when this payload started (late load or restart) */
+pid_t find_gta(void);
+int64_t gta_age_ms(void);
+int dropped_key(const char *k);      /* 1 = a feature VI-Patch had and Leonida Enhanced dropped */
+#pragma GCC visibility pop
+
+static int64_t now_ms(void) {
+    struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+#endif

@@ -32,6 +32,7 @@ target_compile_definitions(vi_radio PRIVATE VR_SVC_ELF="${VR_SVC_ELF_PATH}")
 set_source_files_properties("${VI_PATCH_RADIO_DIR}/svc/vr_inject.c" PROPERTIES OBJECT_DEPENDS "${VR_SVC_ELF_PATH}")
 add_dependencies(vi_radio vi_radio_svc)
 target_include_directories(vi_radio PRIVATE
+	"${VI_PATCH_RADIO_DIR}/../game/01.003.001"
 	"${PROJECT_ROOT}/libonion_proc/include"
 	"${PROJECT_ROOT}/libonion_platform/include")
 target_link_libraries(vi_radio PRIVATE NineS onion_proc onion_platform onion_elfldr kernel_sys)

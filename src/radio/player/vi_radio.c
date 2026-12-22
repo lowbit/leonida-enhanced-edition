@@ -27,7 +27,7 @@
 #include "resample.h"                           /* band-limited resampler (lowbit, PR #173) */
 #include "../svc/vr_inject.h"
 #include "onion/proc_dmap.h"
-#include "../../game_build.h"                    /* title IDs and the code check the payload uses */
+#include "../../this_build.h"                    /* title IDs and the code check the payload uses */
 
 #define DIR_      "/data/leonida-ee/radio"
 #define LOCK_PORT 9118

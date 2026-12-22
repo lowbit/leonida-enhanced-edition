@@ -20,7 +20,7 @@
 #include <sys/user.h>
 #include <ps5/kernel.h>
 #include "../game_data.h"
-#include "../../game_build.h"
+#include "../../this_build.h"
 #include "../../proc_rw.h"
 
 #define DIR_     "/data/leonida-ee/radio"

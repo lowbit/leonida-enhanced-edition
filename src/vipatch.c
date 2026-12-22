@@ -1,8 +1,7 @@
-/* Leonida Enhanced Edition for Grand Theft Auto VI (PPSA38500 01.003.001).
+/* Leonida Enhanced Edition, the core for one version of Grand Theft Auto VI: everything done to a running game.
  * Based on VI-Patch 1.9.5 by ZiZc3 and its contributors (README.md).
- * Check the executable before the first screen hook, then verify each group.
- * This port is incomplete. PORTED in patches.h lists the eligible groups.
- * Log: /data/leonida-ee/payload.log
+ * Compiled once per folder in game/, which holds the patches, the addresses and the cave map of that version. The
+ * objects share nothing but leonida.h; main.c hands a game to the core whose code windows match (run_game).
  */
 #include <dirent.h>
 #include <errno.h>
@@ -30,103 +29,13 @@
 #include "colorfilter.h"   /* before patches.h: Color filter types (PR #105, SoftCastleCode) */
 #include "label_text.h"    /* radio-wheel label match, shared with tests/test_label_text.c */
 #include "patches.h"
-
-#include "game_build.h"
+#include "this_build.h"
+#include "leonida.h"
+#include "phys_mem.h"
 #include "proc_rw.h"
 
-#define VERSION   "2.1.1"
-#define DIR_      "/data/leonida-ee"
-#define LOCK_PORT 47991
 #define FPS       60
 
-typedef struct { char pad[45]; char msg[3075]; } notify_t;
-int sceKernelSendNotificationRequest(int, notify_t *, size_t, int);
-int sceKernelGetAppInfo(pid_t pid, void *info);
-
-static FILE *g_log;
-/* Broken-down local time from the libc's localtime_r (Sony's localtime_s underneath). The struct is zeroed first and
-   only trusted when the day got filled in, so it does not matter whether the call returns the pointer or 0, or leaves
-   tm_gmtoff / tm_zone unset. Returns 0 when nothing came back. */
-static int local_tm(time_t t, struct tm *tm) {
-    memset(tm, 0, sizeof *tm);
-    (void)localtime_r(&t, tm);
-    return tm->tm_mday >= 1 && tm->tm_mday <= 31 && tm->tm_mon >= 0 && tm->tm_mon <= 11;
-}
-/* payload.log: one session per file, the previous one kept as payload.log.1 (main). Each line starts with the
-   time from local_tm, to the millisecond, in the time zone named in the first line (the payload may only see UTC),
-   so crashes and notes can be lined up with other logs. */
-static void lg(const char *fmt, ...) {
-    char b[1024]; va_list ap; va_start(ap, fmt); vsnprintf(b, sizeof b, fmt, ap); va_end(ap);
-    if (g_log) {
-        struct timeval tv; struct tm tm; char ts[32] = "";
-        gettimeofday(&tv, NULL);
-        time_t t = tv.tv_sec;
-        if (local_tm(t, &tm)) strftime(ts, sizeof ts, "%Y-%m-%d %H:%M:%S", &tm);
-        fprintf(g_log, "%s.%03d %s\n", ts, (int)(tv.tv_usec / 1000), b); fflush(g_log);
-    }
-    klog_printf("[leonida-ee] %s\n", b);
-}
-static void notify(const char *fmt, ...) {
-    notify_t n; va_list ap; memset(&n, 0, sizeof n);
-    strcpy(n.msg, "Leonida Enhanced: ");
-    va_start(ap, fmt); vsnprintf(n.msg + strlen(n.msg), 2000, fmt, ap); va_end(ap);
-    lg("NOTE %s", n.msg);
-    sceKernelSendNotificationRequest(0, &n, sizeof n, 0);
-}
-
-/* ------------------------------------------------------------ game process */
-static int title_of(pid_t pid, char out[16]) {
-    uint8_t info[0x100]; size_t i, k;
-    memset(info, 0, sizeof info);
-    if (sceKernelGetAppInfo(pid, info)) return -1;
-    for (i = 0; i + 9 <= sizeof info; i++) {
-        for (k = 0; k < 9; k++) {
-            uint8_t c = info[i + k];
-            if (k < 4 ? (c < 'A' || c > 'Z') : (c < '0' || c > '9')) break;
-        }
-        if (k == 9) { memcpy(out, info + i, 9); out[9] = 0; return 0; }
-    }
-    return -1;
-}
-static int64_t now_ms(void) {
-    struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
-}
-static struct timeval g_gta_start;   /* find_gta: the kernel's start time (ki_start, wall clock) of the game it found */
-static char g_gta_title[16];         /* find_gta: its title ID (game_titles in game_build.h; identify_game checks the code) */
-static pid_t find_gta(void) {
-    int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PROC, 0};
-    size_t sz = 0; uint8_t *buf, *p; pid_t found = -1; char tid[16];
-    if (sysctl(mib, 4, NULL, &sz, NULL, 0) || !(buf = malloc(sz))) return -1;
-    if (sysctl(mib, 4, buf, &sz, NULL, 0)) { free(buf); return -1; }
-    for (p = buf; p < buf + sz;) {
-        struct kinfo_proc *ki = (struct kinfo_proc *)p;
-        if (ki->ki_structsize <= 0) break;
-        p += ki->ki_structsize;
-        if (ki->ki_pid <= 0 || strncmp(ki->ki_comm, "eboot.bin", 9)) continue;
-        if (!title_of(ki->ki_pid, tid) && game_title_known(tid)) {
-            found = ki->ki_pid; g_gta_start = ki->ki_start; memcpy(g_gta_title, tid, 10); break;
-        }
-    }
-    free(buf);
-    return found;
-}
-/* The game's age, from when its process started: now_ms() time of the start in g_gta_t0. A game this payload waited
-   for was found within 20 ms of its start; one already running when the payload started is dated by the kernel
-   (ki_start), so a payload loaded in the first seconds of a launch is not taken for a late one. */
-static int64_t g_gta_t0;
-static int g_found_running;   /* the game was already running when this payload started (late load or restart) */
-static int64_t gta_age_ms(void) { return now_ms() - g_gta_t0; }
-static void gta_dated(int running) {
-    g_found_running = running;
-    g_gta_t0 = now_ms();
-    if (!running) return;
-    struct timeval now; gettimeofday(&now, NULL);
-    int64_t age = g_gta_start.tv_sec ? (int64_t)(now.tv_sec - g_gta_start.tv_sec) * 1000 + (now.tv_usec - g_gta_start.tv_usec) / 1000 : -1;
-    if (age < 0) { g_gta_t0 -= 3600000; lg("GTA VI was already running (start time not readable: taken as long running)"); return; }
-    g_gta_t0 -= age;
-    lg("GTA VI was already running, for %lld ms", (long long)age);
-}
 /* GTA opens its screen about 1-2 s after it starts and mounts its save test slot at about 8 s (console test 1). A game
    older than this is past both. */
 #define GTA_STARTED_MS 10000
@@ -135,106 +44,7 @@ static void gta_dated(int running) {
    mid-game) and had passed its start-up (GTA_STARTED_MS): its code is loaded, and whatever it does at start (open the
    screen, mount saves) has happened */
 static int g_late;
-static uint64_t eboot_base(pid_t pid) {
-    uint32_t h;
-    if (kernel_dynlib_handle(pid, "eboot.bin", &h)) return 0;
-    intptr_t b = kernel_dynlib_mapbase_addr(pid, h);
-    return b > 0 ? (uint64_t)b : 0;
-}
-
-/* ------------------------------------------------------------ physical memory access (page walk + direct map) */
-static uint64_t g_dmap, g_cr3;
-static uint64_t proc_cr3(pid_t pid) {
-    intptr_t proc = kernel_get_proc(pid);
-    if (!proc || !KERNEL_OFFSET_VMSPACE_VM_PMAP) return 0;
-    uint64_t vms = (uint64_t)kernel_getlong(proc + KERNEL_OFFSET_PROC_P_VMSPACE);
-    uint64_t d[2];
-    if (!vms || kernel_copyout((intptr_t)(vms + KERNEL_OFFSET_VMSPACE_VM_PMAP + 32), d, sizeof d)) return 0;
-    g_dmap = d[0] - d[1];
-    return d[1];
-}
-static uint64_t v2p(uint64_t va, uint64_t *lim) {
-    uint64_t e = g_cr3 & 0x000ffffffffff000ull;
-    for (int sh = 39; sh >= 12; sh -= 9) {
-        e = (uint64_t)kernel_getlong((intptr_t)(g_dmap + e + ((va >> sh) & 0x1ff) * 8));
-        if (!(e & 1)) return (uint64_t)-1;
-        if ((e & 0x80) || sh == 12) {
-            e &= (1ull << 52) - (1ull << sh);
-            e |= va & ((1ull << sh) - 1);
-            if (lim) *lim = (e | ((1ull << sh) - 1)) + 1;
-            return e;
-        }
-        e &= 0x000ffffffffff000ull;
-    }
-    return (uint64_t)-1;
-}
-static int phys_rw(uint64_t va, void *buf, size_t len, int wr) {
-    uint8_t *p = buf;
-    while (len) {
-        uint64_t lim = 0, pa = v2p(va, &lim);
-        if (pa == (uint64_t)-1) return -1;
-        size_t c = (size_t)(lim - pa); if (c > len) c = len;
-        if (!c || lim <= pa) return -1;                       /* odd page entry: never loop forever */
-        int r = wr ? kernel_copyin(p, (intptr_t)(g_dmap + pa), c) : kernel_copyout((intptr_t)(g_dmap + pa), p, c);
-        if (r) return -1;
-        va += c; p += c; len -= c;
-    }
-    return 0;
-}
-
-static int game_read(uint64_t va, void *buf, size_t len) {
-    return phys_rw(va, buf, len, 0);
-}
-
-/* Called for every launch, including a payload restart. Wait for readable
-   text without stopping the game. A mismatch is final for this launch, and nothing is written to that game: the
-   player is told once, and on PPSA38500 pointed at 1.2.0 (its 01.002.001 build). */
-static uint64_t identify_game(pid_t pid) {
-    enum game_build result = GAME_UNREADABLE;
-    for (int i = 0; i < 4000; i++) {
-        uint64_t base = eboot_base(pid);
-        if (base && (g_cr3 = proc_cr3(pid))) {
-            result = game_build_check(base, game_read);
-            if (result == GAME_MATCH) {
-                lg("GTA VI %s " GAME_VERSION " pid %d base 0x%llx (title ID accepted: its code matches)", g_gta_title, pid,
-                   (unsigned long long)base);
-                return base;
-            }
-            if (result == GAME_MISMATCH) break;
-        }
-        if (i % 20 == 0 && find_gta() != pid) return 0;
-        usleep(5000);
-    }
-    lg("GTA VI %s pid %d skipped (%s, expected " GAME_VERSION ")", g_gta_title, pid,
-       result == GAME_MISMATCH ? "different executable" : "executable unreadable");
-    if (result != GAME_MISMATCH)
-        notify("could not read the code of this GTA VI, so nothing was changed (see payload.log).");
-    else if (!strcmp(g_gta_title, "PPSA38500"))
-        notify("this GTA VI is not version " GAME_VERSION ", or another mod changed its code: nothing was changed. "
-               "Leonida " VERSION " is for GTA VI " GAME_VERSION ". On 01.002.001 use Leonida 1.2.0.");
-    else
-        notify("this GTA VI (%s) does not have the " GAME_VERSION " code, or another mod changed it: nothing was "
-               "changed. Leonida " VERSION " is for GTA VI " GAME_VERSION " only.", g_gta_title);
-    return 0;
-}
-
 /* ------------------------------------------------------------ config: /data/leonida-ee/settings.txt */
-#define CFG DIR_ "/settings.txt"
-/* the comment lines at the top of settings.txt (also put in place of VI-Patch's when its file is taken over) */
-static const char CFG_HEAD[] =
-    "# Leonida Enhanced Edition " VERSION " for GTA VI " GAME_VERSION ": 1 = on, 0 = off.\n"
-    "# Set everything in the game: Settings > LEONIDA has a row for every option, and a change there is saved here,\n"
-    "# so there is no need to edit this file. It is read every time GTA VI starts.\n"
-    "# 40 FPS needs 120 Hz output (the 120 Hz switch does it); without it 40 FPS is left out.\n"
-    "# Use 60 FPS OR 40 FPS, not both.\n"
-    "# First person: R3 + D-pad Right. Freecam: R3 + D-pad Left. No clothing: R3 + D-pad Up.\n"
-    "# FOV: field of view from fov.txt (third person, fov=150), changed live while you play.\n\n";
-/* features VI-Patch had and Leonida Enhanced dropped: their lines stay in settings.txt and are ignored */
-static const char *const DROPPED[] = { "Mandy replaces Lucia", "Vicky replaces Lucia", "Weather fix Classic", "Uncensored" };
-static int dropped_key(const char *k) {
-    for (size_t i = 0; i < sizeof DROPPED / sizeof DROPPED[0]; i++) if (!strcasecmp(k, DROPPED[i])) return 1;
-    return 0;
-}
 static int g_on[48];                 /* the settings this game was patched with */
 static int g_cfg[48];                /* what settings.txt holds, i.e. the next game start (LEONIDA rows keep it) */
 static int64_t g_cfg_mtime = -1, g_cfg_size = -1;   /* settings.txt's mtime and size when g_cfg was last read (cfg_follow) */
@@ -828,16 +638,13 @@ static void fpfov_tick(void) {
    ST_TEXT as one string with the game's line break "~n~" before the group goes in, and again whenever the file
    changes. At most ST_LINES lines of ST_LINE bytes, which always fit ST_TMAX (8 x 120 + 7 "~n~" = 981 B); longer
    lines are cut and lines past the limit dropped, both logged. The title is the game's own "Store" label. */
-#define ST_FILE  DIR_ "/store.txt"
 #define ST_COUNT 0xE8031C8u
 #define ST_TEXT  0xE803200u
 #define ST_TMAX  0x400u
 #define ST_LINES 8
 #define ST_LINE  120
 _Static_assert(ST_LINES * ST_LINE + (ST_LINES - 1) * 3 < ST_TMAX, "store text limits must fit ST_TMAX");
-static const char ST_DEFAULT[] =
-    "The Store needs a PSN connection and is not available offline.\n"
-    "You can change this text in /data/leonida-ee/store.txt.\n";
+static const char ST_DEFAULT[] = ST_DEFAULT_TEXT;
 static int64_t g_store_mtime = -1;
 static uint32_t g_store_count;
 static size_t utf8_cut(const char *s, size_t n) {      /* n, moved back so no UTF-8 sequence is split */
@@ -1287,7 +1094,6 @@ static void gy_tick(void) {
 #include "vi_radio_elf.h"
 #include "radiocustom_elf.h"
 #include "radio/game_data.h"
-#define RADIO_DIR DIR_ "/radio"
 #define RC_LOG    RADIO_DIR "/custom.log"
 #define RC_HASH   0xF60CF1EAu        /* joaat("vip_radio_custom"); names table answers it with "Custom" */
 #include "radio_scan.h"             /* #204: root + first-level album folders, same places the player scans */
@@ -3844,14 +3650,6 @@ static void game_loop(pid_t pid, uint64_t base, const struct pgroup *fovg) {
     if (g_rc_play) { player_cmd("pause"); g_rc_play = 0; lg("Radio: game closed while Custom played: player pause"); }
     lg("GTA VI closed: waiting for the next launch");
 }
-/* game not running: wait for it (checked every 20 ms, as before, so Skip intro logos is in time) */
-static pid_t wait_game(void) {
-    for (;;) {
-        pid_t pid = find_gta();
-        if (pid > 0) return pid;
-        usleep(20000);
-    }
-}
 
 static int patch_game(uint64_t base, int n) {
     g_tab_ready = g_stations_ready = 0;
@@ -3966,270 +3764,47 @@ static int patch_game(uint64_t base, int n) {
     return 0;
 }
 
-/* ------------------------------------------------------------ first start after VI-Patch
-   Leonida Enhanced keeps its files in DIR_. While DIR_/migrated.txt does not exist and a VI-Patch folder with
-   vipatch.txt does, its settings files are copied over and the radio folder (music, can be GBs) is moved with one
-   rename on the same filesystem. A file that already exists in DIR_ is never overwritten. Each copy goes to a .tmp
-   name first and is renamed when complete. migrated.txt is written only when nothing failed, so a failed step is
-   tried again at the next start (the failed names wait in migrate-retry.txt; only those may replace a file in DIR_,
-   which then holds the defaults written after the failure). migrate-retry.txt also lists, as "kept <name>", the files
-   that run kept because DIR_ already had them, and "radio moved" when it moved the music, so a retry run can tell those
-   from what it copied or moved. The old folder is never deleted: it gets a note that says what was taken over and what
-   is still only there. */
-#define OLD_DIR   "/data/vi-patch"
-#define MIG_DONE  DIR_ "/migrated.txt"
-#define MIG_RETRY DIR_ "/migrate-retry.txt"
-static int copy_file(const char *from, const char *to) {
-    char tmp[160]; FILE *a, *b; char buf[4096]; size_t n; int r = 0;
-    snprintf(tmp, sizeof tmp, "%s.tmp", to);
-    if (!(a = fopen(from, "rb"))) return -1;
-    if (!(b = fopen(tmp, "wb"))) { fclose(a); return -1; }
-    while ((n = fread(buf, 1, sizeof buf, a)) > 0) if (fwrite(buf, 1, n, b) != n) { r = -1; break; }
-    if (ferror(a)) r = -1;
-    fclose(a);
-    if (fclose(b)) r = -1;
-    if (!r && rename(tmp, to)) r = -1;
-    if (r) unlink(tmp);
-    return r;
-}
-/* vipatch.txt -> settings.txt: our comment lines in place of VI-Patch's leading ones, "Close game fix=0" (VI-Patch's
-   default, written into every 1.9.x file) turned on, and the dropped features that were on collected for the player */
-static int copy_settings(const char *from, const char *to, char *dropped, size_t dsz) {
-    char tmp[160], b[512]; FILE *a, *o; int r = 0, head = 1; size_t dn = 0;
-    snprintf(tmp, sizeof tmp, "%s.tmp", to);
-    dropped[0] = 0;
-    if (!(a = fopen(from, "rb"))) return -1;
-    if (!(o = fopen(tmp, "wb"))) { fclose(a); return -1; }
-    if (fputs(CFG_HEAD, o) < 0) r = -1;
-    while (!r && fgets(b, sizeof b, a)) {
-        char *k = b; while (*k == ' ' || *k == '\t') k++;
-        if (head && (*k == '#' || *k == '\n' || *k == '\r' || !*k)) continue;   /* VI-Patch's header */
-        head = 0;
-        char *eq = strchr(k, '='), key[128];
-        if (*k != '#' && eq && (size_t)(eq - k) < sizeof key) {
-            size_t kl = (size_t)(eq - k); memcpy(key, k, kl); key[kl] = 0;
-            while (kl && (key[kl - 1] == ' ' || key[kl - 1] == '\t')) key[--kl] = 0;
-            if (!strcasecmp(key, "Close game fix") && atoi(eq + 1) == 0) {
-                strcpy(b, "Close game fix=1\n");
-                lg("  settings.txt: Close game fix turned on (VI-Patch wrote 0 as its default; it is on by default here)");
-            } else if (dropped_key(key) && atoi(eq + 1) != 0) {
-                dn += (size_t)snprintf(dropped + dn, dn < dsz ? dsz - dn : 0, "%s%s", dn ? ", " : "", key);
-                if (dn >= dsz) dn = dsz - 1;
-                lg("  settings.txt: '%s' was on; Leonida Enhanced does not have it", key);
-            }
-        }
-        if (fputs(b, o) < 0) r = -1;
-    }
-    if (ferror(a)) r = -1;
-    fclose(a);
-    if (fclose(o)) r = -1;
-    if (!r && rename(tmp, to)) r = -1;
-    if (r) unlink(tmp);
-    return r;
-}
-static int dir_empty(const char *p) {
-    DIR *d = opendir(p); struct dirent *e; int empty = 1;
-    if (!d) return 1;
-    while (empty && (e = readdir(d))) if (strcmp(e->d_name, ".") && strcmp(e->d_name, "..")) empty = 0;
-    closedir(d);
-    return empty;
-}
-static int in_list(const char *list, const char *name) {   /* list: names, one per line */
-    size_t nl = strlen(name);
-    for (const char *p = list; (p = strstr(p, name)); p += nl)
-        if ((p == list || p[-1] == '\n') && (p[nl] == '\n' || !p[nl])) return 1;
-    return 0;
-}
-static void list_add(char *s, size_t sz, const char *name) {
-    size_t o = strlen(s);
-    snprintf(s + o, o < sz ? sz - o : 0, "%s%s", o ? ", " : "", name);
-}
-static void migrate_from_vipatch(void) {
-    static const char *FILES[] = { "vipatch.txt", "fov.txt", "freecam.txt", "gyro.txt", "gyrorows.txt", "fpfovrow.txt",
-                                   "radiovol.txt", "colorfilter.txt", "store.txt", "fovrow.txt", "wxrow.init", "tdrow.init" };
-    static const char OLD_STORE[] = "The Store needs a PSN connection and is not available offline.\n"
-                                    "You can change this text in " OLD_DIR "/store.txt.\n";
-    enum { RADIO_NONE, RADIO_MOVED, RADIO_LEFT, RADIO_FAILED };
-    struct stat st; char from[128], to[128], retry[1024] = "", failed[512] = "", copied[512] = "", kept[512] = "";
-    char earlier[512] = "", dropped[256] = "", failed_nl[512] = "", kept_nl[512] = "", kname[48];
-    int fail = 0, radio = RADIO_NONE, again = 0, radio_earlier = 0; FILE *f;
-    if (!stat(MIG_DONE, &st) || stat(OLD_DIR "/vipatch.txt", &st)) return;   /* done before, or nothing to take over */
-    if ((f = fopen(MIG_RETRY, "r"))) { size_t n = fread(retry, 1, sizeof retry - 1, f); retry[n] = 0; fclose(f); again = 1; }
-    lg(again ? "taking over the settings of VI-Patch from " OLD_DIR ": trying the failed steps again"
-                : "first start: taking over the settings of VI-Patch from " OLD_DIR);
-    for (size_t i = 0; i < sizeof FILES / sizeof FILES[0]; i++) {
-        const char *name = i ? FILES[i] : "settings.txt";                     /* vipatch.txt becomes settings.txt */
-        snprintf(from, sizeof from, OLD_DIR "/%s", FILES[i]); snprintf(to, sizeof to, DIR_ "/%s", name);
-        if (stat(from, &st)) continue;
-        if (!stat(to, &st) && !in_list(retry, FILES[i])) {
-            snprintf(kname, sizeof kname, "kept %s", FILES[i]);
-            if (again && !in_list(retry, kname)) {             /* the earlier run copied it */
-                lg("  %s: copied at an earlier start", FILES[i]);
-                list_add(earlier, sizeof earlier, i ? FILES[i] : "vipatch.txt (as settings.txt)"); continue;
-            }
-            lg("  %s: kept, %s is already there", FILES[i], to);
-            list_add(kept, sizeof kept, i ? FILES[i] : "vipatch.txt (as settings.txt)");
-            size_t o = strlen(kept_nl); snprintf(kept_nl + o, sizeof kept_nl - o, "%s\n", kname);
-            continue;
-        }
-        if (i ? copy_file(from, to) : copy_settings(from, to, dropped, sizeof dropped)) {
-            lg("  %s: copy FAILED (tried again at the next start)", FILES[i]); fail++;
-            list_add(failed, sizeof failed, FILES[i]);
-            size_t o = strlen(failed_nl); snprintf(failed_nl + o, sizeof failed_nl - o, "%s\n", FILES[i]);
-            continue;
-        }
-        lg("  %s: copied to %s", FILES[i], to);
-        list_add(copied, sizeof copied, i ? FILES[i] : "vipatch.txt (as settings.txt)");
-    }
-    /* store.txt still holding VI-Patch's default text would tell the player to edit the old folder */
-    f = fopen(ST_FILE, "rb"); char cur[sizeof OLD_STORE + 1]; size_t len = 0;
-    if (f) { len = fread(cur, 1, sizeof cur, f); fclose(f); }
-    if (len == sizeof OLD_STORE - 1 && !memcmp(cur, OLD_STORE, len) && (f = fopen(ST_FILE, "wb"))) {
-        fputs(ST_DEFAULT, f); fclose(f); lg("  store.txt: VI-Patch's default text, replaced with ours (new path)");
-    }
-    if (!stat(OLD_DIR "/radio", &st) && S_ISDIR(st.st_mode)) {
-        if (!stat(RADIO_DIR, &st) && dir_empty(RADIO_DIR)) rmdir(RADIO_DIR);
-        if (!stat(RADIO_DIR, &st)) {
-            radio = RADIO_LEFT; lg("  radio/: " RADIO_DIR " already has files, so the music stays in " OLD_DIR "/radio");
-        } else if (rename(OLD_DIR "/radio", RADIO_DIR)) {
-            radio = RADIO_FAILED; fail++; lg("  radio/: move FAILED, the music stays in " OLD_DIR "/radio (tried again at the next start)");
-        } else { radio = RADIO_MOVED; lg("  radio/: moved to " RADIO_DIR); }
-    } else if (again && in_list(retry, "radio moved")) { radio_earlier = 1; lg("  radio/: moved at an earlier start"); }
-    if (fail) {
-        int wr = -1;
-        if ((f = fopen(MIG_RETRY, "w"))) { wr = fputs(failed_nl, f) < 0 || fputs(kept_nl, f) < 0 ||
-                                               ((radio == RADIO_MOVED || radio_earlier) && fputs("radio moved\n", f) < 0) ? -1 : 0; if (fclose(f)) wr = -1; }
-        if (wr) lg("  " MIG_RETRY ": write FAILED: the next start keeps the files written since and does not copy them "
-                   "again; copy the failed ones above from " OLD_DIR " by hand");
-    } else {
-        unlink(MIG_RETRY);
-        if ((f = fopen(MIG_DONE, "w"))) {
-            fprintf(f, "Settings taken over from %s by Leonida Enhanced Edition %s.\nCopied: %s\n", OLD_DIR, VERSION,
-                    copied[0] ? copied : "nothing");
-            if (earlier[0]) fprintf(f, "Copied at an earlier start: %s\n", earlier);
-            if (kept[0]) fprintf(f, "Kept (already here, not overwritten): %s\n", kept);
-            fprintf(f, "Radio folder: %s\n", radio == RADIO_MOVED ? "moved here" : radio_earlier ? "moved here at an earlier start" : radio == RADIO_LEFT ?
-                    "not moved (" RADIO_DIR " already had files): the music is still in " OLD_DIR "/radio" : "none in " OLD_DIR);
-            fprintf(f, "This file stops the takeover from running again. Delete it to take over again (files already here are kept).\n");
-            fclose(f);
-        }
-    }
-    /* the note in the old folder says what happened; it only says the folder can go when nothing is left only there */
-    if ((f = fopen(OLD_DIR "/MOVED-TO-LEONIDA-EE.txt", "w"))) {
-        fprintf(f, "Leonida Enhanced Edition %s took over the settings in this folder into %s.\n", VERSION, DIR_);
-        if (!fail && radio != RADIO_LEFT && kept[0]) {
-            fprintf(f, "%s"
-                       "These files were not copied because Leonida Enhanced already had its own: %s. Their VI-Patch versions "
-                       "are only here and are no longer read. Delete this folder once you do not need them.\n",
-                    radio == RADIO_MOVED || radio_earlier ? "The radio folder (your music) was moved there.\n" : "", kept);
-        } else if (!fail && radio != RADIO_LEFT) {
-            fprintf(f, "%s"
-                       "The files here are no longer read and nothing here is needed any more: you can delete this folder.\n",
-                    radio == RADIO_MOVED || radio_earlier ? "The radio folder (your music) was moved there.\n" : "");
-        } else {
-            fprintf(f, "Not everything went over:\n");
-            if (failed[0]) fprintf(f, "- These files could not be copied and are only here: %s. Leonida Enhanced tries "
-                                      "again at its next start.\n", failed);
-            if (radio == RADIO_FAILED) fprintf(f, "- Moving the radio folder failed: your music is still only in "
-                                                  OLD_DIR "/radio. Leonida Enhanced tries again at its next start.\n");
-            if (radio == RADIO_LEFT) fprintf(f, "- Your music is still in " OLD_DIR "/radio: " RADIO_DIR " already had "
-                                                "files, so it was not moved. Move your music there yourself.\n");
-            if (kept[0]) fprintf(f, "- These files were not copied because Leonida Enhanced already had its own: %s. Their "
-                                    "VI-Patch versions are only here and are no longer read.\n", kept);
-            fprintf(f, "Do not delete this folder until everything listed above is in %s%s.\n", DIR_,
-                    kept[0] ? " or, for the files Leonida Enhanced already had, until you do not need their VI-Patch versions" : "");
-        }
-        fclose(f);
-    }
-    if (fail) notify("settings taken over from VI-Patch, but %d step%s failed (see payload.log). Tried again at the next "
-                     "start; keep " OLD_DIR " until then.", fail, fail == 1 ? "" : "s");
-    else if (radio == RADIO_LEFT) notify("settings taken over from VI-Patch. Your music stays in " OLD_DIR "/radio because "
-                                         RADIO_DIR " already had files: move it there yourself.");
-    else notify("settings taken over from VI-Patch");
-    if (dropped[0]) notify("not in Leonida Enhanced, so now off: %s", dropped);
-}
-
-int main(void) {
-    struct sockaddr_in sa; int lock = socket(AF_INET, SOCK_DGRAM, 0);
-    memset(&sa, 0, sizeof sa); sa.sin_family = AF_INET; sa.sin_port = htons(LOCK_PORT);
-    sa.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    if (lock < 0 || bind(lock, (struct sockaddr *)&sa, sizeof sa)) {
-        notify("another copy of Leonida Enhanced or VI-Patch is already running, so this one stops. Take VI-Patch out of the "
-               "autoload list.");
-        return 1;
-    }
-    syscall(SYS_thr_set_name, -1, "leonida-ee.elf");
-    mkdir(DIR_, 0777);
-    rename(DIR_ "/payload.log", DIR_ "/payload.log.1");   /* keep the previous session (one generation) */
-    g_log = fopen(DIR_ "/payload.log", "w");
-    {
-        /* the offset of the times lg() writes, worked out by hand from local_tm (no %Z / %z: the libc may not fill
-           tm_zone or tm_gmtoff) */
-        time_t t = time(NULL); struct tm tm; char z[48] = "unknown (no local time)";
-        if (local_tm(t, &tm)) {
-            int y = tm.tm_year + 1900 - (tm.tm_mon < 2); unsigned m = (unsigned)tm.tm_mon + 1;
-            long long era = (y >= 0 ? y : y - 399) / 400; unsigned yoe = (unsigned)(y - era * 400);
-            unsigned doy = (153 * (m > 2 ? m - 3 : m + 9) + 2) / 5 + (unsigned)tm.tm_mday - 1;
-            long long days = era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719468;   /* days since 1970 */
-            long long off = days * 86400 + tm.tm_hour * 3600 + tm.tm_min * 60 + tm.tm_sec - (long long)t;
-            long long am = (off < 0 ? -off : off) + 30;
-            snprintf(z, sizeof z, "UTC%c%02lld:%02lld", off < 0 ? '-' : '+', am / 3600, am / 60 % 60);
-        }
-        lg("Leonida Enhanced Edition v%s fw %08x, log times are %s", VERSION, kernel_get_fw_version(), z);
-    }
-    int first_match = 1;
-    int ng = sizeof GROUPS / sizeof GROUPS[0];
+/* One launch of the game, from its version check to its end. Every launch is patched again, and fov.txt is followed while
+   the game runs. */
+static void run_game(pid_t pid, uint64_t base) {
+    const int ng = sizeof GROUPS / sizeof GROUPS[0];
     const struct pgroup *fovg = NULL;
     for (int i = 0; i < ng; i++) if (!strcmp(GROUPS[i].name, "FOV")) fovg = &GROUPS[i];
-    /* stays running until the console is turned off or rest mode ends the process: every GTA VI launch is
-       patched again, and fov.txt is followed while the game runs */
-    pid_t pid = find_gta();
-    if (pid < 0) notify("ready. Start GTA VI now.");
-    else gta_dated(1);
-    for (;;) {
-        if (pid < 0) {
-            pid = wait_game();
-            gta_dated(0);
+    g_pid = pid;
+    g_base = 0;
+    g_cr3 = proc_cr3(pid);
+    load_config(ng);
+    memcpy(g_cfg, g_on, sizeof g_cfg);
+    g_cfg_mtime = -1;                    /* cfg_follow reads it once more: the lines load_config added */
+    for (int i = 0; i < ng; i++) {
+        if (g_on[i] && !supported_setting(&GROUPS[i])) {
+            lg("%s: disabled pending port to " GAME_VERSION, GROUPS[i].name);
+            g_on[i] = 0;
         }
-        g_pid = pid;
-        g_base = g_cr3 = 0;
-        uint64_t base = identify_game(pid);
-        if (!base) {
-            while (find_gta() == pid) usleep(100000);
-            pid = -1;
-            continue;
-        }
-        if (first_match) {
-            migrate_from_vipatch();
-            first_match = 0;
-        }
-        load_config(ng);
-        memcpy(g_cfg, g_on, sizeof g_cfg);
-        g_cfg_mtime = -1;                    /* cfg_follow reads it once more: the lines load_config added */
-        for (int i = 0; i < ng; i++) {
-            if (g_on[i] && !supported_setting(&GROUPS[i])) {
-                lg("%s: disabled pending port to " GAME_VERSION, GROUPS[i].name);
-                g_on[i] = 0;
-            }
-        }
-        int tab = cfg_index("Unlock hidden settings");
-        if (radio_wanted() && tab >= 0 && !g_on[tab]) {
-            lg("Custom radio needs the LEONIDA tab for station labels. Enabling the tab for this launch.");
-            g_on[tab] = 1;
-        }
-        if (proc_cr3(pid) != g_cr3 || eboot_base(pid) != base) { pid = -1; continue; }
-        g_late = gta_age_ms() >= GTA_STARTED_MS;
-        g_hz_off = hz_wanted() ? NULL : "120 Hz is off in settings.txt"; g_late_note[0] = g_taken[0] = 0; g_40_wait = 0;
-        if (hz_wanted() && !kill(pid, SIGSTOP)) {   /* early, before the game opens the screen / sets up memory */
-            hz_install(pid, base);
-            kill(pid, SIGCONT);
-        }
-        if (proc_cr3(pid) == g_cr3 && eboot_base(pid) == base) {
-            g_base = base;
-            if (!g_hz_off && !hz_installed()) g_hz_off = "screen hook unavailable";
-            if (patch_game(base, ng)) { pid = -1; continue; }
-            game_loop(pid, base, fovg);
-        }
-        pid = -1;
     }
+    int tab = cfg_index("Unlock hidden settings");
+    if (radio_wanted() && tab >= 0 && !g_on[tab]) {
+        lg("Custom radio needs the LEONIDA tab for station labels. Enabling the tab for this launch.");
+        g_on[tab] = 1;
+    }
+    if (!g_cr3 || proc_cr3(pid) != g_cr3 || eboot_base(pid) != base) return;
+    g_late = gta_age_ms() >= GTA_STARTED_MS;
+    g_hz_off = hz_wanted() ? NULL : "120 Hz is off in settings.txt"; g_late_note[0] = g_taken[0] = 0; g_40_wait = 0;
+    if (hz_wanted() && !kill(pid, SIGSTOP)) {   /* early, before the game opens the screen / sets up memory */
+        hz_install(pid, base);
+        kill(pid, SIGCONT);
+    }
+    if (proc_cr3(pid) != g_cr3 || eboot_base(pid) != base) return;
+    g_base = base;
+    if (!g_hz_off && !hz_installed()) g_hz_off = "screen hook unavailable";
+    if (!patch_game(base, ng)) game_loop(pid, base, fovg);
 }
+static int settings_here(void) {
+    int n = 0;
+    for (size_t i = 0; i < sizeof GROUPS / sizeof GROUPS[0]; i++) n += supported_setting(&GROUPS[i]);
+    return n;
+}
+extern const struct game_core GAME_CORE __attribute__((visibility("hidden")));
+const struct game_core GAME_CORE = {
+    GAME_VERSION, game_signatures, sizeof game_signatures / sizeof game_signatures[0], settings_here, run_game
+};

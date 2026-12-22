@@ -21,12 +21,15 @@ GEN := vi_radio_elf.h radiocustom_elf.h ri_cave.h ri_iconhook.h ri_icon.h
 
 all: leonida-ee.elf
 
-leonida-ee.elf: vipatch.c game_build.h proc_rw.h patches.h cash.h cash_picker.h colorfilter.h live_code.h names_site.h cave_guard.h weather.h weather_runtime.h world_rows.h water_sun.h label_text.h radio_stall.h radio_scan.h radio/game_data.h iconpick2.h \
+leonida-ee.elf: main.c vipatch.c $(wildcard *.h game/*/*) \
                caves.map port/caves.map check_caves.py port/check_asm.py $(wildcard asm/*.asm hz120/*.asm) $(GEN)
 	python3 check_caves.py
 	python3 port/check_asm.py
 	python3 fnv.py --header vi_radio_elf.h radiocustom_elf.h
-	$(CC) $(CFLAGS) -o $@ vipatch.c
+	mkdir -p obj
+	$(CC) $(CFLAGS) -c -o obj/main.o main.c
+	$(CC) $(CFLAGS) -Igame/01.003.001 -c -o obj/core.o vipatch.c
+	$(CC) $(CFLAGS) -o $@ obj/main.o obj/core.o
 
 ri_icon.h: $(ICON) mk_icon_h.py
 	python3 mk_icon_h.py $(ICON) ri_icon.h
@@ -40,13 +43,13 @@ ri_iconhook.h: radioinject/icon.c radioinject/icon.ld radioinject/build_icon.sh
 radiocustom_elf.h: radio/custom/radiocustom.elf
 	xxd -i -n radiocustom_elf $< > $@
 
-radio/custom/radiocustom.elf: radio/custom/radiocustom.c radio/game_data.h game_build.h proc_rw.h radio/custom/offcave.asm radio/custom/skipcave.asm radio/custom/build.sh
+radio/custom/radiocustom.elf: radio/custom/radiocustom.c radio/game_data.h game_build.h this_build.h $(wildcard game/*/*.h) proc_rw.h radio/custom/offcave.asm radio/custom/skipcave.asm radio/custom/build.sh
 	bash radio/custom/build.sh
 
 vi_radio_elf.h: radio/vi-radio.elf
 	xxd -i -n vi_radio_elf $< > $@
 
-radio/vi-radio.elf: radio/CMakeLists.txt radio/game_data.h game_build.h $(wildcard radio/player/*.[ch] radio/svc/*.[ch] radio/third_party/*)
+radio/vi-radio.elf: radio/CMakeLists.txt radio/game_data.h game_build.h this_build.h $(wildcard game/*/*.h) $(wildcard radio/player/*.[ch] radio/svc/*.[ch] radio/third_party/*)
 	$(PS5_PAYLOAD_SDK)/bin/prospero-cmake -S $(ONIONHEN) -B $(RADIO_OBJ) -G Ninja -DCMAKE_BUILD_TYPE=Release \
 	  -DPS5_PAYLOAD_SDK=$(PS5_PAYLOAD_SDK) -DVI_PATCH_RADIO_DIR=$(CURDIR)/radio >/dev/null
 	ninja -C $(RADIO_OBJ) vi_radio
