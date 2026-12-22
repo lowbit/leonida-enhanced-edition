@@ -68,6 +68,7 @@ static int phys_rw(uint64_t a, void *p, size_t n, int wr) {
     if (!wr && between_reads) { void (*f)(void) = between_reads; between_reads = NULL; f(); }
     return 0;
 }
+static void check_ran(const char *name, uint32_t count) { (void)name; (void)count; }
 #include NC_SOURCE
 
 #define G ((struct ncst *)mem)

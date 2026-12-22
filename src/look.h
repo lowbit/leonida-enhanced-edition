@@ -43,9 +43,10 @@ static int line_look(uint64_t base, const struct pline *group, const struct plin
 }
 
 /* ---- before the first write: every place of every option, on or off. Only for a version we cannot run ourselves.
-   Returns 0 = go on, -1 = write nothing. An option whose place is not as expected is left out one by one later (as always);
+   Returns 0 = go on, -1 and LOOK_OLDER = write nothing. An option whose place is not as expected is left out one by one later (as always);
    more than LOOK_ODD of them (options that share a place count once) means this is not the game we know, or another mod or an older Leonida is in it. */
 #define LOOK_ODD 2
+#define LOOK_OLDER (-2)        /* 1.2.0 patched this game */
 #define LOOK_WAIT_MS 3000      /* the code is loaded within 200 ms of the start (our logs); the Close game fix has to be in by 6 s */
 struct look { int places, game, ours, taken, other, unread, odd; };
 static void look_pass(uint64_t base, struct look *k, int say) {
@@ -80,6 +81,14 @@ static void look_pass(uint64_t base, struct look *k, int say) {
 static int look_all(pid_t pid, uint64_t base) {
     struct look k;
     int64_t t0 = now_ms();
+#ifdef OLDER_SITE
+    static const uint8_t older[8] = { JMP5(OLDER_SITE, OLDER_NAMES), 0x90, 0x90, 0x90 };
+    uint8_t site[8];
+    if (!phys_rw(base + OLDER_SITE, site, 8, 0) && !memcmp(site, older, 8)) {
+        lg("LOOK: Leonida 1.2.0's jump is at rva %x: NOTHING is written", OLDER_SITE);
+        return LOOK_OLDER;
+    }
+#endif
     for (;;) {                                                 /* the code may still be loading */
         if (proc_cr3(pid) != g_cr3) return -1;
         look_pass(base, &k, 0);

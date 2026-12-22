@@ -3,7 +3,9 @@
 #ifndef LEONIDA_LOG_CHECK_H
 #define LEONIDA_LOG_CHECK_H
 #include "data_log.h"
-#define TESTED_BY_US (TESTED_BY == 1)
+#ifndef HAS_DATA_LOOK
+#define HAS_DATA_LOOK 0   /* data_code.h: 1 = we cannot run this version ourselves, so look before writing */
+#endif
 #define CALL static __attribute__((unused))   /* not every version has every part that calls it */
 
 /* An option that is data, or that has a number to show: what its part last read back. Names are those of settings.txt or of
@@ -40,22 +42,6 @@ CALL void check_value(const char *name, int ok, const char *fmt, ...) {
 CALL void check_ran(const char *name, uint32_t count) {
     struct check_note *c = check_note(name);
     if (c) { c->ran = count; c->counts = 1; }
-}
-/* Before the first write of a value that has no original bytes: 1 = what the game holds there now is between lo and hi.
-   Size 1, 2 or 4 bytes. Only for a version we cannot run ourselves (TESTED_BY); elsewhere always 1, without a read. */
-CALL int data_ok(const char *name, uint32_t rva, size_t size, uint32_t lo, uint32_t hi) {
-    if (TESTED_BY_US) return 1;
-    uint32_t v = 0;
-    int r = phys_rw(g_base + rva, &v, size, 0);
-    if (!r && v >= lo && v <= hi) return 1;
-    if (r) lg("%s: rva %x not readable: not written", name, rva);
-    else lg("%s: rva %x holds %u (0x%x), expected %u to %u: not written", name, rva, v, v, lo, hi);
-    return 0;
-}
-/* The same for the frame lock byte: 0xFF = auto, else refreshes per frame. */
-CALL int lock_ok(void) {
-    uint8_t v = 0;
-    return TESTED_BY_US || (!phys_rw(g_base + FRAMELOCK, &v, 1, 0) && v == 0xFF) || data_ok("Frame lock", FRAMELOCK, 1, 0, 4);
 }
 /* A text of the player's own (song, artist, folder) for the log: its length and hash, never the text. */
 CALL const char *text_id(const char *s) {

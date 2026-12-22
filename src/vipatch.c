@@ -224,6 +224,26 @@ static int fov_read(int *tp, int *fp) {
 }
 static int g_cave, g_game, g_mem_t, g_mem_p;   /* g_mem = last value written to the game (0 = none) */
 static pid_t g_pid; static uint64_t g_base;
+/* HAS_DATA_LOOK (data_code.h of a version): a place without original bytes is written only when it holds what it should.
+   Elsewhere these two are always 1 and cost nothing. */
+#if HAS_DATA_LOOK
+static int frame_data_ok(void) {                   /* FRAME_US 5 to 100 ms or not set yet, FRAMELOCK auto or 0 to 4 refreshes */
+    uint32_t us = 0; uint8_t lock = 0;
+    if (phys_rw(g_base + FRAME_US, &us, 4, 0) || phys_rw(g_base + FRAMELOCK, &lock, 1, 0)) { lg("frame time: not readable, left alone"); return 0; }
+    if ((!us || (us >= 5000 && us <= 100000)) && (lock == 0xFF || lock <= 4)) return 1;
+    lg("frame time: %x holds %u, %x holds 0x%02x, not a frame time and lock: left alone", FRAME_US, us, FRAMELOCK, lock);
+    return 0;
+}
+static int bss_free(uint32_t rva, uint32_t n) {    /* our place in the bss tail before its first use: zeros */
+    uint8_t b[64] = {0};
+    if (n > sizeof b || phys_rw(g_base + rva, b, n, 0)) { lg("our place at %x: not readable", rva); return 0; }
+    for (uint32_t i = 0; i < n; i++) if (b[i]) { lg("our place at %x: not free (byte %u is 0x%02x)", rva, i, b[i]); return 0; }
+    return 1;
+}
+#else
+static int frame_data_ok(void) { return 1; }
+static int bss_free(uint32_t rva, uint32_t n) { (void)rva; (void)n; return 1; }
+#endif
 static int fov_write(int t, int p) {               /* two u32 writes + read back; 0 = ok */
     uint32_t vt = (uint32_t)t, vp = (uint32_t)p, ct = 0, cp = 0;
     if (!g_cave) return -1;
@@ -503,6 +523,7 @@ static void tog_tick(void) {
             }
             g_tog_last[i] = v != 0; g_cfg[gi] = v != 0;
             int r = cfg_set(t->name, v != 0);
+            check_row(t->name, v ? "on" : "off");
             lg("%s row: %s from the next game start%s", t->name, v ? "on" : "off", r ? " (settings.txt NOT written)" : "");
             if (!r) notify("%s %s from the next game start", t->name, v ? "on" : "off");
             continue;
@@ -531,6 +552,7 @@ static void tog_tick(void) {
         if (r) notify("%s: not switched fully (see payload.log); starting GTA again clears it", t->name);
         if (!r) {
             notify("%s %s", t->name, want ? "on" : "off");
+            check_row(t->name, want ? "on" : "off");
             int gi = cfg_index(t->name);                                         /* keep it for the next start too */
             if (gi >= 0) g_on[gi] = want;
             if (gi >= 0 && g_cfg[gi] != want) { g_cfg[gi] = want; if (cfg_set(t->name, want)) lg("  settings.txt NOT written"); }
@@ -581,6 +603,7 @@ static void uw_tick(void) {
     lg("Ultrawide row: %s%s", UWN[v], r ? " (FAILED)" : "");
     if (!r) {
         notify("Ultrawide %s", UWN[v]);
+        check_row("Ultrawide", UWN[v]);
         int i21 = cfg_index("Ultrawide 21:9"), i32 = cfg_index("Ultrawide 32:9");   /* keep it for the next start too */
         if (i21 >= 0) g_on[i21] = v == 1;
         if (i32 >= 0) g_on[i32] = v == 2;
@@ -624,6 +647,7 @@ static void fpfov_tick(void) {
     if ((int)v == g_fpfov_last) return;
     g_fpfov_last = (int)v; g_fp_pct = v ? (int)(30 + 5 * v) : 100;
     fpfov_save(v);
+    check_row("First Person FOV", v ? "changed" : "off");
     fpfov_log("set", v);
     if (v) notify("First person FOV %u%%", 30 + 5 * v); else notify("First person FOV off (game setting)");
 }
@@ -759,6 +783,7 @@ static void hz_install(pid_t pid, uint64_t base) {
         g_hz_off = st == S_MIXED ? "another mod's code is in its place" : "its place could not be read";
         return;
     }
+    if (st == S_ORIG && !bss_free(HZ_S, 0x2C)) { g_hz_off = "its place in memory is not free"; return; }
     if ((st == S_ORIG && lines_write(gHZ, N_LINES(gHZ), 1)) || phys_rw(base + HZ_S, v, 24, 1) || phys_rw(base + HZ_S + 24, z, sizeof z, 1)) { lg("120 Hz: cave/bss write failed"); return; }
     if (phys_rw(base + HZ_GOT, &cave, 8, 1) || phys_rw(base + HZ_GOT, &chk, 8, 0) || chk != cave) { lg("120 Hz: GOT write failed"); return; }
     if (g_found_running)   /* loaded in the first seconds of a launch: the hook's own report says whether it was in time */
@@ -775,6 +800,7 @@ static void hz_pacing(void) {
     int g60 = cfg_index("60 FPS"), g40 = cfg_index("40 FPS");
     if (g60 < 0 || !g_on[g60] || (g40 >= 0 && g_on[g40])) { lg("120 Hz pacing: left stock (60 FPS not the active cap)"); return; }
     if (group_state(g_base, &GROUPS[g60]) != S_DONE) { lg("120 Hz pacing: 60 FPS bytes did not match"); return; }
+    if (!frame_data_ok()) return;
     int st = lines_state(gHZK, N_LINES(gHZK));
     if (st != S_DONE) {
         if (st != S_ORIG) { lg("120 Hz pacing: SKIPPED (bytes not " GAME_VERSION " originals)"); return; }
@@ -803,7 +829,7 @@ static void fps40_in(void) {
     if (st == S_ORIG && !kill(g_pid, SIGSTOP)) {   /* code changes with the game's threads stopped, as hz_install */
         usleep(10000);                              /* a moment for every thread to reach the stop */
         st = proc_cr3(g_pid) == g_cr3 ? group_state(g_base, g) : S_FAIL;
-        if (st == S_ORIG && !(r = apply_group(g_base, g))) {
+        if (st == S_ORIG && frame_data_ok() && !(r = apply_group(g_base, g))) {
             uint32_t us = 1000000 / 40; uint8_t lock = 3;   /* the frame time the game computed at 30; 3 vblanks = 40 */
             phys_rw(g_base + FRAME_US, &us, 4, 1);
             phys_rw(g_base + FRAMELOCK, &lock, 1, 1);
@@ -846,6 +872,7 @@ static void hz_tick(void) {
            (one switch). For the log: how often the game opened the screen, and the result after the last open. */
         uint32_t r[4] = { 0, 0, 0, 0 }, nopen = 0;                  /* stat, r1, r2, handle */
         if (phys_rw(g_base + HZ_S + 24, r, 16, 0) || phys_rw(g_base + HZ_S + 0x28, &nopen, 4, 0)) return;
+        check_value("120 Hz", r[0] == 1, "screen opened %u time(s), result 0x%x", nopen, r[2]);
         if (nopen != g_hz_nre) {
             g_hz_nre = nopen;
             lg("120 Hz: screen opened %u time(s); last handle 0x%x IsOutputSupported = 0x%x ConfigureOutput = 0x%x", nopen, r[3], r[1], r[2]);
@@ -904,6 +931,7 @@ static void fc_tick(void) {
     if (!g || group_state(g_base, g) != S_DONE) return;
     struct fcst s;
     if (phys_rw(g_base + FC_S, &s, sizeof s, 0)) return;
+    check_ran("Freecam", s.npad);
     if (!g_fc_init) {
         fc_read(&g_fc_speed, &g_fc_look);
         phys_rw(g_base + FC_S + offsetof(struct fcst, speed), &g_fc_speed, 4, 1);
@@ -1205,6 +1233,7 @@ static void cf_tick(void) {
     if (s != s0) phys_rw(g_base + CFROW_VAL_1, &s, 4, 1);
     if (f & (CF_UI_PRESET | CF_UI_STRENGTH)) {
         g_cf_note_at = t + 500;              /* one notification once the row stops moving */
+        check_row("Color filter", CF_PRESETS[p].name);
         lg("Color filter row: preset %u (%s) strength %u", p, CF_PRESETS[p].name, s);
     }
     if (g_cf_note_at && t >= g_cf_note_at) {
@@ -1221,6 +1250,7 @@ static void cf_tick(void) {
     float want_s = (float)cf_strength(CF_PRESETS, CF_N, p, s) / 10.0f;
     int ev = cf_step(&m, &g_cf, p ? g_cf_idx[p] : -1, want_s);
     cf_own_sync(g_cf.mode == CF_APPLYING ? g_cf.idx : -1, want_s);
+    check_value("Color filter", !p || g_cf.mode == CF_APPLYING, "%s, %s", CF_PRESETS[p].name, !p ? "off" : g_cf.mode == CF_APPLYING ? "in" : "the game uses its slot");
     if (ev == CF_EV_YIELD) lg("Color filter: the game uses the slot (modifier %d), stepping aside", g_cf.game_idx);
     else if (ev == CF_EV_RESUME) lg("Color filter: slot free again, filter back on");
     else if (ev == CF_EV_ERR) { if (!g_cf_err) lg("Color filter: override slot not readable / writable"); g_cf_err = 1; }
@@ -1268,6 +1298,10 @@ static int rec_get(void) { return live_get("Allow recording everywhere"); }
 static int rec_set(int v) { return live_set("Allow recording everywhere", v); }
 static int ss_get(void) { return g_own ? live_get("Smooth steering") : -1; }
 static int ss_set(int v) { return live_set("Smooth steering", v); }
+/* The camera's state in the bss tail, before its code goes in for the first time in this game: free, or not ours to use */
+static int fc_place_ok(void) {
+    return !HAS_DATA_LOOK || lines_state(&gFC[0], 1) != S_ORIG || (bss_free(FC_S, 0x40) && bss_free(FC_S + 0x40, 0x40));
+}
 static int fcr_get(void) { return live_get("Freecam"); }
 static int fcr_set(int v) {
     uint32_t on = 0;
@@ -1276,7 +1310,7 @@ static int fcr_set(int v) {
         notify("Freecam is in use: R3 + D-pad Left first, then switch it off");
         return -2;                                         /* told the player already */
     }
-    int r = live_set("Freecam", v);
+    int r = v && !fc_place_ok() ? -1 : live_set("Freecam", v);
     if (!r) g_fc_init = 0;                                 /* fc_tick sets speed and look again when it is back */
     return r;
 }
@@ -1438,6 +1472,7 @@ static void orow_tick(void) {
             continue;
         }
         g_or_last[i] = (int)v;
+        check_row(r->name, or_val(r, (int)v));
         int w = or_store(r, (int)v, r->get != NULL);
         lg("%s row: %s%s%s", r->name, or_val(r, (int)v), r->get ? "" : " from the next game start", w ? " (settings.txt NOT written)" : "");
         if (w) notify("%s %s, but settings.txt was not written (see payload.log)", r->name, or_val(r, (int)v));
@@ -1474,6 +1509,7 @@ static void tpfov_tick(int pct) {
     g_tpfov_last = (int)v;
     if (file_set(FOVCFG, "fov", want)) { lg("Third person FOV row: %d%%, " FOVCFG " NOT written", want); return; }
     g_tpfov_file = want;
+    check_row("Third Person FOV", want == 100 ? "off" : "changed");
     lg("Third person FOV row: %d%% (%s)", want, g_cave ? "now" : "view cave not in this game");
     if (g_cave) return;                                    /* fov_tick applies it and notifies */
     int fi = cfg_index("FOV");
@@ -1514,6 +1550,11 @@ static void dm_tick(void) {
         if (v) lg("Dismemberment: %u%%%s", v, r ? " NOT applied (bytes not as expected)" : "");
         if (r) notify("Dismemberment: not switched on (see payload.log)");
     }
+    if (g_dm > 0) {
+        float c = 0;
+        int ok = !phys_rw(g_base + DM_CH, &c, 4, 0) && (int)(c * 100.0f + 0.5f) == g_dm && live_state(gDM, N_LINES(gDM)) == 1;
+        check_value("Dismemberment", ok, "%d%% wanted, the game holds %d%%", g_dm, c >= 0 && c <= 1 ? (int)(c * 100.0f + 0.5f) : -1);
+    } else check_value("Dismemberment", live_state(gDM, N_LINES(gDM)) == 0, "off");
     if (!g_tab_ready || !row_here(OWNTOG_TITLE_44, joaat_l("vip_dismemberment"))) { g_dm_row = -1; return; }
     uint32_t v = (uint32_t)g_dm;
     if (g_dm_row < 0) { if (!phys_rw(g_base + OWNTOG_VAL_44, &v, 4, 1)) g_dm_row = g_dm; return; }
@@ -1525,6 +1566,7 @@ static void dm_tick(void) {
     g_dm = g_dm_row = (int)v;
     if (r) { lg("Dismemberment row: FAILED (bytes not as expected)"); notify("Dismemberment: not switched (see payload.log)"); return; }
     int w = dm_save(v);
+    check_row("Dismemberment", v ? "changed" : "off");
     lg("Dismemberment row: %u%%%s", v, w ? " (" DM_FILE " NOT written)" : "");
     if (v) notify("Dismemberment %u%%", v); else notify("Dismemberment off (the game's own chance)");
 }
@@ -1652,6 +1694,7 @@ static void own_tick(void) {
                g->name, g_odd_rva, gSS[1].rva, b[0], b[1], b[2], b[3], b[4]);
             bad++; continue;
         }
+        if (g->l == gFC && st == S_ORIG && !fc_place_ok()) { lg("%s: SKIPPED (its place in memory is not free)", g->name); bad++; continue; }
         if (st != S_ORIG || (g->l == gSS ? ss_apply() : g->l == gNC || g->l == gFC || g->l == gCAK ? live_write(g->l, g->n, 1) :
                              g->l == gMR ? mm_set(2) : apply_group(g_base, g))) {
             lg("%s: SKIPPED (own memory block %s, state %d)", g->name, g_own ? "there" : "not made", st);
@@ -1683,6 +1726,12 @@ static void fov_tick(void) {
     if (g_tab_ready) { rows_tick(); tpfov_tick(t); }
     if (g_own) { if (IS_HERE(gDM)) dm_tick(); nc_tick(); }
     if (IS_HERE(gGY) && g_own) gy_tick();
+    if (g_game && g_cave && g_mem_t) {
+        uint32_t third = 0, first_p = 0;
+        int r = phys_rw(g_base + FOV_S, &third, 4, 0) | phys_rw(g_base + FOV_SFP, &first_p, 4, 0);
+        check_value("FOV", !r && (int)third == g_mem_t && (int)first_p == g_mem_p, "third person %d%%, first person %d%%, the game holds %u and %u",
+                    g_mem_t, g_mem_p, third, first_p);
+    }
     if (!g_game || !g_cave || (t == g_mem_t && p == g_mem_p)) return;
     int first = !g_mem_t, tch = t != g_mem_t;
     if (!fov_write(t, p)) {
@@ -1857,6 +1906,9 @@ static int patch_game(uint64_t base, int n) {
             else lg("%s: SKIPPED (bytes are not " GAME_VERSION " originals, state %d)", g->name, st[i]);
             skipped++; continue;
         }
+        if (HAS_DATA_LOOK && g->l == gV && lines_state(&gV[0], 1) == S_ORIG && !bss_free(FOV_S, 0xC)) {
+            lg("%s: SKIPPED (its place in memory is not free)", g->name); skipped++; continue;
+        }
         if (proc_cr3(g_pid) != g_cr3) return -1;
         if (apply_group(base, g)) { skipped++; continue; }
         lg("%s: applied", g->name); ok++;
@@ -1866,7 +1918,7 @@ static int patch_game(uint64_t base, int n) {
         }
         if (!strcmp(g->name, "60 FPS")) {   /* game already running: refresh the frame time it computed at 30 */
             uint32_t us = 1000000 / FPS;
-            if (data_ok(g->name, FRAME_US, 4, 5000, 100000)) phys_rw(base + FRAME_US, &us, 4, 1);
+            if (frame_data_ok()) phys_rw(base + FRAME_US, &us, 4, 1);
         }
     }
     if (skipped) notify("%d patches in place, %d skipped (see /data/leonida-ee/payload.log)", ok + already, skipped);
@@ -1904,10 +1956,12 @@ static void run_game(pid_t pid, uint64_t base, uint64_t cr3) {
     }
     if (proc_cr3(pid) != g_cr3 || eboot_base(pid) != base) return;
     g_late = gta_age_ms() >= GTA_STARTED_MS;
-    if (!TESTED_BY_US) {
-        if (look_all(pid, base)) {
+    if (HAS_DATA_LOOK) {
+        int look = look_all(pid, base);
+        if (look) {
             if (proc_cr3(pid) != g_cr3) return;
-            notify("this GTA VI is not as expected in several places, so nothing was changed. Take other mods and older versions "
+            if (look == LOOK_OLDER) notify("Leonida 1.2.0 has already changed this GTA VI. Take 1.2.0 out of the autoload list and restart GTA VI.");
+            else notify("this GTA VI is not as expected in several places, so nothing was changed. Take other mods and older versions "
                    "of Leonida out, then restart the console (see payload.log).");
             while (find_gta() == pid) usleep(100000);
             return;

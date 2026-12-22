@@ -127,6 +127,10 @@ int main(void) {
         fresh(); image[UW_CAVE + 3] = 0xCC;                    /* another mod in a free place is not another game */
         assert(!look_all(1, BASE) && has("is not free") && has("0 option(s) do not fit"));
     }
+#ifdef OLDER_SITE
+    static const uint8_t older[8] = { 0xE9, 0x3B, 0x05, 0x00, 0x07, 0x90, 0x90, 0x90 };   /* v1.2.0's patches.h */
+    fresh(); memcpy(image + OLDER_SITE, older, 8); assert(look_all(1, BASE) == LOOK_OLDER && has("1.2.0"));
+#endif
     fresh(); unread = 1; assert(look_all(1, BASE) == -1 && has("not readable")); unread = 0;
 
     /* CHECK, for every option there is */
@@ -142,7 +146,7 @@ int main(void) {
         assert(has(want));
         logged[0] = 0; line_put(l, 1); g_on[i] = 0; check_all();   /* off, but still in: only a line that may stay is no fault */
         snprintf(want, sizeof want, "CHECK %s: wanted off, WRONG", GROUPS[i].name);
-        assert(has(want));
+        assert(has(want) == !line_is_cave(l));
     }
     /* everything that can be on together */
     static const char *const NOT[] = { "40 FPS", "720p", "PS5 preset on PS5 Pro with TAA", "Ultrawide 32:9", "FOV" };
@@ -170,10 +174,6 @@ int main(void) {
     assert(has("CHECK:") && has("FPS: 60.0 in the last minute, slowest second 60.0, 0 s without a new picture (frame lock 0x02"));
     logged[0] = 0; look_end(); assert(has("after 61 s in the game. Last row changed: No Bloom: on, 2 s before"));
 
-    /* data_ok: only a value that makes sense may be written over, on the version nobody of us runs */
-    fresh(); assert(data_ok("60 FPS", FRAME_US, 4, 5000, 100000) == TESTED_BY_US && lock_ok());
-    word(FRAME_US, 33333, 4); assert(data_ok("60 FPS", FRAME_US, 4, 5000, 100000));
-    word(FRAMELOCK, 0xFF, 1); assert(lock_ok()); word(FRAMELOCK, 7, 1); assert(lock_ok() == TESTED_BY_US);
     assert(!strncmp(text_id("My secret song"), "14 bytes, ", 10) && !strstr(text_id("My secret song"), "secret"));
 
     /* the score: Jason in the second group, an empty slot with his number before it */
