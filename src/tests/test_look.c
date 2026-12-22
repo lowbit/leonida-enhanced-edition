@@ -75,6 +75,9 @@ static int fake_usleep(unsigned us) { clock_ms += us / 1000; return 0; }
 #define usleep fake_usleep
 static int fake_kill(pid_t pid, int sig) { (void)pid; (void)sig; return 0; }
 #define kill fake_kill
+static int sync_fails;
+static int fake_fsync(int fd) { (void)fd; return -sync_fails; }
+#define fsync fake_fsync
 #include "live_code.h"
 #if HAS_RADIO
 #include "names_site.h"
@@ -195,6 +198,7 @@ int main(void) {
     g_found_running = 1; safe_begin(); assert(!g_only_tab && g_marked && !notes);         /* the payload again, same game */
     g_found_running = 0; safe_begin();                                                    /* that game ended early */
     assert(g_only_tab && notes == 1 && !g_on[0] && g_on[tab] && g_on[closefix] && !g_marked && access(SAFE_FILE, F_OK));
+    assert(strstr(last_note, "a crash, or closed early") && strstr(last_note, "Your options are back at the next start"));
     for (int early = 0; early < 4; early++) {                                             /* closed early again and again: every other one at worst */
         int was = g_only_tab;
         ALL_ON(); safe_begin(); assert(g_only_tab == !was && g_on[0] == was && g_marked == was);
@@ -206,6 +210,13 @@ int main(void) {
     g_play_s = 0; age_ms = SAFE_LONG_MS; safe_tick(); assert(access(SAFE_FILE, F_OK));
     fclose(fopen(SAFE_FILE, "w")); ALL_ON(); safe_begin(); assert(!g_only_tab);           /* an empty mark is none */
     assert(!safe_unmark());
+    ALL_ON(); g_on[tab] = g_on[closefix] = 0; safe_begin();                               /* both off in settings.txt: a safe start has them all the same */
+    assert(g_marked && !g_on[tab]); g_on[tab] = g_on[closefix] = 0; safe_begin(); assert(g_only_tab && g_on[tab] && g_on[closefix] && !g_on[0]);
+    sync_fails = 1;                                                                       /* a write that reports an error leaves no mark behind */
+    for (int i = 0; i < 3; i++) { ALL_ON(); safe_begin(); assert(!g_only_tab && !g_marked && access(SAFE_FILE, F_OK)); }
+    sync_fails = 0; g_play_s = 0; age_ms = 1000; ALL_ON(); safe_begin(); assert(g_marked);
+    age_ms = 299000; safe_tick(); assert(g_marked);                                       /* five minutes in the main menu are enough */
+    age_ms = 301000; safe_tick(); assert(!g_marked && access(SAFE_FILE, F_OK));
 
 #ifdef SCRIPT_MODULE_VT
     /* the UI module: through the script heap, at an unusual address, among other class records; one file, once */

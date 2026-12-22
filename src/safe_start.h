@@ -1,13 +1,14 @@
 /* Safe start, for a version of the game we cannot run ourselves. A mark is written before the first patch and taken away
    after SAFE_PLAY_S seconds of play. Still there at the next start of the game = that start did not get that far: only the
-   LEONIDA tab and the Close game fix go in (without it this version hangs at Close Game), and the player is told. Such a
+   LEONIDA tab and the Close game fix go in, also when settings.txt has them off (the tab is the way to switch the bad option
+   off, and without the fix this version hangs at Close Game), and the player is told. Such a
    start leaves no mark, so a game that was only closed early costs one start, however early the next ones are closed.
    settings.txt stays as it is. Included by vipatch.c. */
 #ifndef LEONIDA_SAFE_START_H
 #define LEONIDA_SAFE_START_H
 #define SAFE_FILE   DIR_ "/starting.txt"
 #define SAFE_PLAY_S 90
-#define SAFE_LONG_MS 900000             /* the same without a player seen: the game runs, so the start was not the problem */
+#define SAFE_LONG_MS 300000             /* the same without a player seen (main menu): the game runs, so the start was not the problem */
 static int g_marked;                    /* the mark of this game is on the disk */
 
 static int64_t safe_game_start(void) { return (int64_t)time(NULL) - gta_age_ms() / 1000; }   /* the game's start, seconds since 1970 */
@@ -30,11 +31,11 @@ static void safe_begin(void) {
     if (found) {
         int r = safe_unmark(), tab = cfg_index("Unlock hidden settings"), close = cfg_index("Close game fix");
         g_only_tab = 1;
-        for (int i = 0; i < N_GROUPS; i++) if (i != tab && i != close) g_on[i] = 0;
+        for (int i = 0; i < N_GROUPS; i++) g_on[i] = i == tab || i == close;
         lg("Safe start: the last start did not reach %d s of play: only the LEONIDA tab and the Close game fix this time, mark %s",
            SAFE_PLAY_S, r ? "NOT removed" : "removed");
-        notify("GTA VI ended soon after its last start, so this time only the LEONIDA tab and the Close game fix are in. "
-               "The next start has all your options again.");
+        notify("the last start of GTA VI ended before %d seconds of play (a crash, or closed early). This time only the LEONIDA "
+               "tab and the Close Game Fix are on. Your options are back at the next start.", SAFE_PLAY_S);
         return;
     }
     if ((f = fopen(SAFE_FILE, "w"))) {
@@ -42,7 +43,10 @@ static void safe_begin(void) {
         r |= fflush(f) || fsync(fileno(f));
         g_marked = !(fclose(f) || r);
     }
-    if (!g_marked) lg("Safe start: " SAFE_FILE " NOT written: a crash in this game is not noticed at the next start");
+    if (!g_marked) {                    /* the number may be in it all the same, and nobody would take it away */
+        int r = safe_unmark();
+        lg("Safe start: " SAFE_FILE " NOT written, %s: a crash in this game is not noticed at the next start", r ? "and NOT removed" : "removed");
+    }
 }
 static void safe_tick(void) {
     if (!g_marked || (g_play_s < SAFE_PLAY_S && gta_age_ms() < SAFE_LONG_MS)) return;

@@ -1147,7 +1147,7 @@ static int cf_pwr(void *c, uint64_t va, const void *b, size_t n) { (void)c; retu
 #define CF_OWN_STR 0xE8011F4u   /* f32 */
 static int g_cf_hook; static int32_t g_cf_oidx; static float g_cf_ostr;   /* hook: 0 not yet, 1 in, -1 not as expected */
 static void cf_own_sync(int32_t idx, float s) {
-    if (!g_own || g_cf_hook < 0) return;
+    if (!g_own || g_cf_hook < 0 || g_only_tab) return;                  /* a safe start: a filter picked in it runs without the hook */
     if (!g_cf_hook || idx != g_cf_oidx || s != g_cf_ostr) {             /* strength first, then the index */
         if (phys_rw(g_base + CF_OWN_STR, &s, 4, 1) || phys_rw(g_base + CF_OWN_IDX, &idx, 4, 1)) return;
         g_cf_oidx = idx; g_cf_ostr = s;
