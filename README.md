@@ -4,14 +4,15 @@ A payload that patches Grand Theft Auto VI on a jailbroken PS5 while the game ru
 rain fixes, a radio station with your own music, camera and picture options, and a LEONIDA tab in the game's
 settings. Focused on fixes and quality of life.
 
-**For GTA VI version 01.003.001 only.** Tested on `PPSA38500`. A user confirmed that `PPSA01547` works too;
-`PPSA29660` is not tested. Leonida checks the game first: on any
-other version, or when another mod changed the code it checks, it changes nothing and says so in a notification. On
-01.002.001 (`PPSA38500`), stay on [1.2.0](https://github.com/lowbit/leonida-enhanced-edition/releases/tag/v1.2.0)
-(Payload Manager source: `https://github.com/lowbit/leonida-enhanced-edition/releases/download/v1.2.0/payloads.json`),
-and do not run 1.2.0 on 01.003.001.
+**For GTA VI version 01.003.001, and 01.002.001 as a test version.** Leonida checks the game first: on any other version, or
+when another mod changed the code it checks, it changes nothing and says so in a notification.
 
-**Firmware:** tested on 13.00. Since 2.1.1 it should also start on 14.00 to 14.22, but nobody has tested that yet. If you are on
+- **01.003.001:** tested on `PPSA38500`. A user confirmed that `PPSA01547` works too; `PPSA29660` is not tested.
+- **01.002.001 is a test version:** nobody has confirmed yet that it works. See [GTA VI 01.002.001](#gta-vi-01002001).
+
+**PS5 Pro:** a user confirmed that Leonida 2.1 works on a PS5 Pro with firmware 13.60 and GTA VI 01.003.001.
+
+**Firmware:** tested on 13.00. A user confirmed 13.60. Since 2.1.1 it should also start on 14.00 to 14.22, but nobody has tested that yet. If you are on
 one of those, please open an issue and say how it went, with the log. If nothing happens at all, no message and no log, say that too.
 Firmware 14.23 and newer is not supported yet.
 
@@ -49,7 +50,23 @@ Updating while GTA VI runs: restart the game, or parts of the old version stay i
 - Custom radio music: `/data/leonida-ee/radio/` (MP3, FLAC, OGG, WAV). Subfolders are playlists, each with an optional
   `cover.png` or `cover.jpg`. A `radio` folder on a USB drive or extended storage works too.
 - Do not run HQ Cash Control together with Cash Steps: both would step the amount.
-- Log: `/data/leonida-ee/payload.log`.
+- Log: `/data/leonida-ee/payload.log`. The five logs before it are `payload.log.1` to `payload.log.5`.
+
+## GTA VI 01.002.001
+
+This is a test version. Back up your save first. If something is wrong, please open an issue and add the log.
+
+- Cash Steps and Cash Keypad are not in it yet. If you had the ATM cash steps of 1.2.0 on, a notification says so and your setting
+  is kept.
+- Weather Fix also puts the season right when the game left the wrong one in your save.
+- Play for 90 seconds after every start of the game. If the game ends sooner, Leonida takes it for a crash: at the next start only the
+  LEONIDA tab and the Close game fix are on, and a notification says so. Your settings are kept and count again at the start after
+  that. If one option makes the game crash at the start, switch that option on and off once in the tab, then it stays off.
+- Leonida saves a copy of a part of the game's menus as `/data/leonida-ee/ui-module-01.002.001.bin` (4.7 MB). It is needed to bring
+  the cash options to this version. You can delete it.
+- Coming from 1.2.0: take 1.2.0 out of autoload and restart the console before you start the game. To go back, take this version out
+  and use [1.2.0](https://github.com/lowbit/leonida-enhanced-edition/releases/tag/v1.2.0) again (Payload Manager source:
+  `https://github.com/lowbit/leonida-enhanced-edition/releases/download/v1.2.0/payloads.json`). Never run 1.2.0 on 01.003.001.
 
 ## Features
 
@@ -78,7 +95,7 @@ Updating while GTA VI runs: restart the game, or parts of the old version stay i
 | No Vignette, No lens flare, No Bloom | off | Picture options, switched live in the tab. | Yes |
 | No Dark Edges, No depth of field, No Motion Blur, No Camera Shake | off | Picture options, switched live in the tab. The blur behind the radio wheel stays. | Yes |
 | Skip intro logos | off | Skips the Rockstar logo movie. | Yes |
-| No criminal profile | off | Crimes no longer lower your criminal profile. | Yes |
+| No criminal profile | off | Crimes no longer push your criminal profile below zero. A bad reputation is set back to zero when a save loads, and the next save keeps that for good. A good one can still drop to zero. | Yes |
 | Gore Dead Bodies | off | Limbs can still be shot off long after someone died. The game stops that after 10 seconds. | Yes |
 | Dismemberment | 0 | Chance in percent that a bullet takes a limb or the head off. 0 = the game's own chance, 100 = every hit. | Yes (at 100) |
 | Explosion Dismemberment | off | An explosion close to someone takes arms, legs and the head off. | Not yet |
@@ -97,7 +114,7 @@ Limits of Menu Music on 2 (radio):
 - After Photo Studio or the PS button it is silent until you close the menu.
 - A new radio volume counts once you close the menu.
 
-"Tested" is for `PPSA38500` 01.003.001 on a base PS5 (FW 13.00). Yes: seen working or measured in the game. Partly:
+"Tested" is for `PPSA38500` 01.003.001 on a base PS5 (FW 13.00). On 01.002.001 nothing of 2.2.0 is confirmed yet. Yes: seen working or measured in the game. Partly:
 switched on and checked in the game's memory or the log, not seen on screen.
 
 ## Building

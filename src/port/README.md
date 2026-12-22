@@ -1,8 +1,7 @@
 # One Leonida for several versions of GTA VI
 
-This build is for GTA VI 01.003.001 only, tested on `PPSA38500`. Players on
-01.002.001 stay on 1.2.0: this build recognises that version, but it is not
-ready yet (`GAME_READY`) and is left alone.
+This build is for GTA VI 01.003.001, tested on `PPSA38500`, and for 01.002.001
+as a test version: it is complete, but nobody has confirmed it on a console yet.
 
 Both versions have the same title ID. Before applying changes, Leonida compares
 three unmodified portions of the game code with the bytes in
@@ -21,7 +20,7 @@ for that version. A core is `vipatch.c` with everything it includes, compiled on
 | `build.h` | version, `GAME_READY`, the three code windows |
 | `shared.h` | addresses the frame and several parts use |
 | `data_code.h`, `data_tab.h`, `data_world.h`, `data_radio.h`, `data_clothes.h`, `data_cash.h` | one part each: its addresses, the values that differ between versions, its patch lines |
-| `data_log.h` | what only the log reads: frame counter, criminal profiles. `HAS_DATA_LOOK 1` in `data_code.h` marks a version nobody of us can run: there [`look.h`](../look.h) compares every place before the first write, and [`safe_start.h`](../safe_start.h) leaves everything but the tab off after a start that ended early |
+| `data_log.h` | what only the log reads: frame counter, criminal profiles. `HAS_DATA_LOOK 1` in `data_code.h` marks a version the maintainers cannot run: there [`look.h`](../look.h) compares every place before the first write, and [`safe_start.h`](../safe_start.h) leaves everything but the tab and the Close game fix off after a start that ended early |
 | `caves.map` | who owns which bytes of the free text and bss tails. The own memory block is the same in every version: [`src/caves.map`](../caves.map) |
 | `asm/<name>.asm` | only where a cave's code differs from `src/asm/<name>.asm` |
 
@@ -35,8 +34,14 @@ same names from [`game_addr.py`](../game_addr.py). A version leaves something ou
   once `GAME_READY` is 1. A text that is not true for a version goes in `TEXTS` there.
 
 `GAME_READY 0` in `build.h` keeps the whole version switched off, however much of it is filled in: the game is left alone
-and the player is pointed at 1.2.0. It becomes 1 in a test build, and for good once every part is in and tested. The release
-workflow stops when the versions with a 1 are not the ones in the README's first bold sentence ([check_release.py](check_release.py)).
+and the player is told which versions the build is for. It becomes 1 in a test build, and for good once every part is in and tested. The release
+workflow stops when the versions with a 1 are not the ones in the README's first bold sentence, or when the text for Payload Manager
+([pldmgr_catalog.py](../../.github/scripts/pldmgr_catalog.py)) does not name them ([check_release.py](check_release.py)).
+
+**A test build for a few people needs no tag.** Every `v*` tag makes a release that GitHub shows as the latest one, and Payload
+Manager offers it to everybody who added the source. So build the file with `build/build.sh`, give it a name that says what it is
+(`leonida-ee-2.2.0-test1.elf`) and send it with its SHA-256 directly, for example as a zip in the issue the testers answer in. The
+first line of `payload.log` has the build's number, which tells a test file from the release.
 
 An address nobody has looked up is simply not in the folder: whatever needs it does not build. Never put a zero or the
 other version's value there. `check_caves.py` refuses

@@ -31,6 +31,14 @@ def sha256(path):
     return h.hexdigest()
 
 
+def description(tag):
+    """What Payload Manager shows for a release. The catalog of an older tag can be built again, so older ones keep their text."""
+    major, minor = (int(n) for n in re.match(r"v(\d+)\.(\d+)", tag).groups())
+    game = ("01.002.001 only" if major < 2 else "01.003.001 only" if (major, minor) < (2, 2)
+            else "01.003.001, and 01.002.001 as a test version")
+    return f"For GTA VI {game}. Load it before you start the game."
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--repo", required=True, help="owner/name, e.g. lowbit/leonida-enhanced-edition")
@@ -55,7 +63,6 @@ def main():
         sys.exit(f"icon data URI is {len(icon)} chars, limit is {MAX_ICON_URI}")
 
     gh = f"https://github.com/{a.repo}"
-    game = "01.002.001" if a.tag.startswith("v1.") else "01.003.001"
     catalog = {
         "name": NAME,
         "icons_url": "icons.json",
@@ -70,7 +77,7 @@ def main():
                 "checksum": sha256(a.elf),
                 "category": "Games",
                 "author": a.repo.split("/")[0],
-                "description": f"For GTA VI {game} only. Load it before you start the game.",
+                "description": description(a.tag),
                 "details_url": f"https://raw.githubusercontent.com/{a.repo}/{a.tag}/README.md",
                 "source": gh,
                 "icon_key": PAYLOAD_ID,

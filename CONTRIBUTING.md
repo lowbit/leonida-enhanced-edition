@@ -19,4 +19,4 @@ Before you open it:
 - New options are off by default, have a row in the LEONIDA tab, and change nothing in the game while they are off.
 - Name the source of any code that is not yours in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-Want to keep GTA VI 01.002.001 supported? Open an issue.
+GTA VI 01.002.001 is a test version. Do you still play it? Open an issue and say what works and what does not, with the log.
