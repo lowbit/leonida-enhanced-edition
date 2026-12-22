@@ -256,7 +256,6 @@ static void check_all(void) {
 }
 
 /* ---- per game */
-#define CHECK_FIRST_MS 60000
 #define CHECK_EVERY_MS 300000
 static int64_t g_score_at;
 static int g_values_said;

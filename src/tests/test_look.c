@@ -177,14 +177,21 @@ int main(void) {
 
     /* once a second: in the game, values, frame rate, first CHECK after 60 s, 2 s after a row */
     fresh(); look_new_game(); look_tick(); assert(!g_play_s && !logged[0]);
+    clock_ms += 1000; g_check_at = 0; check_row("No Bloom", "on"); assert(!g_check_at);
     word(PLAYER_PED, 0x880000000ull, 8); word(FRAME_US, 16667, 4); word(FRAMELOCK, 2, 1);
     uint32_t frames = 100;
-    for (int i = 0; i < 59; i++) { word(FRAME_COUNT, frames += 60, 4); clock_ms += 1000; look_tick(); }
+    for (int i = 0; i < 59; i++) {
+        word(FRAME_COUNT, frames += 60, 4); clock_ms += 1000; look_tick();
+        if (i == 20) check_row("No Bloom", "off");             /* a row this early waits for the first CHECK */
+    }
     assert(g_play_s == 59 && has("In the game") && has("LOOK frame time in us") && !has("CHECK:"));
     check_row("No Bloom", "on"); assert(!has("CHECK:"));
     for (int i = 0; i < 2; i++) { word(FRAME_COUNT, frames += 60, 4); clock_ms += 1000; look_tick(); }
     assert(has("CHECK:") && has("FPS: 60.0 in the last minute, slowest second 60.0, 0 s without a new picture (frame lock 0x02"));
-    logged[0] = 0; look_end(); assert(has("after 61 s in the game. Last row changed: No Bloom: on, 2 s before"));
+    logged[0] = 0; check_row("No Bloom", "off"); check_row("No Bloom", "on");
+    for (int i = 0; i < 2; i++) { word(FRAME_COUNT, frames += 60, 4); clock_ms += 1000; look_tick(); }
+    assert(has("CHECK:"));                                    /* 2 s after a later one */
+    logged[0] = 0; look_end(); assert(has("after 63 s in the game. Last row changed: No Bloom: on, 2 s before"));
 
     assert(!strncmp(text_id("My secret song"), "14 bytes, ", 10) && !strstr(text_id("My secret song"), "secret"));
 

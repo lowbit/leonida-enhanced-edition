@@ -23,13 +23,15 @@ static struct check_note *check_note(const char *name) {
     }
     return NULL;
 }
-/* A row changed something ("No Bloom", "on"): the CHECK lines come 2 s later, and the last line of this game names it. */
+#define CHECK_FIRST_MS 60000   /* the first CHECK: by then every part has set itself up */
+/* A row changed something ("No Bloom", "on"): the CHECK lines come 2 s later (never before the first CHECK is due), and the last
+   line of this game names it. */
 static char g_row_last[96];
 static int64_t g_row_at;
 CALL void check_row(const char *name, const char *to) {
     snprintf(g_row_last, sizeof g_row_last, "%s: %s", name, to);
     g_row_at = now_ms();
-    if (g_check_at > g_row_at + 2000) g_check_at = g_row_at + 2000;
+    if (g_play_s > CHECK_FIRST_MS / 1000 && g_check_at > g_row_at + 2000) g_check_at = g_row_at + 2000;
 }
 /* The value an option wrote and read back (ok = it is what the option wants). Call it at every look, it only remembers. */
 CALL void check_value(const char *name, int ok, const char *fmt, ...) {
