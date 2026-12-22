@@ -25,6 +25,10 @@ radio_parts = $(addprefix obj/$(1)/,vi_radio_elf.h radiocustom_elf.h ri_cave.h r
 RADIO_PARTS := $(foreach g,$(RADIO_GAMES),$(call radio_parts,$(g)))
 SHARED_H := $(wildcard *.h radio/*.h)
 
+# The build's number in the log: the first digits of the SHA-256 over everything it is built from here, the same in any checkout.
+BUILD_ID := $(shell { ls *.[ch] *.py caves.map Makefile; find game asm gyro hz120 icon port radio radioinject undress -type f \
+  -not -path '*/__pycache__/*'; } | LC_ALL=C sort | xargs cat | sha256sum | cut -c1-12)
+
 all: leonida-ee.elf
 
 leonida-ee.elf: obj/main.o $(GAMES:%=obj/%/core.o) obj/checked
@@ -36,9 +40,12 @@ obj/checked: $(SHARED_H) $(wildcard *.c *.py port/*.py caves.map game/*/* game/*
 	$(if $(RADIO_PARTS),python3 fnv.py --header $(filter %_elf.h,$(RADIO_PARTS)))
 	touch $@
 
-obj/main.o: main.c $(SHARED_H)
-	mkdir -p $(@D)
-	$(CC) $(CFLAGS) -c -o $@ main.c
+obj/build_id: FORCE
+	@mkdir -p $(@D)
+	@echo '$(BUILD_ID)' | cmp -s - $@ || echo '$(BUILD_ID)' > $@
+
+obj/main.o: main.c $(SHARED_H) obj/build_id
+	$(CC) $(CFLAGS) -DBUILD_ID='"$(BUILD_ID)"' -c -o $@ main.c
 
 obj/ri_icon.h: $(ICON) mk_icon_h.py
 	mkdir -p $(@D)
@@ -78,4 +85,4 @@ $(foreach g,$(GAMES),$(eval $(call game_rules,$(g))))
 clean:
 	rm -rf obj leonida-ee.elf
 
-.PHONY: all clean
+.PHONY: all clean FORCE
