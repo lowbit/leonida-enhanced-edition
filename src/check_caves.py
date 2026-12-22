@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Check every use of the game's free areas against the cave maps (caves.map explains them), for every version, and that
-no version's folder holds a zero or another version's address.
+no version's folder holds a zero or another version's value and the shared code no address of the game at all.
 
   python3 check_caves.py [game/<version> ...]   check, exit 1 on any problem
   python3 check_caves.py --report               also print the free gaps of each zone
@@ -11,7 +11,7 @@ import re
 import sys
 from pathlib import Path
 
-from game_addr import addresses, suspicious
+from game_addr import addresses, numbers, suspicious
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OWN = (0xE800000, 0xE840000)
@@ -169,13 +169,34 @@ def compat(rows):
         print(f"{x['owner']}: " + (", ".join(hit) or "no clash"))
 
 
-def misplaced(all_zones):
-    """Shared sources: only the own block is the same everywhere, any other free area belongs in game/<version>/."""
+COMMENT = {
+    ".asm": re.compile(r";[^\n]*"),
+    "": re.compile(r"'(?:\\.|[^'\\\n])+'|\"(?:\\.|[^\"\\\n])*\"|/\*.*?\*/|//[^\n]*", re.S),   # and what is in quotes
+}
+LITERAL = re.compile(r"(?<![\w.])(0[xX][0-9a-fA-F]+|[1-9]\d*)[uUlL]*(?![\w.])")
+
+
+def misplaced(folders):
+    """Shared sources: an address of the game belongs in game/<version>/, under a name. Refused are a number one of the
+    folders has as an address, and any hex number that could be one: below the own block, not a run of set bits (a size or
+    a mask), not written with all 8 digits (a hash or a float)."""
+    known = {}
+    for folder in folders:
+        for where, name, value in numbers(folder, []):
+            if value >= 0x10000 and not OWN[0] <= value < OWN[1]:
+                known.setdefault(value, f"{name or 'a patch line'} of {folder.name}")
     errs = []
-    for p in src_files():
-        for folder, zones in all_zones.items():
-            for a, _, _, where in uses_generic(p, {z: r for z, r in zones.items() if z != "own"}):
-                errs.append(f"{where}: {a:#x} is a place of {folder.name} only: give it a name in game/<version>/")
+    for path in src_files():
+        text = Path(path).read_text(encoding="utf-8")
+        code = COMMENT[".asm" if path.endswith(".asm") else ""].sub(lambda m: "\n" * m[0].count("\n") + " ", text)
+        for n, line in enumerate(code.split("\n"), 1):
+            for literal in LITERAL.findall(line):
+                a = int(literal, 0)
+                bits = f"{a:b}".rstrip("0")
+                could_be = literal[1:2] in "xX" and 0x10000 <= a < OWN[0] and "0" in bits and len(literal) != 10
+                if a in known or could_be:
+                    errs.append(f"{os.path.relpath(path, HERE)}:{n}: {literal} looks like an address of the game"
+                                + (f" ({known[a]})" if a in known else "") + ": give it a name in game/<version>/")
     return errs
 
 
@@ -199,7 +220,7 @@ def check_game(folder):
 
 def main():
     folders = [Path(a) for a in sys.argv[1:] if not a.startswith("--")] or games()
-    errs = misplaced({f: zones(f) for f in games()}) + suspicious(games())
+    errs = misplaced(games()) + suspicious(games())
     for folder in folders:
         errs += check_game(folder)
     for e in errs:

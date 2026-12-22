@@ -1,5 +1,5 @@
-; GTA VI (PPSA38500 v01.003.001) ultrawide: projection caves (nasm, flat binary at CAVE).
-; -DTARGET=0x40155555 gives gW21, -DTARGET=0x40638e39 gW32.
+; Ultrawide: projection caves (nasm, flat binary at CAVE).
+; Assembled twice: -DTARGET=0x40155555 (the aspect as a float, 21:9) gives gW21, -DTARGET=0x40638e39 (32:9) gW32.
 ;
 ; Method ported from Kemerd / VIctory-NVIDIA-RT (GPL-3), crates/victory-gpu/src/aspect.rs:
 ;   - projection() filter: only a projection whose aspect sits at the console 16:9 within 2 %
@@ -25,7 +25,7 @@ bits 64
 org CAVE
 %define RVA(x) ($$ + (x) - CAVE)
 %define ASP_LO    0x3FDF0123
-%define ASP_RANGE 0x91A2C
+%define ASP_RANGE 0x00091A2C
 
 %define G_ASPECT     FOV_G_ASPECT ; float: display aspect (w/h), written by 0x3D1DCCA / 0x6E923B3
 

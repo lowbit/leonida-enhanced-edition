@@ -1,4 +1,4 @@
-; GTA VI PPSA38500 01.003.001. Third and first person FOV as percentages of tan(FOV / 2).
+; Third and first person FOV as percentages of tan(FOV / 2).
 ; The payload writes S_N and S_NFP. Zero and 100 both leave the game's value unchanged.
 ; There are no FOV presets or letterbox constants in this build.
 ; C1 and C2 filter on the global display aspect. R1 updates the render slot.
@@ -6,7 +6,7 @@
 ; GPL-3.0, filter and widening rule derived from Kemerd / VIctory-NVIDIA-RT.
 bits 64
 %define ASP_LO    0x3FDF0123
-%define ASP_RANGE 0x91A2C
+%define ASP_RANGE 0x00091A2C
 %define FOV_MAX   0x43200000
 %define PI_360    0x3C0EFA35
 %define STEP      0x3C23D70A

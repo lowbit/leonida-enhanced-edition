@@ -28,8 +28,8 @@ enum {
     CF_PHOTO_GRADE = 984, CF_PHOTO_SATURATION = 1003, CF_PHOTO_CONTRAST = 1007
 };
 #define GAME_SETTINGS      0xE76F510u   /* u64 -> object, +8 the settings the menu edits */
-#define GAME_FPFOV     0x8ECu   /* settings obj+0x8EC: game's MO_FPS_FOV (uint 0..20, default 13), read only, for the log */
-#define GAME_FPFOV_VEH 0x8F0u   /* obj+0x8F0: MO_FPS_VEH_FOV (uint 0..20, default 10), read only */
+#define GAME_FPFOV     0x8ECu   /* settings obj+0x8EC: game's MO_FPS_FOV (uint 0..20, default 13), read only, for the log; same in every version */
+#define GAME_FPFOV_VEH 0x8F0u   /* obj+0x8F0: MO_FPS_VEH_FOV (uint 0..20, default 10), read only; same in every version */
 
 /* Not in this build yet: the lines go in here, group by group, with the addresses their assembly needs above. */
 static const struct pline g0[] = LEFT_OUT;

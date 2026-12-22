@@ -1,4 +1,4 @@
-; GTA VI PPSA38500 01.003.001. Called by asm/fov.asm.
+; Called by asm/fov.asm.
 ; ZF = 1 when the view-mode controller says FIRST PERSON (int +0x98 == 2; FIRSTPERSON.md, set by the game's own
 ; toggle and by our "First person" patch R3 + D-pad Right). Keeps every GPR.
 ; Registry walk (FIRSTPERSON.md "registry"): count u32 0xD7431A0, table u64
@@ -17,7 +17,7 @@ org ORG_
 %define REG_CNT      FOV_REG_CNT
 %define REG_TBL      FOV_REG_TBL
 %define VM_KEY       0x2b95ea5e
-%define VM_HASH      0x572bd4
+%define VM_HASH      0x00572bd4
 
 isfp:   push    rax
         push    rcx
