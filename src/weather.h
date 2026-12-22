@@ -23,6 +23,11 @@ static const struct { uint32_t flag, set, cycle; const char *name, *tag; } wf_st
     {0x63f7f2eb, 0x6a4fdbc9, 0x011cfbc6, "Spring cycle 0", "Sp0"},
     {0x01612dbb, 0x3eac282a, 0xd74c17e3, "Winter cycle 1", "Wi1"},
 };
+/* Our season code runs in the game (season.h): it sets the season, whatever the day offset is, and the payload only asks
+   it to look again. Always 0 on a version without that code. */
+static int g_se_in;
+#define WF_IN_GAME (IS_HERE(gSE) && g_se_in)
+
 /* Bit WF_STEPS of wf_sample.flags: a flag after the first match could not be read. */
 #define WF_FLAGS_PARTIAL (1u << WF_STEPS)
 
@@ -34,8 +39,8 @@ struct wf_sample {
     int32_t step, pin, target, hold, offset;
     float fraction;
     uint32_t types;
-    /* Log only, never used in decisions: every story flag found (bit i for
-       wf_story[i]) and the names of the active set and cycle. */
+    /* Not used by wf_decide: every story flag found (bit i for wf_story[i])
+       and the names of the active set and cycle. */
     uint32_t flags, set_name, cycle_name;
 };
 struct wf_state {
@@ -119,7 +124,7 @@ static enum wf_action wf_decide(struct wf_state *s, const struct wf_sample *w, i
         return WF_WAIT;
     }
     if (w->pin < 0) {
-        if (s->pending && sec - s->loaded_at >= 60 && !w->offset && !w->fraction)
+        if (s->pending && sec - s->loaded_at >= 60 && (WF_IN_GAME || (!w->offset && !w->fraction)))
             return WF_SEASON;
         return WF_WAIT;
     }
