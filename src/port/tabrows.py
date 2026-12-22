@@ -104,7 +104,8 @@ ROWS = [
     (49, "vip_water_sun", "Water Sun Fix",
      "The sun's path on water dims when clouds cover the sun. Under a clear sky nothing changes.", "world", 0x3E4, 0),
     (33, "vip_no_criminal_profile", "No Criminal Profile",
-     "Crimes no longer lower your criminal profile." + NEXT, "world", 0x3E6, 0),
+     "Crimes no longer push your criminal profile below zero. A bad reputation is set back to zero when your save loads, and "
+     "the next save keeps that for good. A good one can still drop to zero." + NEXT, "world", 0x3E6, 0),
     (34, "vip_atm_steps", "Cash Steps",
      "Amounts move in fixed steps with D-pad Left / Right, L1 / R1 and L2 / R2: $1, $100 and $1,000 at an ATM, $100, "
      "$1,000 and $10,000 in BuckMe.",
