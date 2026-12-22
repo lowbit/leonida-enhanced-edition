@@ -1,15 +1,17 @@
 """LEONIDA tab rows added in 2.0.0: one row for every option, so nobody needs settings.txt.
 
-layout.py relocates the v1.2.0 tab data and then calls extend() here; --verify compares game/01.003.001/data_tab.h with the
-result, --write puts it there. extend() works on the relocated records only and never on the game's data:
+layout.py relocates the v1.2.0 tab data for one version of the game and then calls extend() here; --verify compares that
+version's data_tab.h with the result, --write puts it there. extend() works on the relocated records only and never on the
+game's data:
 
 * the label area at LABELS (lookup list, text objects, their shared vtable, strings) is built again from the 1.2.0
   labels still in use plus the new ones, with the 1.2.0 texts unchanged; it grows past the old 0xE808000 end;
-* the row list leaves the BSS tail (0xE6E32C0, 24 slots) for ROW_LIST in the own block, and the row-add cave's
-  `lea rbx` (line 0xE8188D4 of g_names) points there;
+* the row list leaves the BSS tail (24 slots) for ROW_LIST in the own block;
 * two 1.2.0 rows change section (Radio Volume to Radio, Skip Intro Logos to System), and the seven Gyro rows get
   one description each instead of a shared one, and No Motion Blur a true one (RETEXT);
-* the new rows' title records (TITLES), row objects (OBJECTS) and u32 values (BSS slots from 23) are added.
+* the new rows' title records (TITLES), row objects (after the labels) and u32 values (slots from 23) are added;
+* the rows a version leaves out go: record, object, texts. Every row keeps its place for the title record and its value,
+  so the defines are the same with and without it, and vipatch.c's row_here() finds nothing there.
 
 Record formats (decoded from the 1.2.0 data, notes/ee200-tabrows.md): a title record is 20 u32 words {page, page,
 section label, section priority, title label = joaat(key), description label, kind 0 bool / 1 uint, 0, 0, row
@@ -24,10 +26,8 @@ ACCESSOR = 0xE806070              # vtable the game asks a row's metadata throug
 LABELS = 0xE806400                # label area start (the lookup cave reads the list here)
 TITLES = 0xE80A000                # new title records, 80 bytes each, after the labels and row objects
 ROW_LIST = 0xE805C00              # new row list: in the free gap 0xE805BD0..0xE806040
-VALUES = 0xE6E3D00                # u32 row values, slot n at VALUES + 4 n (slots 4, 21, 22 and 48 are inert)
-ROW_CAVE = 0xE8188D4              # row-add cave: `lea rbx, [rip + d]` at +6, d at +9
 TAB_END = 0xE80B000               # end of the tab's own-block reservation (caves.map, TAB_HI in vipatch.c)
-OLD_LIST = 0xE6E32C0              # the 1.2.0 row list in the BSS tail, replaced by ROW_LIST
+SLOTS = 64                        # row values there is room for
 OLD_LABELS = (0xE806400, 0xE806800, 0xE806C00, 0xE807000, 0xE807400, 0xE807800)
 CHUNK = 1024                      # line size for the label area
 
@@ -153,6 +153,34 @@ ROWS = [
      "back. Time keeps running, and saves keep the new time. 0 = leave the clock alone.", "world", 0x3EA, 23),
 ]
 
+# Texts that are not true for every version: version -> {key of the row: description}. 01.002.001 does not put a wrong
+# season right by itself, so Weather Fix does it there.
+TEXTS = {
+    "01.002.001": {
+        "vip_weather_fix": "Puts the season right when the game left the wrong one in your save, and ends weather that a mission "
+                           "left stuck. For rain, use Rain Fix.",
+    },
+}
+# Every row, by the key its title hash is made of, and what it needs of a version's folder (patch groups, HAS_... parts).
+NEEDS = {
+    "vip_no_vignette": "g3", "vip_no_dark_edges": "gD", "vip_no_dof": "g4", "vip_no_lens_flare": "gL",
+    "vip_no_motion_blur": "gMB", "vip_no_bloom": "gNB", "vip_color_filter": "gCFS", "vip_filter_strength": "gCFS",
+    "vip_ultrawide": "gW21 gW32", "vip_fp_fov": "gV", "vip_tp_fov": "gV", "vip_no_cam_shake": "gCS",
+    "vip_first_person": "g2", "vip_freecam": "gFC",
+    "vip_gyro": "gGY", "vip_gyro_tp": "gGY", "vip_gyro_fp": "gGY", "vip_gyro_sens": "gGY", "vip_gyro_sens_y": "gGY",
+    "vip_gyro_inv_x": "gGY", "vip_gyro_inv_y": "gGY",
+    "vip_frame_rate": "g0 g40", "vip_120hz": "gHZ", "vip_resolution": "g1 g720", "vip_pro_preset": "gPS gPT",
+    "vip_pssr_exposure": "gPAE",
+    "vip_weather": "HAS_WORLD gWR", "vip_time_of_day": "HAS_WORLD gWR", "vip_weather_fix": "HAS_WORLD",
+    "vip_rain_fix": "HAS_WORLD", "vip_water_sun": "HAS_WORLD",
+    "vip_no_criminal_profile": "gNCP", "vip_atm_steps": "HAS_CASH gCA", "vip_cash_keypad": "HAS_CASH gCAK",
+    "vip_no_clothing": "HAS_CLOTHES gNC", "vip_gore_bodies": "gGD", "vip_dismemberment": "gDM", "vip_explosion_gore": "gEXD",
+    "vip_smooth_steering": "gSS",
+    "vip_custom_radio": "HAS_RADIO gCRG", "vip_radio_vol": "HAS_RADIO gCRG", "vip_menu_music": "gMM gMR",
+    "vip_skip_logos": "g5", "vip_close_game_fix": "gX", "vip_rp_vibration": "gRPV", "vip_allow_recording": "gAR",
+    "vip_store_notice": "gSN", "vip_hidden_settings": "g_names",
+}
+
 
 class Mem:
     """Read access across the relocated records (address -> bytearray)."""
@@ -226,15 +254,18 @@ def row_object(at, value, title_at, uint, vtable, row_id):
     return o
 
 
-def extend(data):
-    """Apply the 2.0.0 rows to the relocated v1.2.0 tab records in place. Returns the new defines as
-    (prefix, hex) pairs in layout.py's DEFINE form."""
+def extend(data, values, old_list, left_out, texts):
+    """Apply the 2.0.0 rows to the relocated v1.2.0 tab records in place. values: the row values' place, old_list: the
+    1.2.0 row list's, left_out: keys of the rows this version does not have, texts: its own descriptions.
+    Returns the new defines as (prefix, hex) pairs in layout.py's DEFINE form."""
+    if not left_out <= NEEDS.keys():
+        raise ValueError(f"no such row: {', '.join(sorted(left_out - NEEDS.keys()))}")
     mem = Mem(data)
     labels, first_obj = old_labels(mem)
     vtable = mem.rd(mem.q(first_obj) - BASE, 64)
     rows_old = []
     for i in range(24):
-        p = mem.q(OLD_LIST + 8 * i)
+        p = mem.q(old_list + 8 * i)
         if not p:
             break
         rows_old.append(p - BASE)
@@ -245,7 +276,7 @@ def extend(data):
     hashes = {h for h, s in labels}
 
     # 1.2.0 rows that move section or get their own description
-    moved = retexted = 0
+    moved, retexted, titles = 0, 0, {}
     for o in rows_old:
         rec = mem.q(o + 0x60) - BASE
         w = list(struct.unpack("<20I", mem.rd(rec, 80)))
@@ -259,16 +290,27 @@ def extend(data):
         if w[4] in RETEXT:
             w[5] = joaat(RETEXT[w[4]][0])
             retexted += 1
+        titles[w[4]] = (o, rec, w[5])
         if w != before:
             for b, d in data.items():
                 if b <= rec < b + len(d):
                     d[rec - b:rec - b + 80] = struct.pack("<20I", *w)
     if moved != len(MOVED) or retexted != len(RETEXT):
         raise ValueError("a moved or retexted 1.2.0 row was not found")
+    if {joaat(k) for k in NEEDS} != titles.keys() | {joaat(r[1]) for r in ROWS}:
+        raise ValueError("NEEDS does not name exactly the rows there are")
+
+    # 1.2.0 rows this version leaves out
+    hidden = set()
+    for th in {joaat(k) for k in left_out} & titles.keys():
+        o, rec, dh = titles[th]
+        del data[o], data[rec]
+        rows_old.remove(o)
+        hidden |= {th, dh}
 
     # labels: the 1.2.0 ones still shown, then sections, the new 1.2.0 row descriptions and the new rows
-    new = [(h, s) for h, s in labels if h not in DROPPED]
-    if len(new) != len(labels) - len(DROPPED):
+    new = [(h, s) for h, s in labels if h not in DROPPED | hidden]
+    if len(new) != len(labels) - len(DROPPED | hidden & hashes):
         raise ValueError("a dropped label is not in the 1.2.0 list")
     for key, (h, s, prio) in SECTIONS.items():
         if h not in hashes:
@@ -279,8 +321,9 @@ def extend(data):
         h = joaat(key)
         if h in hashes or any(h == x for x, _ in new):
             raise ValueError(f"label hash {h:#x} of {key} is taken")
-        new.append((h, text_ok(text)))
-    defines, records, objects, pointers = [], [], [], [mem.q(OLD_LIST + 8 * i) for i in range(20)]
+        if h not in hidden:
+            new.append((h, text_ok(text)))
+    defines, records, objects, pointers = [], [], [], [BASE + o for o in rows_old]
     obj_at = None
     for n, (slot, key, title, desc, sec, order, maxv) in enumerate(ROWS):
         th, dh = joaat(key), joaat(key + "_desc")
@@ -291,15 +334,17 @@ def extend(data):
         if rid in known_ids or not rid:
             raise ValueError(f"row id of {key} is taken")
         known_ids.add(rid)
-        new += [(th, text_ok(title)), (dh, text_ok(desc))]
         rec_at = TITLES + 80 * n
-        value = VALUES + 4 * slot
-        records.append((rec_at, title_record(SECTIONS[sec][0], SECTIONS[sec][2], th, dh, order, maxv)))
+        value = values + 4 * slot
         defines.append((f"#define OWNTOG_TITLE_{slot} ", f"{rec_at + 0x10:X}"))
         defines.append((f"#define OWNTOG_VAL_{slot} ", f"{value:X}"))
+        if key in left_out:
+            continue
+        new += [(th, text_ok(title)), (dh, text_ok(texts.get(key, desc)))]
+        records.append((rec_at, title_record(SECTIONS[sec][0], SECTIONS[sec][2], th, dh, order, maxv)))
         objects.append((key, value, rec_at, maxv))
-    if len({r[0] for r in ROWS}) != len(ROWS) or min(r[0] for r in ROWS) <= 22 or VALUES + 4 * (max(r[0] for r in ROWS) + 1) > 0xE6E3E00:
-        raise ValueError("row slots must be unique, above the inert slots 21 and 22, and end before 0xE6E3E00")
+    if len({r[0] for r in ROWS}) != len(ROWS) or min(r[0] for r in ROWS) <= 22 or max(r[0] for r in ROWS) >= SLOTS:
+        raise ValueError("row slots must be unique, above the inert slots 21 and 22, and below SLOTS")
 
     # every label a visible row shows is in the list, and no two rows of a section share a priority
     have = {h for h, _ in new}
@@ -328,7 +373,7 @@ def extend(data):
         raise ValueError(f"tab data does not fit (titles to {TITLES + 80 * len(ROWS):#x}, list to "
                          f"{ROW_LIST + 8 * (len(pointers) + 1):#x}, limits {TAB_END:#x}, 0xe806040)")
 
-    for a in OLD_LABELS + (OLD_LIST,):
+    for a in OLD_LABELS + (old_list,):
         del data[a]
     for o in range(0, len(area), CHUNK):
         data[LABELS + o] = area[o:o + CHUNK]
@@ -336,16 +381,3 @@ def extend(data):
         data[at] = rec
     data[ROW_LIST] = bytearray(struct.pack(f"<{len(pointers) + 1}Q", *pointers, 0))
     return defines
-
-
-def row_cave_bytes(old):
-    """The row-add cave with its row list pointer moved to ROW_LIST. old: the cave's bytes from g_names."""
-    b = bytearray(old)
-    if b[6:9] != b"\x48\x8d\x1d":
-        raise ValueError("row-add cave: lea rbx not at +6")
-    struct.pack_into("<i", b, 9, ROW_LIST - (ROW_CAVE + 13))
-    return b
-
-
-def row_list_target(cave):
-    return ROW_CAVE + 13 + struct.unpack_from("<i", cave, 9)[0]

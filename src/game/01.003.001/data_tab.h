@@ -161,17 +161,6 @@ static const struct pline g_names[] = {
 #define OWNTOG_VAL_9 0xE6E3D24u
 #define OWNTOG_TITLE_10 0xE8057D0u   /* rowrec title word of toggle row 10 */
 #define OWNTOG_VAL_10 0xE6E3D28u
-#define OWN_VAL_8B8B0024 0xE6E3D00u   /* u32 value of row 8b8b0024 (bool 0..1), bss, never saved by the game */
-#define OWN_VAL_A26156E5 0xE6E3D04u   /* u32 value of row a26156e5 (bool 0..1), bss, never saved by the game */
-#define OWN_VAL_B07BEF41 0xE6E3D08u   /* u32 value of row b07bef41 (bool 0..1), bss, never saved by the game */
-#define OWN_VAL_234B47F2 0xE6E3D0Cu   /* u32 value of row 234b47f2 (bool 0..1), bss, never saved by the game */
-#define OWN_VAL_BAF22D65 0xE6E3D10u   /* u32 value of row baf22d65 (bool 0..1), bss, never saved by the game */
-#define OWN_VAL_4183F04F 0xE6E3D14u   /* u32 value of row 4183f04f (uint 0..2), bss, never saved by the game */
-#define OWN_VAL_F456E802 0xE6E3D18u   /* u32 value of row f456e802 (bool 0..1), bss, never saved by the game */
-#define OWN_VAL_875C11E4 0xE6E3D1Cu   /* u32 value of row 875c11e4 (bool 0..1), bss, never saved by the game */
-#define OWN_VAL_067998D2 0xE6E3D20u   /* u32 value of row 067998d2 (bool 0..1), bss, never saved by the game */
-#define OWN_VAL_CE60E3D0 0xE6E3D24u   /* u32 value of row ce60e3d0 (uint 0..74), bss, never saved by the game */
-#define OWN_VAL_948A2432 0xE6E3D28u   /* u32 value of row 948a2432 (uint 0..10), bss, never saved by the game */
 #define OWNTOG_TITLE_11 0xE805820u   /* rowrec title word of toggle row 11 */
 #define OWNTOG_TITLE_12 0xE805870u   /* rowrec title word of toggle row 12 */
 #define OWNTOG_TITLE_13 0xE8058C0u   /* rowrec title word of toggle row 13 */
@@ -184,26 +173,14 @@ static const struct pline g_names[] = {
 #define OWNTOG_VAL_14 0xE6E3D38u
 #define OWNTOG_VAL_15 0xE6E3D3Cu
 #define OWNTOG_VAL_16 0xE6E3D40u
-#define OWN_VAL_A9D5ACF6 0xE6E3D2Cu   /* u32 value of row a9d5acf6 (bool 0..1), bss, never saved by the game */
-#define OWN_VAL_94EE7B37 0xE6E3D30u   /* u32 value of row 94ee7b37 (bool 0..1), bss, never saved by the game */
-#define OWN_VAL_69E0111F 0xE6E3D34u   /* u32 value of row 69e0111f (bool 0..1), bss, never saved by the game */
-#define OWN_VAL_9C011DBD 0xE6E3D38u   /* u32 value of row 9c011dbd (uint 1..30), bss, never saved by the game */
-#define OWN_VAL_57841D64 0xE6E3D3Cu   /* u32 value of row 57841d64 (bool 0..1), bss, never saved by the game */
-#define OWN_VAL_09EA822E 0xE6E3D40u   /* u32 value of row 09ea822e (bool 0..1), bss, never saved by the game */
-#define OWN_VAL_24619EA2 0xE6E3D3Cu   /* u32 value of row 24619ea2 (uint 0..11), bss, never saved by the game */
-#define OWN_VAL_9CE56C7B 0xE6E3D40u   /* u32 value of row 9ce56c7b (uint 0..10), bss, never saved by the game */
 #define OWNTOG_TITLE_17 0xE805A00u   /* rowrec title word of toggle row 17 */
 #define OWNTOG_VAL_17 0xE6E3D44u
-#define OWN_VAL_9AFAEFD2 0xE6E3D44u   /* u32 value of row 9afaefd2 (bool 0..1), bss, never saved by the game */
 #define OWNTOG_TITLE_18 0xE805A50u   /* rowrec title word of toggle row 18 */
 #define OWNTOG_VAL_18 0xE6E3D48u
-#define OWN_VAL_DE138BE8 0xE6E3D48u   /* u32 value of row de138be8 (uint 1..30), bss, never saved by the game */
 #define OWNTOG_TITLE_19 0xE805AA0u   /* rowrec title word of toggle row 19 */
 #define OWNTOG_TITLE_20 0xE805AF0u   /* rowrec title word of toggle row 20 */
 #define OWNTOG_VAL_19 0xE6E3D4Cu
 #define OWNTOG_VAL_20 0xE6E3D50u
-#define OWN_VAL_06B41B53 0xE6E3D4Cu   /* u32 value of row 06b41b53 (bool 0..1), bss, never saved by the game */
-#define OWN_VAL_3B948517 0xE6E3D50u   /* u32 value of row 3b948517 (bool 0..1), bss, never saved by the game */
 #define OWNTOG_TITLE_23 0xE80A010u
 #define OWNTOG_TITLE_24 0xE80A060u
 #define OWNTOG_TITLE_25 0xE80A0B0u
