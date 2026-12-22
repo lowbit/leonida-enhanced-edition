@@ -20,6 +20,7 @@ static void ic_guard(void) {}
 #endif
 #if !HAS_WORLD
 static void world_new_game(void) {}
+static void world_check(void) {}
 static void world_tick(void) {}
 static void rain_tick(void) {}
 static void wf_tick(void) {}
