@@ -1,6 +1,7 @@
 /* needs: gFC gNB gV gW21 g_names */
 /* Another mod's writes over our text tail caves, before and after our own (cave_guard.h), on a simulated image that
-   holds every patch line's original bytes. The cheat ranges are the 01.003.001 CheatRunner file's (game/01.003.001/caves.map). */
+   holds every patch line's original bytes. The cheat ranges are the 01.003.001 CheatRunner file's (game/01.003.001/caves.map).
+   For 01.002.001 only its outer range is known, and 1.2.0's places are inside it (game/01.002.001/caves.map). */
 #include <assert.h>
 #include <signal.h>
 #include <sys/types.h>
@@ -15,6 +16,7 @@
 #pragma GCC diagnostic ignored "-Wunused-variable"
 #include "colorfilter.h"
 #include "patches.h"
+#include "this_build.h"
 #pragma GCC diagnostic pop
 
 #define N (int)(sizeof GROUPS / sizeof GROUPS[0])
@@ -80,7 +82,7 @@ int main(void) {
     for (int i = 0; i < N; i++) for (int k = 0; k < GROUPS[i].n; k++) {
         const struct pline *l = &GROUPS[i].l[k];
         for (size_t c = 0; c < sizeof cheat / sizeof *cheat; c++)
-            assert(i == first || l->rva >= cheat[c][1] || l->rva + l->n <= cheat[c][0]);
+            assert(strcmp(GAME_VERSION, "01.003.001") || i == first || l->rva >= cheat[c][1] || l->rva + l->n <= cheat[c][0]);
         guarded += site_to_tail(l);
     }
     assert(guarded >= 12);
