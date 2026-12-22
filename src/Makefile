@@ -66,11 +66,12 @@ obj/$(1)/vi-radio.elf: radio/CMakeLists.txt $(SHARED_H) $(wildcard game/$(1)/*.h
 	ninja -C $(CURDIR)/obj/radio vi_radio
 	cp $(CURDIR)/obj/radio/bin/vi-radio.elf $$@
 
+# static: every version's core has its own under the same names
 obj/$(1)/vi_radio_elf.h: obj/$(1)/vi-radio.elf
-	xxd -i -n vi_radio_elf $$< > $$@
+	xxd -i -n vi_radio_elf $$< | sed 's/^unsigned/static &/' > $$@
 
 obj/$(1)/radiocustom_elf.h: obj/$(1)/radiocustom.elf
-	xxd -i -n radiocustom_elf $$< > $$@
+	xxd -i -n radiocustom_elf $$< | sed 's/^unsigned/static &/' > $$@
 endef
 $(foreach g,$(GAMES),$(eval $(call game_rules,$(g))))
 
