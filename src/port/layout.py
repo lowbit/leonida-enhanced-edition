@@ -1,13 +1,16 @@
-"""Check and relocate v1.2.0 LEONIDA tab data for 01.003.001, offline only.
+"""Build, write and check a version's LEONIDA tab data from that of v1.2.0, offline only.
 
-Usage: python3 -B src/port/layout.py OLD_PATCHES_H SITES_CSV [--verify DATA_TAB_H | --write DATA_TAB_H | --emit]
+Usage: python3 -B src/port/layout.py OLD_PATCHES_H SITES_CSV (--verify | --write) game/<version>/data_tab.h
 Use - for OLD_PATCHES_H to read the source from git show v1.2.0:src/patches.h.
-The expected tab data is the relocated v1.2.0 data with the 2.0.0 rows of
-tabrows.py applied. --verify compares a header's tab records, row defines and
-row list pointer with it; --write puts them into the header (all other lines
-stay). --emit prints a copy of the v1.2.0 header with ONLY the tab's tail data
-and row defines relocated, without the 2.0.0 rows. The game sites and
-instructions still need separate work.
+
+v1.2.0 ran on 01.002.001. Its tab (records, code and sites in g_names) is the source for every version: our own places
+move to PLACES, what points into the game stays for 01.002.001 and goes through GAME for 01.003.001, and tabrows.py adds
+the rows, texts and labels of 2.0.0 and later. --write puts the result into the header (comments and the order of its
+code lines stay) and then verifies it; --verify compares every line of g_names, and the row defines.
+
+A version's folder leaves a row out with one line in any of its headers, `#define NO_ROW_<key> 1`, the key as in
+tabrows.NEEDS. A row that is in the tab although its patch lines are not is named here, and refused when the version is
+ready (GAME_READY 1).
 """
 import argparse
 import csv
@@ -16,23 +19,40 @@ import re
 import struct
 import sys
 from pathlib import Path
+from typing import NamedTuple
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
-from check_caves import check, load_map, zones
+from check_caves import check, load_map
 import tabrows
 
-TARGET = HERE.parent / "game" / "01.003.001"
-TARGET_ZONES = zones(TARGET)
 BASE = 0x400000
 OWNER = "Unlock hidden settings"
 LINE = re.compile(r'\{(0x[\da-f]+),\s*(\d+),\s*"([\da-f]+)",\s*"([\da-f]+)"\}')
-DEFINE = re.compile(r'^(#define (?:OWNTOG_(?:TITLE|VAL)_\d+|OWN_VAL_[A-F0-9]{8})\s+)0x([A-F0-9]+)u', re.M)
+DEFINE = re.compile(r'^(#define OWNTOG_(?:TITLE|VAL)_\d+\s+)0x([A-F0-9]+)u', re.M)
 # Hash the 57 source records, not line numbers or the other features in 1.2.0's patches.h.
 ORIGINAL = "0fc9b367a509044682f51cc785b0b0768d98ad52117f4306d305bfbd98b0ef1d"
-# Only these game targets were checked for this build. A scan of a different
-# build can have identical old RVAs and still resolve to unrelated globals.
-GAME_TARGETS = {
+
+
+class Places(NamedTuple):
+    """Where the parts of the tab that are not at one place in every version go."""
+    tail: int      # what is added to a place in the bss tail (row objects of 1.2.0)
+    inert: int     # row objects 21 and 22, which nothing lists any more
+    values: int    # u32 row values, slot n at values + 4 n (slots 4, 21, 22 and 48 are inert)
+    context: int   # what the game's row-add function gets, 0xC0 B
+    counter: int   # label lookups, for debugging
+
+
+# On 01.002.001 the last three are in the own block: gta6-carnames keeps texts in the bss tail around 1.2.0's 23 values
+# and its context, and there are more values now.
+PLACES = {
+    "01.003.001": Places(-0xE4000, 0xE6E1F00, 0xE6E3D00, 0xE6E3200, 0xE6E3010),
+    "01.002.001": Places(0, 0xE7C5600, 0xE80AE00, 0xE80AD00, 0xE80ADC0),
+}
+# What the tab uses of the game: 01.002.001 -> 01.003.001. Only these were checked. A scan of a different build can have
+# identical old RVAs and still resolve to unrelated globals.
+GAME = {
+    # data records: the function returning 10, two vtables, the settings globals
     0x1A1C230: 0x14437D0,
     0xA0CCF00: 0xA0288E0, 0xA291370: 0xA1ED290,
     0xE556850: 0xE472F20,
@@ -42,24 +62,53 @@ GAME_TARGETS = {
     0xE799350: 0xE6B5A70, 0xE799358: 0xE6B5A78, 0xE79935C: 0xE6B5A7C,
     0xE799360: 0xE6B5A80, 0xE799380: 0xE6B5AA0, 0xE799384: 0xE6B5AA4,
     0xE79938C: 0xE6B5AAC, 0xE7C4668: 0xE6E0F28,
+    # sites: hidden rows shown, text lookup, tab list, rows of a page
+    0x52E964A: 0x51C878A, 0x1F6B340: 0x1E19C40, 0x51D207E: 0x50B18CD, 0x52BF070: 0x519E170,
+    # called or used by the tab's code: rest of the text lookup, allocate, construct, tab vtable, add a tab, the call the
+    # rows' site had, add a row
+    0x1F6B348: 0x1E19C48, 0x6B700: 0x15666C0, 0xAB31A0: 0xAF1FD0, 0xA0DD8C0: 0xA0392A0, 0x21C6600: 0x1F8E580,
+    0x8C42A40: 0x8BADD50, 0x52C0010: 0x519F100,
 }
+# 1.2.0's code lines and in each the 32-bit distances to somewhere else: (offset, offset of the next instruction).
+CODE = {
+    0x52E964A: (),                                                      # shows the rows the game hides
+    0x8F6B880: ((0x03, 0x07), (0x2C, 0x30), (0x3A, 0x3E)),              # text lookup: our labels first
+    0x1F6B340: ((1, 5),),
+    0x8F6954C: ((0x13, 0x17),),                                         # a row's metadata by the game's field number
+    0x8F6B8D0: ((0x07, 0x0C), (0x1E, 0x22), (0x33, 0x37), (0x3A, 0x3E), (0x46, 0x4A), (0x55, 0x59), (0x70, 0x74)),   # the tab
+    0x8F6B954: ((0x02, 0x06), (0x09, 0x0D), (0x17, 0x1B), (0x1E, 0x22), (0x2D, 0x31), (0x32, 0x36)),                 # its rows
+    0x51D207E: ((1, 5),),
+    0x52BF070: ((1, 5),),
+}
+# The first code line shows every row the game hides. Two on the Display page have no name in the game: their page word
+# goes to 0, so no page lists them.
+NAMELESS = {"01.003.001": (0xAAEF598, 0xAAEF5B8), "01.002.001": (0xAB98A5C, 0xAB98A7C)}
+NAMELESS_PAGE = struct.pack("<I", 0x8CB118F1)
+OLD_LIST = 0xE7C72C0   # 1.2.0's row list, replaced by tabrows.ROW_LIST
 
 
-def move(rva):
-    if 0x9EC8EC0 <= rva < 0x9ECC000:
-        return 0xE804EC0 + rva - 0x9EC8EC0
-    if 0xE7C5600 <= rva < 0xE7C56D0:
-        return 0xE6E1F00 + rva - 0xE7C5600
-    if 0xE7C6000 <= rva < 0xE7C8000:
-        return rva - 0xE4000
-    # The tab's code, in the eboot's text tail in 1.2.0, is in the own block, where no other mod writes.
-    if 0x8F6954C <= rva < 0x8F6957D:
-        return 0xE818940 + rva - 0x8F6954C
-    if 0x8F6B880 <= rva < 0x8F6B992:
-        return 0xE818800 + rva - 0x8F6B880
-    if 0x8F692DC <= rva < 0x8F6C000:
-        return rva - 0xA0000
+def move(rva, places):
+    """Our place in this version for one of ours in 1.2.0."""
+    for lo, hi, to in (
+            (0x9EC8EC0, 0x9ECC000, 0xE804EC0),
+            # The tab's code, in the eboot's text tail in 1.2.0, is in the own block, where no other mod writes.
+            (0x8F6954C, 0x8F6957D, 0xE818940), (0x8F6B880, 0x8F6B992, 0xE818800),
+            (0xE7C5600, 0xE7C56D0, places.inert), (0xE7C7D00, 0xE7C7D5C, places.values),
+            (0xE7C7200, OLD_LIST, places.context), (0xE7C7010, 0xE7C7014, places.counter),
+            (0xE7C6000, 0xE7C8000, 0xE7C6000 + places.tail)):
+        if lo <= rva < hi:
+            return to + rva - lo
     raise ValueError(f"unexpected tab address {rva:#x}")
+
+
+def ours(rva):
+    return any(lo <= rva < hi for lo, hi in ((0x9EC8EC0, 0x9ECC000), (0x8F692DC, 0x8F6C000), (0xE7C54E8, 0xE7C8000)))
+
+
+def game(rva, version):
+    if rva not in GAME:
+        raise ValueError(f"unverified game address {rva:#x}")
+    return rva if version == "01.002.001" else GAME[rva]
 
 
 def pointer_slots(data):
@@ -113,24 +162,45 @@ def omit_world_labels(data):
     data[addresses[0]], data[addresses[1]] = buf[:1024], buf[1024:]
 
 
-def relocate(source, sites):
-    """Return a partial header for comparison, without writing to either input."""
-    reservations, errors = load_map(TARGET)
-    before, sep, tail = source.partition("g_names[] = {")
-    body, end, after = tail.partition("};")
-    data = {}
-    for match in LINE.finditer(body):
-        addr, length, orig, value = match.groups()
+def source_lines(source):
+    """The lines of 1.2.0's g_names, address -> bytes: the tab's data records (checked), and all others."""
+    data, other = {}, {}
+    for addr, length, orig, value in LINE.findall(source.partition("g_names[] = {")[2].partition("};")[0]):
         addr, length = int(addr, 16), int(length)
-        if 0x9EC8EC0 <= addr < 0x9ECC000 or 0xE7C54E8 <= addr < 0xE7C8000:
-            if addr in data or orig != "00" * length or len(value) != length * 2:
-                raise ValueError(f"invalid v1.2.0 record at {addr:#x}")
-            data[addr] = bytearray.fromhex(value)
+        is_data = 0x9EC8EC0 <= addr < 0x9ECC000 or 0xE7C54E8 <= addr < 0xE7C8000
+        lines = data if is_data else other
+        if addr in lines or len(value) != length * 2 or is_data and orig != "00" * length:
+            raise ValueError(f"invalid v1.2.0 record at {addr:#x}")
+        lines[addr] = bytearray.fromhex(value)
     digest = hashlib.sha256()
     for addr, buf in sorted(data.items()):
         digest.update(struct.pack("<II", addr, len(buf)) + buf)
     if digest.hexdigest() != ORIGINAL:
         raise ValueError("expected the unmodified v1.2.0 tab data")
+    return data, other
+
+
+def relocate_code(lines, version):
+    """The tab's code and sites, address -> bytes."""
+    places, out = PLACES[version], {}
+    for addr, distances in CODE.items():
+        to = move(addr, places) if ours(addr) else game(addr, version)
+        buf = bytearray(lines[addr])
+        for at, after in distances:
+            target = addr + after + struct.unpack_from("<i", buf, at)[0]
+            target = (tabrows.ROW_LIST if target == OLD_LIST else move(target, places) if ours(target)
+                      else game(target, version))
+            struct.pack_into("<i", buf, at, target - (to + after))
+        out[to] = buf
+    return out | {addr: bytearray(4) for addr in NAMELESS[version]}
+
+
+def relocate(source, sites, folder):
+    """The expected g_names lines (tab data, code) and row defines of the version in folder."""
+    version, text = folder.name, "\n".join(p.read_text(encoding="utf-8") for p in sorted(folder.glob("*.h")))
+    places = PLACES[version]
+    reservations, errors = load_map(folder)
+    data, other = source_lines(source)
 
     refs = references(sites)
     slots = pointer_slots(data)
@@ -140,7 +210,6 @@ def relocate(source, sites):
 
     uses = []
     for addr, buf in data.items():
-        uses.append((move(addr), len(buf), OWNER, f"record {addr:#x}"))
         for offset in range(0, len(buf) - 7, 8):
             at = addr + offset
             if at not in slots:
@@ -151,12 +220,11 @@ def relocate(source, sites):
             if old != int(ref["old_rva"], 16):
                 raise ValueError(f"stale pointer at {at:#x}")
             if ref["region"].endswith("-tail"):
-                new = move(old)
+                new = move(old, places)
                 uses.append((new, 1, OWNER, f"pointer at {at:#x}"))
             else:
-                # The function returning 10, the two vtables and the settings globals.
-                new = int(ref["new_rva"], 16)
-                if new != GAME_TARGETS.get(old) or ref["status"] not in ("found-same", "found-data", "found-data-1ref"):
+                new = game(old, version)
+                if int(ref["new_rva"], 16) != GAME[old] or ref["status"] not in ("found-same", "found-data", "found-data-1ref"):
                     raise ValueError(f"unverified game target at {at:#x}")
             struct.pack_into("<Q", buf, offset, BASE + new)
     if slots:
@@ -164,84 +232,79 @@ def relocate(source, sites):
     omit_world_labels(data)
     # The three retired features have no action. Leave their storage out
     # of the null-terminated list without renumbering live value slots.
-    listing = data[0xE7C72C0]
-    rows = struct.unpack("<24Q", listing)
+    rows = struct.unpack("<24Q", data[OLD_LIST])
     if rows[-1] or len(set(rows[:-1])) != 23 or 0 in rows[:-1]:
         raise ValueError("unexpected settings row list")
     kept = [row for i, row in enumerate(rows[:-1]) if i not in (4, 21, 22)]
-    listing[:] = struct.pack("<20Q32x", *kept)
+    data[OLD_LIST][:] = struct.pack("<20Q32x", *kept)
 
-    def line(match):
-        addr = int(match[1], 16)
-        if addr not in data:
-            return match[0]
-        return f'{{{move(addr):#x}, {match[2]}, "{match[3]}", "{data[addr].hex()}"}}'
-
-    def define(match):
-        addr = move(int(match[2], 16))
-        uses.append((addr, 4, OWNER, match[1].strip()))
-        return f"{match[1]}0x{addr:X}u"
-
-    after, count = DEFINE.subn(define, after)
-    if count != 65:
+    defines = [(name, f"{move(int(value, 16), places):X}") for name, value in DEFINE.findall(source)]
+    if len(defines) != 42:
         raise ValueError("expected the v1.2.0 title and value defines")
-    emitted = before + sep + LINE.sub(line, body) + end + after
-    data = {move(addr): buf for addr, buf in data.items()}
-    added = tabrows.extend(data)
-    uses = [u for u in uses if not u[3].startswith("record ")]
-    for addr, buf in data.items():
-        uses.append((addr, len(buf), OWNER, f"record {addr:#x}"))
-    for prefix, value in added:
+    data = {move(addr, places): buf for addr, buf in data.items()}
+    left_out = set(re.findall(r"^#define NO_ROW_(\w+) 1\b", text, re.M))
+    defines += tabrows.extend(data, places.values, move(OLD_LIST, places), left_out, tabrows.TEXTS.get(version, {}))
+    code = relocate_code(other, version)
+    for addr, buf in [*data.items(), *code.items()]:
+        if addr >= min(places.inert, 0xE800000):   # the sites are in the game
+            uses.append((addr, len(buf), OWNER, f"record {addr:#x}"))
+    for prefix, value in defines:
         uses.append((int(value, 16), 4, OWNER, prefix.strip()))
+    uses.append((places.counter, 4, OWNER, "label lookup counter"))
+    uses.append((places.context, 0xC0, OWNER, "row-add context"))
+    spans = sorted((a, n, what) for a, n, _, what in uses if not what.startswith(("pointer", "#define OWNTOG_TITLE")))
+    errors += [f"{b[2]} at {b[0]:#x} runs into {a[2]}" for a, b in zip(spans, spans[1:])
+               if a[0] + a[1] > b[0] and {a[2], b[2]} != {"row-add context", f"record {places.context:#x}"}]
     errors.extend(check(reservations, uses))
     if errors:
         raise ValueError("\n".join(errors))
-    records = sorted((f"{a:#x}", str(len(d)), "00" * len(d), d.hex()) for a, d in data.items())
-    return emitted, records, sorted(DEFINE.findall(emitted) + added)
+
+    absent = [f"{key} ({', '.join(out)})" for key, needs in tabrows.NEEDS.items() if key not in left_out
+              and (out := [n for n in needs.split() if re.search(rf"\b{n}\[\] = LEFT_OUT;|^#define {n} 0\b", text, re.M)])]
+    if absent and re.search(r"^#define GAME_READY\s+1\b", text, re.M):
+        raise ValueError(f"{version} is ready, but rows of its tab have no code: {'; '.join(absent)}")
+    return data, code, sorted(defines), absent, len(tabrows.NEEDS) - len(left_out)
 
 
-def in_tab(addr):
-    return any(lo <= addr < hi for lo, hi in (TARGET_ZONES["bss"], (0xE804EC0, tabrows.TAB_END)))
+def g_names(header):
+    """Start and end of the group's body in the header."""
+    start = header.index("g_names[] = {") + len("g_names[] = {")
+    return start, header.index("};", start)
 
 
-def row_cave(header):
-    body = header.partition("g_names[] = {")[2].partition("};")[0]
-    found = [m for m in LINE.finditer(body) if int(m[1], 16) == tabrows.ROW_CAVE]
-    if len(found) != 1:
-        raise ValueError("expected one row-add cave line in g_names")
-    return found[0]
-
-
-def tab_data(header):
-    body = header.partition("g_names[] = {")[2].partition("};")[0]
-    records = [m.groups() for m in LINE.finditer(body) if in_tab(int(m[1], 16))]
-    target = tabrows.row_list_target(bytes.fromhex(row_cave(header)[4]))
-    return sorted(records), sorted(DEFINE.findall(header)), target
+def verify(header, data, code, defines):
+    start, stop = g_names(header)
+    zero = {a: "00" * len(b) for a, b in data.items()}
+    zero |= {a: "00" * len(b) for a, b in code.items() if a >= 0xE800000}
+    zero |= {a: NAMELESS_PAGE.hex() for a, b in code.items() if not any(b)}
+    want = {a: (len(b), zero.get(a), b.hex()) for a, b in (data | code).items()}
+    # the original bytes of a site are the game's: test_game_build compares them with the file
+    got = [(int(a, 16), (int(n), orig if int(a, 16) in zero else None, new)) for a, n, orig, new in LINE.findall(header[start:stop])]
+    if len(got) != header[start:stop].count("{0x") or len(got) != len(want) or dict(got) != want:
+        wrong = sorted({a for a, _ in set(got) ^ set(want.items())})
+        raise SystemExit(f"tab: these lines are not what 1.2.0's tab and tabrows.py give: {', '.join(map(hex, wrong)) or 'one twice'}")
+    if sorted(DEFINE.findall(header)) != defines:
+        raise SystemExit("tab: the row defines are not what 1.2.0's tab and tabrows.py give")
 
 
 TAB_NOTE = "LEONIDA tab data (tab 1, own rows): v1.2.0 port + 2.0.0 rows, written by src/port/layout.py --write"
 
 
-def write(header, records, defines):
-    """The header with its g_names tab records, row defines and row-add cave replaced by the expected ones.
-    The tab records go first in g_names, where the 1.2.0 port's first tab record was: data before the caves and
-    hooks that read it."""
-    start = header.index("g_names[] = {") + len("g_names[] = {")
-    stop = header.index("};", start)
-    body = header[start:stop]
-    lines = body.split("\n")
-    first = next(i for i, l in enumerate(lines) if (m := LINE.search(l)) and in_tab(int(m[1], 16)))
-    keep = [l for l in lines if not ((m := LINE.search(l)) and in_tab(int(m[1], 16))) and "generated by runs/owntab" not in l
-            and TAB_NOTE not in l]
-    first = sum(1 for l in lines[:first] if l in keep)
-    tab = [f"  /* {TAB_NOTE} */"]
-    tab += [f'  {{{a}, {n}, "{o}", "{v}"}},' for a, n, o, v in records]
-    body = "\n".join(keep[:first] + tab + keep[first:])
-    cave = row_cave(header[:start] + body + header[stop:])
-    old = cave[0]
-    new = old.replace(cave[4], tabrows.row_cave_bytes(bytes.fromhex(cave[4])).hex())
-    body = body.replace(old, new, 1)
-    out = header[:start] + body + header[stop:]
+def write(header, data, code, defines):
+    """The header with its tab records, tab code and row defines replaced by the expected ones. The records go first in
+    g_names: data before the code and sites that read it. The code lines have to be there, with the game's own bytes."""
+    start, stop = g_names(header)
+    note = f"  /* {TAB_NOTE} */"
+    keep = []
+    for line in header[start:stop].split("\n")[1:]:
+        m = LINE.search(line)
+        if m and int(m[1], 16) in code:
+            line = line.replace(m[4], code[int(m[1], 16)].hex())
+        elif m or line == note:
+            continue
+        keep.append(line)
+    records = [f'  {{{a:#x}, {len(b)}, "{"00" * len(b)}", "{b.hex()}"}},' for a, b in sorted(data.items(), key=lambda r: f"{r[0]:#x}")]
+    out = header[:start] + "\n".join(["", note, *records, *keep]) + header[stop:]
     missing = []
     for prefix, value in defines:
         out, n = re.subn(rf"^{re.escape(prefix)}0x[0-9A-F]+u", f"{prefix}0x{value}u", out, flags=re.M)
@@ -255,29 +318,20 @@ def write(header, records, defines):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("old_patches", type=Path)
     parser.add_argument("sites", type=Path)
-    output = parser.add_mutually_exclusive_group()
-    output.add_argument("--emit", action="store_true")
+    output = parser.add_mutually_exclusive_group(required=True)
     output.add_argument("--verify", type=Path)
     output.add_argument("--write", type=Path)
     args = parser.parse_args()
     source = sys.stdin.read() if args.old_patches == Path("-") else args.old_patches.read_text(encoding="utf-8")
-    emitted, records, defines = relocate(source, args.sites)
-    expected = (records, defines, tabrows.ROW_LIST)
+    path = (args.write or args.verify).resolve()
+    data, code, defines, absent, rows = relocate(source, args.sites, path.parent)
     if args.write:
-        text = args.write.read_text(encoding="utf-8")
-        args.write.write_text(write(text, records, defines), encoding="utf-8", newline="\n")
-        args.verify = args.write
-    if args.verify:
-        got = tab_data(args.verify.read_text(encoding="utf-8"))
-        for what, a, b in zip(("tab records", "row defines", "row list pointer"), got, expected):
-            if a != b:
-                raise SystemExit(f"{args.verify}: {what} do not match the relocation plus the 2.0.0 rows")
-    if args.emit:
-        sys.stdout.buffer.write(emitted.encode("utf-8"))
-    else:
-        rows = 20 + len(tabrows.ROWS)
-        print(f"01.003.001 tab data: 446 v1.2.0 source pointers checked, {len(records)} records, {rows} visible rows, "
-              f"{len(defines)} defines, row list at {tabrows.ROW_LIST:#x}.")
+        path.write_text(write(path.read_text(encoding="utf-8"), data, code, defines), encoding="utf-8", newline="\n")
+    verify(path.read_text(encoding="utf-8"), data, code, defines)
+    if absent:
+        print(f"{path.parent.name}: rows whose code is still missing: {'; '.join(absent)}")
+    print(f"{path.parent.name} tab: {len(data)} records and {len(code)} code lines as built from v1.2.0, {rows} rows, "
+          f"{len(defines)} defines")
