@@ -454,6 +454,7 @@ static int cfg_index(const char *name) { for (int i = 0; i < (int)(sizeof GROUPS
 #endif
 #include "left_out.h"
 #include "cave_guard.h"
+#include "log_check.h"
 static int nocase_n(const char *a, const char *b, size_t n) {   /* no strncasecmp import on the PS5 */
     for (size_t i = 0; i < n; i++) { char x = a[i], y = b[i]; if (x >= 'A' && x <= 'Z') x |= 0x20; if (y >= 'A' && y <= 'Z') y |= 0x20; if (x != y || !x) return 0; }
     return 1;
