@@ -29,6 +29,9 @@ same names from [`game_addr.py`](../game_addr.py). A version leaves something ou
 
 - a patch group: `= LEFT_OUT`. Its setting is off, the line in settings.txt stays.
 - a whole part: `#define HAS_... 0`. Its code is not compiled, [`left_out.h`](../left_out.h) stands in for it.
+- a row of the LEONIDA tab: `#define NO_ROW_<key> 1` in any header of the folder, the key as in `NEEDS` of
+  [tabrows.py](tabrows.py), then `layout.py --write` (below). A row without its code is named by `layout.py`, and refused
+  once `GAME_READY` is 1. A text that is not true for a version goes in `TEXTS` there.
 
 `GAME_READY 0` in `build.h` keeps the whole version switched off, however much of it is filled in: the game is left alone
 and the player is pointed at 1.2.0. It becomes 1 in a test build, and for good once every part is in and tested.
@@ -65,8 +68,8 @@ The Weather fix released a stuck pin after 24 game hours, with the clock pushed 
 dismemberment only has its byte checked: no explosion close to a person was seen.
 
 The settings tab has a row for every option: 48 rows in eight sections,
-132 label keys. [tabrows.py](tabrows.py) adds 28 rows to the
-relocated 1.2.0 data, gives the seven Gyro rows one description each and No Motion Blur a new one.
+132 label keys (01.002.001: 46 rows, without Cash Steps and Cash Keypad). [layout.py](layout.py) makes the tab of every
+version from 1.2.0's, its code included; [tabrows.py](tabrows.py) adds 28 rows to the relocated data, gives the seven Gyro rows one description each and No Motion Blur a new one.
 Weather and Time of Day are own rows ([world_rows.h](../world_rows.h)):
 the two game settings their 1.2.0 versions borrowed stay untouched.
 
@@ -98,7 +101,9 @@ source; its line numbers belong to that tag. Keep the game files and the scan ou
 
 ```sh
 NEW_ELF=/path/to/01.003.001/eboot.elf OLD_ELF=/path/to/01.002.001/eboot.elf bash src/tests/run.sh
-git show v1.2.0:src/patches.h | python3 -B src/port/layout.py - /path/to/sites.csv --verify src/game/01.003.001/data_tab.h
+for v in 01.003.001 01.002.001; do
+  git show v1.2.0:src/patches.h | python3 -B src/port/layout.py - /path/to/sites.csv --verify src/game/$v/data_tab.h
+done
 python3 -B src/port/check_live.py src/game/01.003.001 /path/to/01.003.001/eboot.elf
 ```
 
@@ -108,7 +113,7 @@ the hooks cave_guard.h takes out the same way. Add a
 group to its `LIVE` table when a row starts switching it live.
 
 After a change to the rows in `tabrows.py`, the same command with `--write` instead of `--verify`
-puts the tab data, the row defines and the row list pointer into that file and then verifies them.
+puts the tab data, the tab's code lines and the row defines into that file and then verifies them.
 
 `test_game_build` compares every original byte of a version's patch lines with that version's file and expects zeros for lines
 in free places; only the running game can confirm those. It also shows that each file is taken for its own version and
