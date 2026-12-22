@@ -47,6 +47,7 @@ static int rfr_set(int v) {
     if (v) rf_reset(); else rf_undo();                     /* rf_undo logs what it could not put back */
     return 0;
 }
+static uint32_t g_wc_row[2];           /* world_check: the Weather and Time of Day rows as last seen */
 static void world_new_game(void) {
     rf_reset(); g_rf_nundo = 0;
     se_reset();
@@ -56,7 +57,6 @@ static void world_new_game(void) {
     ws_reset();
 }
 /* What the world options have in the game, for the CHECK lines; once a second, read only. */
-static uint32_t g_wc_row[2];           /* the Weather and Time of Day rows as last seen */
 static void world_check(void) {
     const struct wf_sample *w = &g_wf.prev;
     int32_t pin = -1;
