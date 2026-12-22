@@ -40,7 +40,7 @@ bss    | 0xE7C5600 | 0xE7C56D0   | Unlock hidden settings |          | row block
 bss    | 0xE7C6000 | 0xE7C6B00   | Custom radio           |          | clone station (0x670) + asset copy (+0x700, up to 0x400)
 bss    | 0xE7C6CC0 | 0xE7C6F60   | Custom radio           |          | song text, old labels A/B (read only since the own-block labels), inject state, icon, counters
 bss    | 0xE7C7020 | 0xE7C70F0   | Unlock hidden settings |          | row blocks 17-18 (No Camera Shake, Gyro Sensitivity Y)
-bss    | 0xE7C7180 | 0xE7C71C0   | Custom radio           |          | name capture result (ptr, hits, 0x30 copy)
+bss    | 0xE7C7180 | 0xE7C7200   | Custom radio           |          | name capture result (ptr, hits, 0x30 copy)
 bss    | 0xE7C7380 | 0xE7C7450   | Unlock hidden settings |          | row blocks 19-20 (Gyro Invert X / Y)
 bss    | 0xE7C7500 | 0xE7C7BE8   | Unlock hidden settings |          | row records
 bss    | 0xE7C7E00 | 0xE7C7E80   | Freecam                |          | state (struct fcst)

@@ -26,7 +26,7 @@ bss    | 0xE6E2000 | 0xE6E2B00   | Custom radio           |          | station a
 bss    | 0xE6E2CC0 | 0xE6E2F60   | Custom radio           |          | song text, state, icon and counters
 bss    | 0xE6E3010 | 0xE6E3014   | Unlock hidden settings |          | label lookup counter
 bss    | 0xE6E3020 | 0xE6E30F0   | Unlock hidden settings |          | row blocks 17 and 18
-bss    | 0xE6E3180 | 0xE6E31C0   | Custom radio           |          | name capture
+bss    | 0xE6E3180 | 0xE6E3200   | Custom radio           |          | name capture
 bss    | 0xE6E3200 | 0xE6E32C0   | Unlock hidden settings |          | list, both pointers target 0xE6E3220
 bss    | 0xE6E3380 | 0xE6E3450   | Unlock hidden settings |          | row blocks 19 and 20
 bss    | 0xE6E3500 | 0xE6E3BE8   | Unlock hidden settings |          | row blocks 0 through 16
