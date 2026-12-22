@@ -324,7 +324,6 @@ def extend(data, values, old_list, left_out, texts):
         if h not in hidden:
             new.append((h, text_ok(text)))
     defines, records, objects, pointers = [], [], [], [BASE + o for o in rows_old]
-    obj_at = None
     for n, (slot, key, title, desc, sec, order, maxv) in enumerate(ROWS):
         th, dh = joaat(key), joaat(key + "_desc")
         rid = joaat(key + "_row")
