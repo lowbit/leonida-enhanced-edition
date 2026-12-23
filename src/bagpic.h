@@ -181,7 +181,10 @@ static void bagpic_tick(void) {
         g_bp.step += r;
     }
     const char *why = g_bp.step < 3 ? "our picture is not made yet" : bp_record(&s, on && !s.refused);
-    if (!why) why = !on ? "Uncensored is off" : s.refused ? "OUR TEXTURE IS GONE" : s.ours != s.marked ? "the picture of bagpic.txt" : !s.asked ? "ready, the game has not asked for it yet" : !s.handed ? "asked for, not drawn yet" : "drawn";
+#ifdef BAGPIC_DEV
+    if (!why && on && !s.refused && s.ours != s.marked) why = "the picture of bagpic.txt";
+#endif
+    if (!why) why = !on ? "Uncensored is off" : s.refused ? "OUR TEXTURE IS GONE" : !s.asked ? "ready, the game has not asked for it yet" : !s.handed ? "asked for, not drawn yet" : "drawn";
     bp_say(why);
     check_ran("Coke Baggie picture", s.runs);
     check_value("Coke Baggie picture", s.refused ? CHECK_WRONG : s.handed ? CHECK_OK : CHECK_WAITS, "%s; step %d, asked for %u times, handed over %u times, refused %u times", why, g_bp.step, s.asked, s.handed, s.refused);

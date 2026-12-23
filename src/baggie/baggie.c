@@ -73,7 +73,7 @@ struct trial {                                                   /* of real.h */
     u32 at, used_at, used, phases, action, prop;                 /* +28 TIMER at the use and at its event; events with an effect; a bit for each kind of event; of the event: the action, 1 = a thing in his hand */
     float hp, hp_low, factor_low;                                /* +40 health before, the lowest since; the factor before is S.e.before */
     u32 was_at; struct vitals was[2];                            /* +4C both a second ago and two */
-    i32 draws; u32 held, held_at, unused;                        /* +60 how often the game reports one use of this action; reports kept from the script, TIMER at the last */
+    i32 draws; u32 held, held_at, allowed;                       /* +60 how often the game reports one use of this action; reports kept from the script, TIMER at the last; how many may go to it */
     u32 what[0x18];                                              /* +70 the struct for the native */
 };
 #endif
@@ -113,9 +113,10 @@ static u32 step(void) {                                          /* once a frame
     if (id != S.ped) { effect_end(OTHER_PED); game_forget(); notice_forget(); S.d.before = -1; S.ped = id; }   /* a load, a respawn, the other character */
     u8 *health = id ? health_points(id) : 0;
     if (!health) return 0;
-    if (AT(health, 0x50, float) < 1.0f) { effect_end(DIED); game_forget(); notice_forget(); S.d.before = -1; }
+    float hp = AT(health, 0x50, float);
+    if (hp < 1.0f) { effect_end(DIED); game_forget(); notice_forget(); S.d.before = -1; }
     else {
-        game_look(id);
+        game_look(id, hp);
         if (noticed(id)) effect_wanted();
     }
     if (effect_due() && !use_stands(id)) { S.d.back++; S.e.waits = 0; }

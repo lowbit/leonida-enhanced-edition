@@ -98,7 +98,8 @@ static void game_gives(void) {
     if (S.e.waits || S.e.until) { S.e.by_game++; effect_end(BY_GAME); }
     else if (!more) S.g.untold = 1;
 }
-static void game_look(u32 ped) {                                 /* every frame */
+static void game_look(u32 ped, float hp) {                       /* every frame */
+    (void)hp;
     float own = own_factor(ped);
     if (own < S.g.own) { S.e.before = S.g.own; S.e.by_game_to = own; game_gives(); }
     S.g.own = own;

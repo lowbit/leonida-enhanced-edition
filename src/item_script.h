@@ -41,7 +41,7 @@ static int is_find(void) {                         /* modules lie on 2 MB border
     g_is_at = 0;
     for (size_t i = 0; i < sizeof parts / sizeof parts[0]; i++)
         for (uint64_t a = parts[i][0]; a < parts[i][1]; a += 0x200000) {
-            int r = is_module(a, &found);
+            int r = a >> 21 & 7 || proc_cr3(g_pid) == g_cr3 ? is_module(a, &found) : -1;   /* every 8 places too */
             if (r < 0) { g_is_at = 0; return 0; }
             modules += r;
         }

@@ -22,7 +22,7 @@ struct bg_state {                                  /* baggie/baggie.c struct sta
     float own; uint32_t own_at, untold, use_at, owing; float paid[8]; uint32_t took_at, took, fresh, given_back, paying; float price_was, price_back, price_left;
 #if BAGGIE_REAL
     uint32_t unused2[3], key, hold; uint64_t open; uint32_t start, asks, can, starts, started, put, at, used_at, used, phases, action, prop;
-    float hp_was, hp_low, factor_low; uint32_t was_at; float vitals[4]; int32_t draws; uint32_t held, held_at, unused3, what[0x18];
+    float hp_was, hp_low, factor_low; uint32_t was_at; float vitals[4]; int32_t draws; uint32_t held, held_at, allowed, what[0x18];
 #endif
 };
 _Static_assert(offsetof(struct bg_state, until) == 0x30 && offsetof(struct bg_state, given) == 0x50 && sizeof(struct bg_state) == (BAGGIE_REAL ? 0x1E0 : 0x108), "baggie.c struct state");

@@ -30,8 +30,8 @@ static int bg_way(void) {                          /* what the file asks for */
 }
 static int bg_script(int on) {                     /* the item script changed or put back; 0 = done */
     uint32_t hold = 1, now = 0; int r = -1;
-    if (phys_rw(BG_AT(hold), &hold, 4, 1)) return -1;
-    for (int i = 0; i < 100 && now != 2; i++) { usleep(1000); if (phys_rw(BG_AT(hold), &now, 4, 0)) return -1; }
+    if (own_gone(g_pid) || phys_rw(BG_AT(hold), &hold, 4, 1)) return -1;
+    for (int i = 0; i < 100 && now != 2; i++) { usleep(1000); if (own_gone(g_pid) || phys_rw(BG_AT(hold), &now, 4, 0)) return -1; }   /* it closed meanwhile: never read through its page tables */
     if (now == 2 && !game_stop()) {
         if (!phys_rw(BG_AT(hold), &now, 4, 0) && now == 2) r = is_write(on);   /* it goes on by itself after 0.1 s: then nothing is written */
         hold = 0;
@@ -49,12 +49,18 @@ static void bg_script_tick(int want) {
         if (g_br.wait) { g_br.wait--; return; }
         g_br.wait = g_br.tries++ < 5 ? 9 : 299;
         if (!is_find()) return;
+        g_br.wait = 9; g_br.tries = 0;             /* for the next load */
         is = is_now();
     }
     if (is == want) { if (want && !g_br.told) { g_br.told = 1; lg("Coke Baggie: the item script is changed"); } return; }
     int r = bg_script(want);
     g_br.told = !r && want;
     lg("Coke Baggie: the item script %s", r ? "could not be changed now, tried again in a second" : want ? "is changed" : "is the game's again");
+}
+/* The drain factor alone could be Adrenaline's effect, whose animation is played: only the baggie also takes a quarter of the full health, 42 of Jason's 170. */
+static const char *bg_verdict(const struct bg_state *s) {
+    int factor = s->factor_low < s->before, health = s->hp_was - s->hp_low > 30;
+    return factor && health ? "THE BAGGIE'S OWN EFFECT" : factor ? "only the drain factor, NOT the baggie's effect" : health ? "only health was lost, NOT the baggie's effect" : "no effect";
 }
 static void bg_real(const struct bg_state *s, const struct bg_state *was) {
     int way = bg_way();
@@ -65,6 +71,7 @@ static void bg_real(const struct bg_state *s, const struct bg_state *was) {
         g_br.way = way;
     }
     bg_script_tick(BG_WAYS[way].script);
+    if (proc_cr3(g_pid) != g_cr3) return;          /* it closed meanwhile */
     check_value("Coke Baggie, way", CHECK_OK, "%s; asked for a start %u times, item script %s", BG_WAYS[way].word, s->starts, is_now() == 1 ? "changed" : "as it was");
     if (s->asks != was->asks && (int)s->can != g_br.can) { g_br.can = (int)s->can; lg("Coke Baggie: may he use it now? The game says %s", s->can ? "yes" : "no"); }
     if (s->starts != was->starts) lg("Coke Baggie: start %u with the key %08x, the game says %s", s->starts, s->put, s->started ? "yes" : "no");
@@ -76,7 +83,7 @@ static void bg_real(const struct bg_state *s, const struct bg_state *was) {
     uint32_t since = s->frame - s->at;
     if ((int)s->at == g_br.closed || since < (s->used ? s->used_at - s->at + 5000 : 15000)) return;
     g_br.closed = (int)s->at;
-    lg("Coke Baggie: RESULT with \"%s\": use reported %u times (%u more kept from the script, kinds %x), health %.1f to %.1f, drain factor %.3f to %.3f: %s", BG_WAYS[way].word, s->used, s->held, s->phases,
-       s->hp_was, s->hp_low, s->before, s->factor_low, s->factor_low < s->before ? "THE BAGGIE'S OWN EFFECT" : "no effect");
+    lg("Coke Baggie: RESULT with \"%s\": use reported %u times of %u (%u more kept from the script, kinds %x), health %.1f to %.1f, drain factor %.3f to %.3f: %s", BG_WAYS[way].word, s->used, s->allowed, s->held, s->phases,
+       s->hp_was, s->hp_low, s->before, s->factor_low, bg_verdict(s));
 }
 #endif
