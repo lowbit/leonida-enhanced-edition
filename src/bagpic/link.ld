@@ -1,8 +1,6 @@
 /* Uncensored, the Coke Baggie's picture (bagpic.c) */
-file_of = BP_FILE_OF;        SIZES = BP_SIZES;             VALUE_VT = BP_VALUE_VT;     DRAW_FIRST = BP_DRAW_FIRST;
+DRAW_FIRST = BP_DRAW_FIRST;    SORT = BP_SORT;    WRAP = BP_WRAP;
 make_image = RI_IMAGE_CREATE;  make_texture = RI_IMAGE_TEXTURE;
-MEASURE_BACK = BP_MEASURE_BACK;
-GUARD = BP_GUARD;            WRAP = BP_WRAP;               UI_FLAGS = UI_TIME_FLAGS;
 S = 0xE81A000;
 ENTRY(draw_entry)
 SECTIONS {
