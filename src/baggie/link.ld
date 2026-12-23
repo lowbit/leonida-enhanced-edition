@@ -2,7 +2,7 @@
 lock = GAME_LOCK;            unlock = GAME_UNLOCK;
 factor_of = BG_FACTOR_OF;    stamina_of = BG_STAMINA_OF;   health_of = BG_HEALTH_OF;   bag_of = BG_BAG_OF;
 stamina_add = BG_STAMINA_ADD;  item_count = BG_ITEM_COUNT;   handle_of = BG_HANDLE_OF;
-set_health = BG_SET_HEALTH;  show_bar = BG_SHOW_BAR;       BAR_ON = BG_BAR_ON;
+set_health = BG_SET_HEALTH;  show_bar = BG_SHOW_BAR;       BAR_ON = BG_BAR_ON;          entity_of = BG_ENTITY_OF;
 PLAYER = PLAYER_PED;         UI_FLAGS = UI_TIME_FLAGS;     TIMER = BG_TIMER;
 DATABASE = BG_DATABASE;      start_action = BG_START_ACTION;  held_item = BG_HELD_ITEM;
 DRAIN_BACK = BG_DRAIN_BACK;

@@ -19,11 +19,12 @@ struct bg_state {                                  /* baggie/baggie.c struct sta
     float before, by_game_to, after, refill, health, stamina, stamina_full, hp, hp_after, wanted, lost, stamina_after; uint32_t look;
     uint64_t inventory;
     int32_t count_before, count_after; uint32_t unseen, back;
+    float own; uint32_t own_at, untold, use_at, owing; float paid[8]; uint32_t took_at, took, fresh, given_back, paying; float price_was, price_back, price_left;
 #if BAGGIE_ACTION
     uint32_t action_due, action_waits, asking, tag, since, runs, started, refused, action_by_game, ran, others, last[24];
 #endif
 };
-_Static_assert(offsetof(struct bg_state, until) == 0x30 && offsetof(struct bg_state, given) == 0x50 && sizeof(struct bg_state) == (BAGGIE_ACTION ? 0x140 : 0xB0), "baggie.c struct state");
+_Static_assert(offsetof(struct bg_state, until) == 0x30 && offsetof(struct bg_state, given) == 0x50 && sizeof(struct bg_state) == (BAGGIE_ACTION ? 0x190 : 0x108), "baggie.c struct state");
 static const char *const BG_WHY[] = { "?", "the time is up", "another character, a respawn or a loaded save", "the player died", "the game gives one itself" };
 static struct {                                    /* the game this belongs to; 1 = in, -1 = not possible (told); as last read */
     pid_t pid; int in; struct bg_state s;
@@ -69,12 +70,13 @@ static void bg_count(const struct bg_state *s) {   /* does our code see what the
 }
 
 static void bg_log(const struct bg_state *s, const struct bg_state *was) {
-    if (s->uses != was->uses) lg("Coke Baggie: use %u noticed, %d left; the game's drain factor %.3f", s->uses, s->count, s->before);
+    if (s->uses != was->uses) lg("Coke Baggie: use %u noticed, %d left; the game's drain factor before it %.3f", s->uses, s->count, s->before);
     if (s->gone != was->gone) lg("Coke Baggie: %u taken out without a wheel (sold, dropped or by a mission), no effect", s->gone - was->gone);
     if (s->unseen != was->unseen) lg("Coke Baggie: %u gone while our code did not look (a break of over 1 s, a pause, or just before the wheel): perhaps a use, no effect", s->unseen - was->unseen);
     if (s->back != was->back) lg("Coke Baggie: the count is up again a second later, so that was no use: no effect");
     if (s->unread != was->unread) lg("Coke Baggie: NO EFFECT given, its records in the game's data are missing or not as expected");
-    if (s->by_game != was->by_game) lg("Coke Baggie: the game changed the drain factor itself, %.3f to %.3f: a boost of its own, ours stays out", s->before, s->by_game_to);
+    if (s->took_at != was->took_at) lg("Coke Baggie: the game's script took the price of %u itself, health %.0f to %.0f; %.0f of that is ours given back", s->took, s->price_was, s->price_left, s->price_back);
+    if (s->by_game != was->by_game) lg("Coke Baggie: the game gave its own effect, drain factor %.3f to %.3f: ours stays out", s->before, s->by_game_to);
     if (s->given != was->given && s->hp_after < 0) lg("Coke Baggie: effect %u given; its numbers were not read, the player died or changed in that moment", s->given);
     else if (s->given != was->given) {
         lg("Coke Baggie: effect %u given for %u s: stamina %.1f to %.1f of %.1f, drain factor %.3f instead of %.3f, health %.0f to %.0f (records: "

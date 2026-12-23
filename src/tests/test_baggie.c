@@ -47,10 +47,20 @@ i64 item_count(u8 *inventory, u32 item, u32 group) {             /* the game's o
     assert(!"an inventory"); return 0;
 }
 void handle_of(u8 *ped, u64 h[2], u32 kind) { assert(kind == 2 && ped == PLAYER); h[0] = AT(ped, 0x9C, u32); h[1] = 7; }
+u8 *entity_of(const u64 h[2]) { assert(locked && h[0]); return h[1] == 7 ? P[who((u32)h[0])].ped : P[LUCIA].ped; }
+static void health_native(struct call *c) {                     /* the game's, with our call in it: less than 0 does nothing, never more than full */
+    health_set(0, c); assert(locked);
+    int i = who((u32)c->args[0]); float to = (float)(i32)c->args[2];
+    if (to >= 0) HP(i) = to > AT(P[i].health, 0x48, float) ? AT(P[i].health, 0x48, float) : to;
+    unlock(0);
+}
+static void script(int i, int points) { u64 a[7] = { ID[i], 7, (u64)(i64)points }; health_native(&(struct call){ a, 0, 0 }); }
+static int cut;                                                 /* the script keeps so many points */
+static void takes(int n) { for (; n--;) { int to = (int)HP(JASON) - (int)(AT(P[JASON].health, 0x48, float) / 4); script(JASON, cut && to < cut ? cut : to); } }
 void set_health(struct call *c) {
     lock(0); healths++;
-    assert(!(c->flags >> 31) && c->args[1] == 7 && c->args[2] >= 50 && !c->args[3] && !c->args[4] && !c->args[5] && !c->args[6]);
-    HP(who((u32)c->args[0])) = (float)c->args[2]; unlock(0);
+    assert(S.g.asking && !(c->flags >> 31) && c->args[1] == 7 && c->args[2] >= 50 && !c->args[3] && !c->args[4] && !c->args[5] && !c->args[6]);
+    unlock(0); health_native(c);
 }
 void show_bar(struct call *c) { lock(0); bars++; assert(c->args[0] == 1 && c->args[1] != BAR_ON); BAR_ON = (u8)c->args[1]; unlock(0); }
 
@@ -99,11 +109,24 @@ static void game(void) {                                        /* a new game, J
         for (int k = 0; k < 3; k++) { P[i].stacks[k] = P[i].stack[k]; AT(P[i].stack[k], 0x18, i64) = 40; AT(P[i].stack[k], 0x38, u8 *) = items + 8 + (k ? 0x68 : 0); AT(P[i].stack[k], 0x40, u32) = k < 2 ? 0xDFB35A06 : 0xD140C7B7; }
         AT(P[i].health, 0x44, float) = 70; AT(P[i].health, 0x48, float) = HP(i) = 100 + 30; BAGGIES(i) = 3;
     }
-    data(); PLAYER = P[JASON].ped; UI_FLAGS = 0; BAR_ON = 0; TIMER = 5000; healths = bars = locked = task = blind = 0;
+    data(); PLAYER = P[JASON].ped; UI_FLAGS = 0; BAR_ON = 0; TIMER = 5000; healths = bars = locked = task = blind = cut = 0;
     look_at_all(); seconds(2);
 }
 static void wheel_use(int i) { UI_FLAGS = 4; frames(20, 5); BAGGIES(i)--; frames(2, 5); UI_FLAGS = 0; frames(4, 20); }
 static void used(void) { wheel_use(JASON); seconds(1); frames(5, 20); }   /* and the second it waits; the animation, refused here, is asked for after 0.3 s */
+/* a use at which the game's script lets n baggies go: takes their prices and lowers the factor. order: the count, the prices and the factor one after the other,
+   gap frames between them; as measured on 2026-12-23 but for the order, which is not known */
+static void game_use(int n, int order, int gap) {
+    static const char *const O[] = { "cpf", "cfp", "pcf", "pfc", "fcp", "fpc" };
+    UI_FLAGS = 4; frames(20, 5);
+    for (const char *o = O[order]; *o; o++) {
+        if (*o == 'c') BAGGIES(JASON)--;
+        if (*o == 'p') for (int i = 0; i < n; i++) { if (i) frames(gap, 5); takes(1); }
+        if (*o == 'f') { FACTOR(JASON) = 0.5f; BAR_ON = 1; }
+        frames(gap, 5);
+    }
+    frames(2, 5); UI_FLAGS = 0; frames(4, 20);
+}
 static float sprint_loss(int s) { float a = STAMINA(who(S.ped)); sprint(s); return a - STAMINA(who(S.ped)); }
 static int near(float a, float b) { return a - b < 0.02f && b - a < 0.02f; }
 
@@ -141,7 +164,7 @@ int main(void) {
     game(); used();
     assert(S.n.uses == 1 && S.e.given == 1 && near(STAMINA(JASON), 48) && HP(JASON) == 97 && healths == 1 && BAR_ON && bars == 1);
     assert(FACTOR(JASON) == 1.0f && near(sprint_loss(6), 9.0f));
-    assert(said("use 1 noticed, 2 left; the game's drain factor 1.000") && strstr(logged, "stamina 20.0 to 48.0 of 48.0, drain factor 0.500 instead of 1.000, health 130 to 97"));
+    assert(said("use 1 noticed, 2 left; the game's drain factor before it 1.000") && strstr(logged, "stamina 20.0 to 48.0 of 48.0, drain factor 0.500 instead of 1.000, health 130 to 97"));
     seconds(22); assert(S.e.until && BAR_ON);
     seconds(3); assert(!S.e.until && !BAR_ON && bars == 2 && S.e.why == TIME_UP);
     assert(said("the time is up") && strstr(logged, "lost 9.0 where the game took 18.0, drain factor in it 0.500; now the game's 1.000"));
@@ -190,14 +213,69 @@ int main(void) {
     game(); used(); HP(JASON) = 0; frames(3, 20); assert(!S.e.until && S.e.why == DIED && !BAR_ON);
     game(); wheel_use(JASON); HP(JASON) = 0; seconds(2); assert(!S.e.given && !healths);
     /* Adrenaline first: its factor is not added to, its look stays when ours ends, ours stays when its ends */
-    game(); FACTOR(JASON) = 0.5f; BAR_ON = 1; used(); assert(S.e.given == 1 && !bars && near(sprint_loss(4), 6.0f));
+    game(); FACTOR(JASON) = 0.5f; BAR_ON = 1; seconds(3); used(); assert(S.e.given == 1 && !bars && near(sprint_loss(4), 6.0f));
     FACTOR(JASON) = 1; BAR_ON = 0; frames(2, 20); assert(S.e.until && BAR_ON && near(sprint_loss(4), 6.0f)); seconds(24); assert(!S.e.until && !BAR_ON);
-    game(); FACTOR(JASON) = 0.5f; BAR_ON = 1; used(); seconds(32); assert(!S.e.until && BAR_ON && !bars);
-    game(); FACTOR(JASON) = 0.8f; used(); assert(near(sprint_loss(4), 6.0f));   /* 4 s x 3 points x 0.5 */
+    game(); FACTOR(JASON) = 0.5f; BAR_ON = 1; seconds(3); used(); seconds(32); assert(!S.e.until && BAR_ON && !bars);
+    game(); FACTOR(JASON) = 0.8f; seconds(3); used(); assert(near(sprint_loss(4), 6.0f));   /* 4 s x 3 points x 0.5 */
     /* the game gives the effect itself, at once or later, or an Adrenaline is taken while ours runs: ours stays out */
     game(); wheel_use(JASON); FACTOR(JASON) = 0.5f; BAR_ON = 1; seconds(3); assert(S.e.by_game == 1 && !S.e.given && !healths && !bars && HP(JASON) == 130);
-    assert(said("the game changed the drain factor itself, 1.000 to 0.500") && silent());
+    assert(said("the game gave its own effect, drain factor 1.000 to 0.500") && silent());
     game(); used(); FACTOR(JASON) = 0.6f; seconds(1); assert(!S.e.until && S.e.why == BY_GAME && S.e.by_game == 1 && BAR_ON && bars == 1 && near(sprint_loss(4), 7.2f));
+    /* a quick second use, where the game gives its own effect for both and takes both prices (32 of 32.5): in the end he has paid two, whoever took
+       them, in every order; no refill and no 30 s of ours on top, and he never stands lower than the game alone would leave him */
+    for (int order = 0; order < 6; order++) for (int gap = 0; gap < 3; gap++) {
+        game(); used(); seconds(10); STAMINA(JASON) = 11; said(""); assert(HP(JASON) == 97 && S.g.owing == 1);
+        game_use(2, order, gap); assert(HP(JASON) == 66 && S.e.why == BY_GAME && S.e.by_game == 1 && !S.g.owing && !S.e.until && !S.e.waits);
+        assert(said("use 2 noticed, 1 left; the game's drain factor before it 1.000") && strstr(logged, "the price of 2 itself, health 97 to 66; 33 of that is ours given back"));
+        assert(strstr(logged, "the game gave its own effect, drain factor 1.000 to 0.500") && strstr(logged, "the game gives one itself") && !strstr(logged, "effect 2"));
+        seconds(29); assert(S.e.given == 1 && healths == 1 && HP(JASON) == 66 && STAMINA(JASON) == 11 && !S.e.until && BAR_ON && silent());
+        FACTOR(JASON) = 1; BAR_ON = 0; seconds(2); assert(bars == 1 && S.e.by_game == 1 && !S.e.until && silent());
+    }
+    /* one call for both prices */
+    game(); used(); UI_FLAGS = 4; frames(20, 5); BAGGIES(JASON)--; script(JASON, 97 - 64); FACTOR(JASON) = 0.5f; frames(4, 5); assert(HP(JASON) == 66 && S.e.by_game == 1);
+    /* the game gives it for the second one alone, as if it had forgotten the first: one price each, nothing given back */
+    for (int order = 0; order < 6; order++) if (order != 2 && order != 3 && order != 5) {
+        game(); used(); seconds(10); game_use(1, order, 1); assert(HP(JASON) == 65 && S.g.back == 0 && S.e.by_game == 1); seconds(3); assert(S.e.given == 1); }
+    /* a third use while the game's own runs: the game takes it, or holds it back again and ours gives it; one price each time */
+    game(); used(); seconds(10); game_use(2, 0, 0); seconds(10); HP(JASON) = 120; game_use(1, 0, 0); seconds(3); assert(HP(JASON) == 88 && S.e.given == 1 && S.e.by_game == 2 && !S.g.owing);
+    game(); used(); seconds(10); game_use(2, 0, 0); seconds(10); HP(JASON) = 120; used(); assert(HP(JASON) == 87 && S.e.given == 2 && S.e.until && S.g.owing == 1);
+    seconds(15); FACTOR(JASON) = 1; BAR_ON = 0; frames(2, 20); assert(S.e.until && BAR_ON); STAMINA(JASON) = 48; assert(near(sprint_loss(4), 6.0f)); seconds(15); assert(!S.e.until && !BAR_ON);   /* the game's ends first */
+    BAGGIES(JASON) = 4; seconds(1); HP(JASON) = 97; game_use(3, 0, 0); assert(HP(JASON) == 130 - 96 && !S.g.owing);   /* held back twice, now three prices, one of them ours */
+    /* five held back, the last two paid with 50 and nothing for want of health; then the game takes six */
+    game(); BAGGIES(JASON) = 9; AT(P[JASON].health, 0x48, float) = HP(JASON) = 400; seconds(1);
+    for (int i = 0; i < 5; i++) { used(); assert(HP(JASON) == (i < 3 ? 300 - 100 * i : 50) && S.g.owing == i + 1u); }
+    HP(JASON) = 49; game_use(6, 0, 0); assert(S.g.back == 350 && HP(JASON) == 99 && !S.g.owing && S.g.given_back == 5);
+    /* little health. 60: ours took 10. The game alone would leave 28 and then do nothing, as 28 - 32 is less than 0; or its script keeps 1 point */
+    game(); HP(JASON) = 60; used(); assert(HP(JASON) == 50); game_use(2, 0, 0); assert(HP(JASON) == 28);
+    game(); HP(JASON) = 60; used(); cut = 1; game_use(2, 0, 0); assert(HP(JASON) == 1);
+    game(); HP(JASON) = 90; used(); assert(HP(JASON) == 57); game_use(2, 0, 0); assert(HP(JASON) == 25);                                /* alone: 90, 58, 26 */
+    game(); HP(JASON) = 84; used(); assert(HP(JASON) == 51); HP(JASON) = 40; cut = 1; game_use(2, 0, 0); assert(HP(JASON) == 8);         /* 11 lost elsewhere: 73, 41, 9 */
+    game(); HP(JASON) = 40; used(); assert(HP(JASON) == 40); game_use(2, 0, 0); assert(HP(JASON) == 8 && S.g.back == 0 && S.g.left == 8);                  /* ours took nothing */
+    /* healed in between: our price is not given back above the full points */
+    game(); used(); HP(JASON) = 120; game_use(2, 0, 0); assert(HP(JASON) == 130 - 64); 
+    /* Adrenaline in between: its effect takes over; our price stays paid, unless it lets the baggie go too */
+    game(); used(); seconds(5); UI_FLAGS = 4; frames(20, 5); FACTOR(JASON) = 0.5f; BAR_ON = 1; script(JASON, 130); UI_FLAGS = 0; seconds(2);
+    assert(HP(JASON) == 130 && !S.g.took_at && S.e.by_game == 1 && S.e.why == BY_GAME && S.g.owing == 1); HP(JASON) = 97; used(); assert(HP(JASON) == 64 && S.e.given == 2);
+    game(); used(); seconds(5); UI_FLAGS = 4; frames(20, 5); takes(1); FACTOR(JASON) = 0.5f; frames(3, 5); assert(HP(JASON) == 98 && !S.g.owing && S.e.by_game == 1);
+    /* what is no price: a cigarette's draws, a heal, a lot or a little lost by a script, another ped, long after the use */
+    game(); used(); UI_FLAGS = 4; frames(3, 5); for (int i = 0; i < 9; i++) script(JASON, (int)HP(JASON) - 4); script(JASON, 100); script(JASON, 50); script(JASON, 40); assert(HP(JASON) == 40 && !S.g.took_at && S.e.until);
+    game(); used(); HP(LUCIA) = 130; { u64 a[7] = { ID[LUCIA], 9, 65 }; health_native(&(struct call){ a, 0, 0 }); } assert(HP(LUCIA) == 65 && HP(JASON) == 97 && !S.g.took_at);
+    { u64 a[7] = { 0, 0, 65 }; health_set(0, &(struct call){ a, 0, 0 }); unlock(0); } assert(!S.g.took_at);
+    game(); used(); seconds(3); HP(JASON) = 5; script(JASON, 1); assert(HP(JASON) == 1 && !S.g.took_at);
+    game(); record(0, 0x211952e8, 0x283bf6dd, 0, 0); used(); script(JASON, 90); assert(HP(JASON) == 90 && !S.g.took_at);
+    /* the script lets one go later, without a new use; its two prices far apart; both late, after ours for the second */
+    game(); used(); seconds(5); takes(1); assert(HP(JASON) == 98 && !S.g.owing && S.e.until && !S.e.by_game);
+    game(); used(); seconds(5); UI_FLAGS = 4; frames(20, 5); BAGGIES(JASON)--; takes(1); UI_FLAGS = 0; assert(HP(JASON) == 65); frames(79, 20); takes(1); assert(HP(JASON) == 66 && S.e.by_game == 1);
+    game(); used(); seconds(5); used(); assert(HP(JASON) == 64); takes(2); assert(HP(JASON) == 66 && !S.g.owing);
+    game(); used(); game_use(1, 0, 0); assert(S.g.owing == 1); seconds(4); UI_FLAGS = 4; frames(20, 5); takes(1); assert(HP(JASON) == 66 && !S.g.owing);
+    /* its price alone, the factor does not move; a game that gives it every time, its signs before the count falls; a ped that comes with a boost */
+    game(); UI_FLAGS = 4; frames(20, 5); BAGGIES(JASON)--; takes(1); frames(5, 5); assert(said("drain factor 1.000 to 1.000") && S.e.by_game == 1); seconds(3); assert(!S.e.given);
+    game(); game_use(1, 4, 0); assert(S.e.by_game == 1); FACTOR(JASON) = 1; seconds(5); used(); game_use(2, 4, 0); assert(S.e.by_game == 2 && S.e.given == 1);
+    game(); FACTOR(LUCIA) = 0.5f; PLAYER = P[LUCIA].ped; seconds(1); assert(!S.g.at);
+    game(); used(); seconds(40); takes(1); assert(HP(JASON) == 65 && !S.g.took_at); game(); takes(1); assert(HP(JASON) == 98 && !S.g.took_at);
+    /* another ped, a load, a death: nothing is owed any more */
+    game(); used(); PLAYER = P[LUCIA].ped; seconds(1); PLAYER = P[JASON].ped; seconds(1); assert(!S.g.owing); game_use(2, 0, 0); assert(HP(JASON) == 97 - 64);
+    game(); used(); HP(JASON) = 0; frames(2, 20); assert(!S.g.owing && !S.e.until && S.e.by_game == 0);
     /* tick is never called again: the drain ends by its time alone */
     game(); used(); TIMER += 29000; assert(near(drain(-1, P[JASON].stamina), -0.5f)); TIMER += 1000; assert(drain(-1, P[JASON].stamina) == -1.0f);
     /* the records: other numbers are taken as they are, wrong ones give nothing */
