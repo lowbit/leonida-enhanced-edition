@@ -150,7 +150,7 @@ static void fresh(void) {
 
 static void named_cases(void) {
     fresh(); SAY("three games, one load");
-    home(20000); assert(loads == 1 && pl.kind == OURS && told);
+    home(20000); assert(loads == 1 && pl.kind == OURS && told && !last_note[0]);   /* main.c says it */
     for (int i = 0; i < 3; i++) { game(60000, 1); assert(attached_this == PLAYER_OURS && with == PLAYER_OURS); home(20000); assert(!pl.game); }
     assert(loads == 1 && stops == 0);
     SAY("Leonida loaded again: the same player is kept"); leonida_starts(); home(5000); assert(loads == 1 && told && !stops);
@@ -158,6 +158,9 @@ static void named_cases(void) {
     SAY("in a game it is used"); pl.kind = OTHER_BUILD; leonida_starts(); game(60000, 1); assert(attached_this == PLAYER_OURS && loads == 2);
     SAY("switched off: it ends"); setting = 0; home(20000); assert(!pl.kind && loads == 2);
     SAY("off: nothing is started"); game(60000, 0); home(200000); assert(loads == 2);
+    SAY("on, off and on again on the home screen"); player_home_begin(0);
+    for (int i = 0; i < 3; i++) { setting = i != 1; for (int k = 0; k < 1500; k++) { player_home(); T += 20; } assert(pl.kind == (i == 1 ? NOBODY : OURS)); }
+    assert(loads == 4); setting = 0; home(20000); loads = 2; last_note[0] = 0;
     SAY("switched on in the game: ready after it, and said"); last_note[0] = 0; gta.from = T; gta.to = T + 30000; setting = 1; game(30000, 0);
     home(20000); assert(loads == 3 && strstr(last_note, "ready"));
 

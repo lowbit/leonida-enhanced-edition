@@ -116,9 +116,8 @@ static void attached(void) {
     assert(!strcmp(replies[1], "attached 5") && nreplies == 2);
     assert(g_nt == 4 && g_nf == 2 && g_paused && !writes);                       /* no mark, no ring: nothing written */
     char b[128] = ""; FILE *f = fopen(DIR_ "/folders.txt", "r"); assert(f && fgets(b, sizeof b, f) && !strcmp(b, "2\n")); fclose(f);
-    word(0x2C, 0x44415249u); word(0x40, 7);
 }
-static void no_ring(void) { assert(!writes && !g_ri_ring); ring_on(); listens = 1; }
+static void no_ring(void) { assert(!writes && !g_ri_ring); word(0x2C, 0x44415249u); word(0x40, 7); ring_on(); listens = 1; }
 static uint32_t heard_from;
 static void plays(void) {
     float gain; memcpy(&gain, g_now.state + 0x20, 4);
@@ -146,7 +145,7 @@ static void left(void) { assert(!g_nt && !g_game.pid); remove(DIR_ "/0.wav"); pu
 static void ends(void) { assert(g_nt == 1); }
 #define A(n, pid) "attach " #n " " #pid " 10000 20000 30000"
 static const struct step day[] = {
-    { 95, "hello", NULL }, { 1, NULL, first }, { 1, A(5, 41), NULL }, { 1, NULL, attached }, { 5, "resume", NULL }, { 5, NULL, no_ring },
+    { 95, "hello", NULL }, { 1, NULL, first }, { 1, A(5, 41), NULL }, { 1, NULL, attached }, { 0, "next", NULL }, { 0, "vol 40", NULL }, { 5, "resume", NULL }, { 5, NULL, no_ring },
     { 6, NULL, plays }, { 0, "folder 1", NULL }, { 1, NULL, folder1 }, { 0, A(5, 41), NULL }, { 20, NULL, away }, { 1, NULL, jumped }, { 0, "detach", leaves },
     { 1, NULL, quiet }, { 250, NULL, still }, { 0, A(6, 42), NULL }, { 1, NULL, second }, { 0, "resume", NULL }, { 30, NULL, crash }, { 4, "hello", NULL }, { 0.1, NULL, crashed },
     { 0, A(7, 43), NULL }, { 1, NULL, straight }, { 0, "resume", NULL }, { 30, A(8, 44), next_one }, { 1, NULL, third }, { 0, "detach", NULL },
