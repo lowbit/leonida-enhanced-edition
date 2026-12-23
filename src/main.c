@@ -33,8 +33,8 @@
 #ifndef BUILD_ID
 #define BUILD_ID "without a build number"
 #endif
-#if BAGGIE_ACTION
-#define BUILD_KIND "-anim"
+#if BAGGIE_REAL
+#define BUILD_KIND "-real"
 #else
 #define BUILD_KIND ""
 #endif

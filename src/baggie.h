@@ -4,10 +4,9 @@
 #define LEONIDA_BAGGIE_H
 #include "data_baggie.h"
 
-#if BAGGIE_ACTION
-#include <sys/stat.h>
-#include "data_baggie_anim.h"
-#define BG_LINES gBGA, N_LINES(gBGA)
+#if BAGGIE_REAL
+#include "data_baggie_real.h"
+#define BG_LINES gBGR, N_LINES(gBGR)
 #else
 #define BG_LINES gBG, N_LINES(gBG)
 #endif
@@ -21,11 +20,15 @@ struct bg_state {                                  /* baggie/baggie.c struct sta
     uint64_t inventory;
     int32_t count_before, count_after; uint32_t unseen, back;
     float own; uint32_t own_at, untold, use_at, owing; float paid[8]; uint32_t took_at, took, fresh, given_back, paying; float price_was, price_back, price_left;
-#if BAGGIE_ACTION
-    uint32_t item, action, key, moment, limit, now, move, asking, runs, since, stopped, stuck, started, refused, not_now, stops, ran;
+#if BAGGIE_REAL
+    uint32_t unused2[3], key, hold; uint64_t open; uint32_t start, asks, can, starts, started, put, at, used_at, used, phases, action, prop;
+    float hp_was, hp_low, factor_low; uint32_t was_at; float vitals[4]; uint32_t what[0x18];
 #endif
 };
-_Static_assert(offsetof(struct bg_state, until) == 0x30 && offsetof(struct bg_state, given) == 0x50 && sizeof(struct bg_state) == (BAGGIE_ACTION ? 0x148 : 0x108), "baggie.c struct state");
+_Static_assert(offsetof(struct bg_state, until) == 0x30 && offsetof(struct bg_state, given) == 0x50 && sizeof(struct bg_state) == (BAGGIE_REAL ? 0x1D0 : 0x108), "baggie.c struct state");
+#if BAGGIE_REAL
+_Static_assert(offsetof(struct bg_state, key) == 0x110 && offsetof(struct bg_state, what) == 0x170, "baggie.c struct trial");
+#endif
 static const char *const BG_WHY[] = { "?", "the time is up", "another character, a respawn or a loaded save", "the player died", "the game gives one itself" };
 static struct {                                    /* the game this belongs to; 1 = in, -1 = not possible (told); as last read */
     pid_t pid; int in; struct bg_state s;
@@ -88,52 +91,8 @@ static void bg_log(const struct bg_state *s, const struct bg_state *was) {
         lg("Coke Baggie: effect over (%s): stamina lost %.1f where the game took %.1f, drain factor in it %.3f; now the game's %.3f",
            BG_WHY[s->why < sizeof BG_WHY / sizeof BG_WHY[0] ? s->why : 0], s->lost, s->wanted, s->wanted > 0 ? s->lost / s->wanted : 1.0f, s->after);
 }
-#if BAGGIE_ACTION
-/* Whose action the player plays when he uses a baggie: `item` in his hand (the baggie has no model: nothing), the action the game picks by `key`,
-   the effect after `moment` ms. The first is meant for the players; until one has been chosen on the console each use takes the next, and
-   /data/leonida-ee/anim.txt with their numbers plays those one after another, no baggie needed. */
-static const struct { const char *name; uint32_t item, key, moment; } BG_ACTIONS[] = {
-    { "pills, empty hand",             BG_ITEM,     0x995F2F8D, 1300 },
-    { "vape, empty hand",              BG_ITEM,     0x731E643F, 1500 },
-    { "the baggie's own",              BG_ITEM,     0x51A934CE, 1500 },
-    { "Adrenaline, empty hand",        BG_ITEM,     0x515B8AA4, 1300 },
-    { "Energy Bar, empty hand",        BG_ITEM,     0x208050A0, 1500 },
-    { "pills, with Zombix",            0x2D06662E,  0x995F2F8D, 1300 },
-};
-#define BG_LIMIT_MS 7000
-#define BG_ACTION_AT(field) (g_base + BG_S + offsetof(struct bg_state, field))
-static struct { int pick, plays, put, n, at, wait; int list[32]; time_t file; } g_ba;   /* the next one, the last one asked for; it is in the game; the numbers of anim.txt, seconds until the next of them */
-static void bg_pick(int k) {
-    uint32_t v[5] = { BG_ACTIONS[k].item, 0, BG_ACTIONS[k].key, BG_ACTIONS[k].moment, BG_LIMIT_MS };
-    g_ba.put = !phys_rw(BG_ACTION_AT(item), v, sizeof v, 1);
-    if (g_ba.put) { g_ba.pick = k; lg("Coke Baggie: the next animation is %d, %s", k, BG_ACTIONS[k].name); }
-}
-static void bg_tries(void) {                       /* anim.txt */
-    struct stat st;
-    uint32_t now = 1;
-    if (!stat("/data/leonida-ee/anim.txt", &st) && st.st_mtime != g_ba.file) {
-        FILE *f = fopen("/data/leonida-ee/anim.txt", "r");
-        g_ba.file = st.st_mtime; g_ba.n = g_ba.at = g_ba.wait = 0;
-        for (int k; f && g_ba.n < 32 && fscanf(f, "%d", &k) == 1;) if (k >= 0 && k < (int)N_LINES(BG_ACTIONS)) g_ba.list[g_ba.n++] = k;
-        if (f) fclose(f);
-    }
-    if (g_ba.at >= g_ba.n || (g_ba.wait && --g_ba.wait)) return;
-    bg_pick(g_ba.list[g_ba.at]);
-    if (!g_ba.put || phys_rw(BG_ACTION_AT(now), &now, 4, 1)) return;
-    g_ba.at++; g_ba.wait = 12;
-}
-static void bg_actions(const struct bg_state *s, const struct bg_state *was) {
-    if (s->started != was->started || s->refused != was->refused) g_ba.plays = g_ba.pick;
-    const char *name = BG_ACTIONS[g_ba.plays].name;
-    if (s->started != was->started) lg("Coke Baggie: animation %d started, %s", g_ba.plays, name);
-    if (s->refused != was->refused) lg("Coke Baggie: animation %d, %s: the game says not now", g_ba.plays, name);
-    if (s->not_now != was->not_now) lg("Coke Baggie: no animation, he has another item in his hand%s", s->stuck ? " or one did not end" : "");
-    if (s->stops != was->stops) lg("Coke Baggie: animation %d told to end after %u ms", g_ba.plays, s->ran);
-    if (!s->runs && (was->runs || s->started != was->started)) lg("Coke Baggie: animation %d %s after %u ms", g_ba.plays, s->stuck ? "DID NOT END" : "over", s->ran);
-    if (!g_ba.put) bg_pick(0);
-    else if (s->uses != was->uses) bg_pick((g_ba.pick + 1) % (int)N_LINES(BG_ACTIONS));   /* taken by the use: the one after it is next */
-    if (!s->runs) bg_tries();
-}
+#if BAGGIE_REAL
+#include "baggie_real.h"
 #endif
 static void bg_not(const char *why) {
     g_bg.in = -1;
@@ -144,8 +103,8 @@ static void baggie_tick(void) {
     struct bg_state s;
     if (g_bg.pid != g_pid) {
         memset(&g_bg, 0, sizeof g_bg); g_bg.pid = g_pid;
-#if BAGGIE_ACTION
-        memset(&g_ba, 0, sizeof g_ba);
+#if BAGGIE_REAL
+        bg_real_new_game();
 #endif
     }
     if (g_bg.in < 0) return;
@@ -176,8 +135,8 @@ static void baggie_tick(void) {
                     s.uses, s.given, s.by_game, s.gone, s.unseen, s.back, s.unread ? ", its records were missing or not as expected" : "");
     }
     bg_log(&s, &g_bg.s);
-#if BAGGIE_ACTION
-    bg_actions(&s, &g_bg.s);
+#if BAGGIE_REAL
+    if (s.frames) bg_real(&s, &g_bg.s);
 #endif
     g_bg.s = s;
 }

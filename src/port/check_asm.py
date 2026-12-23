@@ -145,8 +145,8 @@ def check_asm(folder, compiled=False):
                 check_gyro(Path(tmp), header, link)
             if body(header, "gNC") is not None:
                 check_linked(Path(tmp), header, link, "undress", "gNC", ("guard_entry", "pad_entry", "tick", "script_capture", "script_capture"))
-            check_linked(Path(tmp), header, link, "baggie", "gBG", ("drain_entry", "tick", "health_entry"), "-DBAGGIE_ACTION=0")
-            check_linked(Path(tmp), header, link, "baggie", "gBGA", ("drain_entry", "tick", "health_entry"), "-DBAGGIE_ACTION=1")
+            check_linked(Path(tmp), header, link, "baggie", "gBG", ("drain_entry", "tick", "health_entry"), "-DBAGGIE_REAL=0")
+            check_linked(Path(tmp), header, link, "baggie", "gBGR", ("tick", "can_entry", "answered", "start_entry", "answered", "event_entry"), "-DBAGGIE_REAL=1")
             check_linked(Path(tmp), header, link, "bagpic", "gBP", ("draw_entry", "measure_entry", "wrap_entry"))
     print(f"assembly {Path(folder).name}: {checked + len(blobs)} outputs match embedded bytes")
 

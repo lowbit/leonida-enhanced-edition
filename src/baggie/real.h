@@ -1,0 +1,70 @@
+/* Only with BAGGIE_REAL, in place of effect.h: the game gives the effect itself, and we only make it possible and watch. The payload chooses the way
+ * (../baggie_real.h): another item's key (redirect.h), or a change of the game's item script, for which the script thread stands still here.
+ * What the game does is told to the payload: its answers, the event by which it reports a use to its script, health and drain factor. */
+#include "redirect.h"
+enum { OTHER_PED = 2, DIED, HOLD_TICKS = 160000000 };            /* HOLD_TICKS: about 0.1 s */
+
+static void began(void) {                                        /* a baggie is being used */
+    struct trial *t = &S.t;
+    t->at = TIMER ? TIMER : 1;
+    t->used = t->phases = 0;
+    t->hp = t->hp_low = t->was[1].hp;
+    S.e.before = t->factor_low = t->was[1].factor;
+}
+void asked(void *script_lock, struct call *c, u32 start) {       /* instead of the lock call of the two natives; start: 1 = the one that starts */
+    struct trial *t = &S.t;
+    lock(script_lock);
+    t->open = for_baggie(c) ? c : 0;
+    if (!t->open) return;
+    t->start = start;
+    if (start) { t->starts++; t->put = t->key ? t->key : OWN_KEY; }
+    else t->asks++;
+    if (t->key) with_key(c, t->what, t->key);
+}
+void answered(void *script_lock) {                               /* instead of the unlock both end with */
+    struct trial *t = &S.t;
+    if (t->open) {
+        u32 yes = *t->open->ret != 0;
+        t->open = 0;
+        if (t->start) { t->started = yes; if (yes) began(); }
+        else t->can = yes;
+    }
+    unlock(script_lock);
+}
+void event(const u8 *ped, u32 phase, const u8 *info) {           /* the game tells its scripts something about an item's action: {prop, action, item, .., +18 1 = used} */
+    struct trial *t = &S.t;
+    if (ped != PLAYER || AT(info, 0x10, u32) != BAGGIE) return;
+    const u8 *action = AT(info, 8, const u8 *);
+    t->phases |= 1u << (phase & 31);
+    if (phase != 2 || AT(info, 0x18, u32) != 1) return;
+    t->action = action ? AT(action, 8, u32) : 0;
+    t->prop = AT(info, 0, u64) != 0;
+    t->used_at = TIMER;
+    t->used++;
+}
+/* what baggie.c calls */
+static void effect_wanted(void) { if (!S.t.at || TIMER - S.t.at > 3000) began(); }   /* the count went down: a use without a start */
+static void effect_end(u32 why) { (void)why; S.t.at = S.t.was_at = 0; }
+static void game_forget(void) {}
+static void game_look(u32 ped) {
+    struct trial *t = &S.t;
+    float hp = AT(health_points(ped), 0x50, float), factor = own_factor(ped);
+    if (!t->was_at || TIMER - t->was_at >= 1000) {               /* was[1]: 1 to 2 s old, from before a use that is noticed only now */
+        t->was[1] = t->was_at ? t->was[0] : (struct vitals){ hp, factor };
+        t->was[0] = (struct vitals){ hp, factor };
+        t->was_at = TIMER;
+    }
+    if (!t->at) return;
+    if (hp < t->hp_low) t->hp_low = hp;
+    if (factor < t->factor_low) t->factor_low = factor;
+}
+static int effect_due(void) { return 0; }
+static u32 effect_step(u32 ped, u8 *health) {
+    (void)ped; (void)health;
+    if (S.t.hold != 1) return 0;
+    S.t.hold = 2;                                                /* here the script thread is in none of its script's code */
+    for (u64 from = CLOCK; S.t.hold == 2 && CLOCK - from < HOLD_TICKS;) __asm__ volatile("pause");
+    S.t.hold = 0;
+    return 0;
+}
+static void effect_natives(const u64 ped[2]) { (void)ped; }

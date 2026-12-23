@@ -6,7 +6,7 @@
  * loss smaller while the time runs. It is game time, so it stands still in a pause and ends by itself, also when tick() is
  * not called any more or the payload is gone. A slower drain the game had before
  * (Adrenaline) is not added to. */
-GAME u8 *factor_of(u32 ped), *stamina_of(u32 ped);
+GAME u8 *stamina_of(u32 ped);
 GAME void stamina_add(float points, u8 *stamina, u32 told);
 GAME void set_health(struct call *), show_bar(struct call *);    /* natives */
 GAME u8 *entity_of(const u64 handle[2]);
@@ -26,6 +26,18 @@ enum { MS_PER_UNIT = 1000 };
  * fits 42.5 / 9 cut to whole points. */
 static float health_meant(float value, const u8 *health) { return AT(health, 0x48, float) * value / 100.0f; }
 #define HEALTH_KEPT 50.0f                                        /* our own limit: below it the game counts a ped as wounded */
+
+GAME u8 *DATABASE;                                               /* the game's items and their effects */
+static const u8 *item_record(void) {                             /* the baggie in it, 0 = not there */
+    if (!DATABASE) return 0;
+    const u8 *at = AT(DATABASE, 0x58, const u8 *);               /* sorted by item, 0x68 bytes each */
+    u32 lo = 0, hi = AT(DATABASE, 0x60, u16);
+    while (lo < hi) {
+        u32 mid = (lo + hi) / 2;
+        if (AT(at + mid * 0x68, 0, u32) < BAGGIE) lo = mid + 1; else hi = mid;
+    }
+    return lo < AT(DATABASE, 0x60, u16) && AT(at + lo * 0x68, 0, u32) == BAGGIE ? at + lo * 0x68 : 0;
+}
 
 enum { STAMINA_REFILL = 0x657862A6, HEALTH_REFILL = 0x283BF6DD, SLOWER_DRAIN = 0x6791AA85 };   /* the types of an effect */
 static int effect_read(void) {                                   /* 1 = the records are there and make sense */
@@ -48,7 +60,6 @@ static int effect_read(void) {                                   /* 1 = the reco
     e->health = health;
     return 1;
 }
-static float own_factor(u32 ped) { u8 *c = factor_of(ped); return c ? AT(c, 0x38, float) : 1.0f; }   /* the game's */
 static int running(void) { u32 until = S.e.until; i32 left = (i32)(until - TIMER); return until && left > 0 && left <= (i32)S.e.ms; }
 
 float drain(float points, u8 *stamina) {                         /* the game changes a ped's stamina, below 0 = a loss; any thread */

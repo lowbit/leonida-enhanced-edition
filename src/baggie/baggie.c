@@ -2,10 +2,13 @@
  * does nothing else. A workaround in parts that know nothing of each other, each to be replaced by the real thing alone:
  *   notice.h   the player used a baggie
  *   effect.h   gives what the item's data say, and takes it back
- *   action.h   the player moves: only with BAGGIE_ACTION (../leonida.h), not seen on a console yet
- * Hooks (stub.asm): the lock call of native IS_PED_DEAD_OR_DYING (tick: script thread), the stamina function (drain),
+ * With BAGGIE_REAL (../leonida.h) real.h stands in place of effect.h: the game itself is brought to give it. Not seen on a console yet.
+ * Hooks (stub.asm): the lock call of native IS_PED_DEAD_OR_DYING (tick: script thread); for effect.h the stamina function (drain) and
  * the lock call of the native that sets an entity's health (health_set: scripts).
  */
+#ifndef BAGGIE_REAL
+#define BAGGIE_REAL 0
+#endif
 typedef unsigned char u8; typedef unsigned short u16; typedef unsigned int u32; typedef unsigned long long u64;
 typedef int i32; typedef long long i64;
 #define GAME extern __attribute__((visibility("hidden")))
@@ -15,9 +18,8 @@ typedef int i32; typedef long long i64;
 struct call { const u64 *args; u64 *ret; u32 flags; };           /* how a script calls a native */
 GAME void lock(void *), unlock(void *);
 GAME void handle_of(u8 *ped, u64 handle[2], u32 kind);           /* the handle scripts know a ped by */
-GAME u8 *health_of(u32 ped);
+GAME u8 *health_of(u32 ped), *factor_of(u32 ped);
 GAME u8 *PLAYER;                                                 /* the player's ped */
-GAME u8 *DATABASE;                                               /* the game's items and their effects */
 GAME u32 TIMER, UI_FLAGS;                                        /* TIMER: game time in ms */
 #ifndef CLOCK                                                    /* the host test has its own */
 #define CLOCK clock_ticks()
@@ -59,11 +61,16 @@ struct own {                                                     /* of effect.h:
     u32 asking;                                                  /* +44 the call is our own */
     float was, back, left;                                       /* +48 for the log: health before, points given back, health after */
 };
-#if BAGGIE_ACTION
-struct action {
-    volatile u32 item, action, key, moment, limit, now;          /* +00 which one, from the payload: action 0 = by the key; ms until the effect; longest ms; 1 = play it without a baggie */
-    u32 wanted, asking, runs, since, stopped, stuck;             /* +18 one is due; a native to call: 1 = start, 2 = stop; it runs, TIMER at its start and at its stop; 1 = it did not stop: no more */
-    u32 started, refused, not_now, stops, ran;                   /* +30 for the log; ran = ms so far */
+#if BAGGIE_REAL
+struct vitals { float hp, factor; };                             /* the player's health, the game's drain factor */
+struct trial {                                                   /* of real.h */
+    volatile u32 key, hold;                                      /* +00 from the payload: the key put in for the baggie's own, 0 = none; 1 = stand still, 2 = it does */
+    const struct call *open;                                     /* +08 the native that runs, asked for a baggie */
+    u32 start, asks, can, starts, started, put;                  /* +10 it is the one that starts; for the log: how often asked and the last answer, of both; the key of the last start */
+    u32 at, used_at, used, phases, action, prop;                 /* +28 TIMER at the use and at its event; events with an effect; a bit for each kind of event; of the event: the action, 1 = a thing in his hand */
+    float hp, hp_low, factor_low;                                /* +40 health before, the lowest since; the factor before is S.e.before */
+    u32 was_at; struct vitals was[2];                            /* +4C both a second ago and two */
+    u32 what[0x18];                                              /* +60 the struct for the native */
 };
 #endif
 struct state {
@@ -73,52 +80,42 @@ struct state {
     u8 *inventory;                                               /* of the ped at the last frame, 0 = none: the payload counts in it too */
     struct doubt d;
     struct own g;
-#if BAGGIE_ACTION
-    struct action a;
+#if BAGGIE_REAL
+    _Alignas(16) struct trial t;
 #endif
 };
 _Static_assert(__builtin_offsetof(struct state, n) == 0x10 && sizeof(struct notice) == 0x20 && sizeof(struct effect) == 0x68 &&
-               sizeof(struct state) == (BAGGIE_ACTION ? 0x148 : 0x108), "../baggie.h struct bg_state reads this");
+               sizeof(struct state) == (BAGGIE_REAL ? 0x1D0 : 0x108), "../baggie.h struct bg_state reads this");
+#if BAGGIE_REAL
+_Static_assert(__builtin_offsetof(struct state, t) == 0x110 && __builtin_offsetof(struct state, t.what) == 0x170, "the same");
+#endif
 GAME struct state S;
-
-static const u8 *item_record(void) {                             /* the baggie in it, 0 = not there */
-    if (!DATABASE) return 0;
-    const u8 *at = AT(DATABASE, 0x58, const u8 *);               /* sorted by item, 0x68 bytes each */
-    u32 lo = 0, hi = AT(DATABASE, 0x60, u16);
-    while (lo < hi) {
-        u32 mid = (lo + hi) / 2;
-        if (AT(at + mid * 0x68, 0, u32) < BAGGIE) lo = mid + 1; else hi = mid;
-    }
-    return lo < AT(DATABASE, 0x60, u16) && AT(at + lo * 0x68, 0, u32) == BAGGIE ? at + lo * 0x68 : 0;
-}
 
 static u8 *health_points(u32 ped) { u8 *part = health_of(ped); return part ? AT(AT(part, 0x20, u8 *), 0x68, u8 *) : 0; }
 
+static float own_factor(u32 ped) { u8 *c = factor_of(ped); return c ? AT(c, 0x38, float) : 1.0f; }   /* the game's */
+
 #include "notice.h"
-#include "effect.h"
-#if BAGGIE_ACTION
-#include "action.h"
+#if BAGGIE_REAL
+#include "real.h"
 #else
-static void action_forget(void) {}
-static void action_wanted(void) {}
-static u32 action_step(u32 ped) { (void)ped; return 0; }
-static void action_natives(const u64 ped[2]) { (void)ped; }
+#include "effect.h"
 #endif
 
 static u32 step(void) {                                          /* once a frame, script lock held; 1 = natives to call */
     u8 *ped = PLAYER;
     u32 id = ped ? AT(ped, 0x9C, u32) : 0;
     S.frames++;
-    if (id != S.ped) { effect_end(OTHER_PED); game_forget(); action_forget(); notice_forget(); S.d.before = -1; S.ped = id; }   /* a load, a respawn, the other character */
+    if (id != S.ped) { effect_end(OTHER_PED); game_forget(); notice_forget(); S.d.before = -1; S.ped = id; }   /* a load, a respawn, the other character */
     u8 *health = id ? health_points(id) : 0;
     if (!health) return 0;
-    if (AT(health, 0x50, float) < 1.0f) { effect_end(DIED); game_forget(); action_forget(); notice_forget(); S.d.before = -1; }
+    if (AT(health, 0x50, float) < 1.0f) { effect_end(DIED); game_forget(); notice_forget(); S.d.before = -1; }
     else {
         game_look(id);
-        if (noticed(id)) { effect_wanted(); action_wanted(); }
+        if (noticed(id)) effect_wanted();
     }
     if (effect_due() && !use_stands(id)) { S.d.back++; S.e.waits = 0; }
-    return action_step(id) | effect_step(id, health);
+    return effect_step(id, health);
 }
 void tick(void *script_lock) {                                   /* instead of the native's lock call */
     lock(script_lock);
@@ -129,6 +126,5 @@ void tick(void *script_lock) {                                   /* instead of t
     handle_of(PLAYER, ped, 2);
     unlock(script_lock);                                         /* natives take it themselves */
     effect_natives(ped);
-    action_natives(ped);
     lock(script_lock);
 }
