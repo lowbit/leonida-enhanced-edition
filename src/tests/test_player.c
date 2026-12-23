@@ -127,25 +127,32 @@ static FILE *f_fopen(const char *p, const char *m) {
 #define gettimeofday f_tod
 #define stat(p, s) f_stat(p, s)
 #define fopen f_fopen
+#include "quiet.c"
 #include "player.c"
 #undef stat
 #undef fopen
 void lg(const char *f, ...) { va_list a; if (!verbose) return; va_start(a, f); printf("%9.2f ", T / 1000.0); vprintf(f, a); puts(""); va_end(a); }
 void notify(const char *f, ...) { va_list a; va_start(a, f); vsnprintf(last_note, sizeof last_note, f, a); va_end(a); lg("NOTE %s", last_note); }
 
-/* ---- main.c and the core, as far as they use player.c */
+/* ---- main.c and the core, as far as they use player.c. test_home.c puts the update check into the same loop */
+#ifndef HOME_STEP
+#define HOME_STEP()     player_home(0)
+#define GAME_STARTS()
+#define LEONIDA_LOADED()
+#endif
 static int told, with, attached_this, after_game;
 static void leonida_starts(void) {
     memset(&g_home, 0, sizeof g_home); if (g_talk.s >= 0) f_close(g_talk.s);
     memset(&g_talk, 0, sizeof g_talk); g_talk.s = -1; g_with = 0;
     told = alive(gta.from, gta.to); with = after_game = 0;
+    LEONIDA_LOADED();
 }
 static void home(int64_t ms) {                               /* the game does not run: ms of waiting, or until it starts */
     player_home_begin(!told, after_game);
-    for (int64_t end = T + ms; T < end && !alive(gta.from, gta.to); T += 20) if (player_home()) told = 1;
+    for (int64_t end = T + ms; T < end && !alive(gta.from, gta.to); T += 20) if (HOME_STEP()) told = 1;
 }
 static void game(int64_t ms, int on) {                       /* GTA VI starts now and runs so long */
-    int l = loads; after_game = 1; gta.from = T; gta.to = T + ms; with = 0; attached_this = 0;
+    int l = loads; after_game = 1; GAME_STARTS(); gta.from = T; gta.to = T + ms; with = 0; attached_this = 0;
     for (int s = 0; T < gta.to; s++) {
         if (s == 15 && on) { with = player_attach(7, 1, 2, 3); attached_this = with; }
         if (with == PLAYER_OURS && player_gone()) with = 0;
@@ -171,34 +178,34 @@ static void named_cases(void) {
     SAY("switched off: it ends"); setting = 0; home(20000); assert(!pl.kind && loads == 2);
     SAY("off: nothing is started"); game(60000, 0); home(200000); assert(loads == 2);
     SAY("on, off and on again on the home screen"); player_home_begin(0, 0);
-    for (int i = 0; i < 3; i++) { setting = i != 1; for (int k = 0; k < 1500; k++) { player_home(); T += 20; } assert(pl.kind == (i == 1 ? NOBODY : OURS)); }
+    for (int i = 0; i < 3; i++) { setting = i != 1; for (int k = 0; k < 1500; k++) { player_home(0); T += 20; } assert(pl.kind == (i == 1 ? NOBODY : OURS)); }
     assert(loads == 4); setting = 0; home(20000); loads = 2; last_note[0] = 0;
     SAY("switched on in the game: ready after it, and said"); last_note[0] = 0; gta.from = T; gta.to = T + 30000; setting = 1; game(30000, 0);
     home(19000); assert(loads == 2); home(40000); assert(loads == 3 && strstr(last_note, "ready"));
 
     fresh(); SAY("no quiet: a new process every second: waits, says so once, goes on when it is over");
     player_home_begin(1, 0); int64_t t0 = T; int ready = 0;
-    while (T < t0 + 100000) { misc.from = T / 1000 * 1000; misc.to = T + 100000; ready |= player_home(); T += 20; assert(ready == (T - t0 > 61000) || T - t0 > 60000); }
+    while (T < t0 + 100000) { misc.from = T / 1000 * 1000; misc.to = T + 100000; ready |= player_home(0); T += 20; assert(ready == (T - t0 > 61000) || T - t0 > 60000); }
     assert(!loads && ready && strstr(last_note, "waits for a quiet moment")); last_note[0] = 0;
-    while (!last_note[0]) { player_home(); T += 20; } assert(loads == 1 && strstr(last_note, "is ready"));
+    while (!last_note[0]) { player_home(0); T += 20; } assert(loads == 1 && strstr(last_note, "is ready"));
     fresh(); SAY("switched on after ten minutes at home, another payload just started"); setting = 0; player_home_begin(1, 0);
-    for (int64_t e = T + 600000; T < e; T += 20) player_home();
-    setting = 1; misc.from = T - 200; misc.to = T + 100000; while (!loads) { player_home(); T += 20; } assert(T - misc.from < 7000);   /* 5 s: f_connect */
+    for (int64_t e = T + 600000; T < e; T += 20) player_home(0);
+    setting = 1; misc.from = T - 200; misc.to = T + 100000; while (!loads) { player_home(0); T += 20; } assert(T - misc.from < 7000);   /* 5 s: f_connect */
     fresh(); SAY("payloads of the autoload behind Leonida: 5 s after the last one"); misc.from = T + 3000; misc.to = T + 999999; t0 = T;
-    player_home_begin(1, 0); while (!loads) { player_home(); T += 20; } assert(T - t0 >= 8000 && T - t0 < 10000);
+    player_home_begin(1, 0); while (!loads) { player_home(0); T += 20; } assert(T - t0 >= 8000 && T - t0 < 10000);
     for (int64_t odd = 0; odd < 2; odd++) {
         fresh(); SAY("another game has been running: not before 20 s after its end"); other.from = T - 3600000 + odd; other.to = T + 90000; player_home_begin(1, 0); t0 = T;
-        for (ready = 0; !loads; T += 20) { ready |= player_home(); if (T == t0 + 80000) assert(ready && strstr(last_note, "Close it")); } assert(T - other.to >= 18900 && T - other.to < 23000);
+        for (ready = 0; !loads; T += 20) { ready |= player_home(0); if (T == t0 + 80000) assert(ready && strstr(last_note, "Close it")); } assert(T - other.to >= 18900 && T - other.to < 23000);
         home(10000); assert(pl.kind == OURS && strstr(last_note, "is ready"));
     }
     fresh(); SAY("off and on again: the wait is counted anew"); other.from = T - 9000; other.to = INT64_MAX; player_home_begin(1, 0); t0 = T;
-    while (T < t0 + 200000) { setting = T < t0 + 40000 || T > t0 + 150000; player_home(); T += 20; } assert(!loads && !last_note[0]);
-    while (T < t0 + 215000) { player_home(); T += 20; } assert(!loads && strstr(last_note, "Close it"));
+    while (T < t0 + 200000) { setting = T < t0 + 40000 || T > t0 + 150000; player_home(0); T += 20; } assert(!loads && !last_note[0]);
+    while (T < t0 + 215000) { player_home(0); T += 20; } assert(!loads && strstr(last_note, "Close it"));
     fresh(); SAY("a kept player ends at home: one new one, and said"); home(20000); leonida_starts(); player_home_begin(0, 0); last_note[0] = 0;
-    for (int i = 0; i < 3; i++) { for (int k = 0; k < 2000; k++) { player_home(); T += 20; } assert(loads == (i ? 2 : 1) && (i != 1 || strstr(last_note, "is ready"))); pl.kind = NOBODY; }
+    for (int i = 0; i < 3; i++) { for (int k = 0; k < 2000; k++) { player_home(0); T += 20; } assert(loads == (i ? 2 : 1) && (i != 1 || strstr(last_note, "is ready"))); pl.kind = NOBODY; }
     fresh(); SAY("YouTube, from which the jailbreak started, stays open: 30 s"); host.from = T - 12000; host.to = INT64_MAX; home(17000); assert(!loads); home(20000); assert(loads == 1 && pl.kind == OURS && told);
     fresh(); SAY("a loader that hangs: half a second"); loader_slow = 1; player_home_begin(1, 0); int64_t longest = 0;
-    for (int64_t e = T + 30000, was; T < e; T += 20) { was = T; player_home(); if (T - was > longest) longest = T - was; } assert(connects == 1 && longest == 500 && strstr(last_note, "did not start"));
+    for (int64_t e = T + 30000, was; T < e; T += 20) { was = T; player_home(0); if (T - was > longest) longest = T - was; } assert(connects == 1 && longest == 500 && strstr(last_note, "did not start"));
 
     fresh(); SAY("GTA VI before the player is ready: none in this game, then it is"); home(3000); assert(!loads && !told);
     game(60000, 1); assert(!attached_this && !loads); home(30000); assert(loads == 1 && told); game(60000, 1); assert(attached_this == PLAYER_OURS);
@@ -209,7 +216,7 @@ static void named_cases(void) {
     for (int s = 0; s < 90; s++) { if (s == 15) assert(player_attach(7, 1, 2, 3) == PLAYER_OURS); if (s == 30) pl.kind = NOBODY; if (s >= 15 && player_gone()) with = -1; T += 1000; }
     assert(with == -1 && loads == 1); after_game = 1; home(30000); assert(loads == 2 && pl.kind == OURS);
     SAY("it ends at home, again and again: one load a stay"); pl.kind = NOBODY; home(100000); assert(loads == 3); pl.kind = NOBODY;
-    for (int64_t e = T + 100000; T < e; T += 20) { player_home(); pl.kind = NOBODY; } assert(loads == 3 && strstr(last_note, "has ended"));
+    for (int64_t e = T + 100000; T < e; T += 20) { player_home(0); pl.kind = NOBODY; } assert(loads == 3 && strstr(last_note, "has ended"));
 
     fresh(); SAY("the loader takes it and nothing runs"); loader_eats = 1; home(100000); assert(loads == 1 && told && strstr(last_note, "did not start"));
     fresh(); SAY("no loader"); loader_up = 0; home(100000); assert(!loads && told && strstr(last_note, "did not start"));
@@ -223,15 +230,15 @@ static void named_cases(void) {
     fresh(); SAY("rest mode: deaf for a while, no second one, no message"); home(20000); last_note[0] = 0; pl.deaf_to = T + 12000; home(60000);
     assert(loads == 1 && !stops && !last_note[0]);
     SAY("the same in the stay it was loaded in"); fresh(); player_home_begin(1, 0);
-    for (int64_t e = T + 20000; T < e; T += 20) player_home();
-    T += 3600000; pl.deaf_to = T + 12000; last_note[0] = 0; for (int64_t e = T + 60000; T < e; T += 20) player_home();
+    for (int64_t e = T + 20000; T < e; T += 20) player_home(0);
+    T += 3600000; pl.deaf_to = T + 12000; last_note[0] = 0; for (int64_t e = T + 60000; T < e; T += 20) player_home(0);
     assert(loads == 1 && !stops && !last_note[0]);
     SAY("deaf when a game wants it: no Custom, and said at home that it is back"); gta.from = T; gta.to = T + 20000; T += 15000; pl.deaf_to = T + 6000;
     assert(player_attach(7, 1, 2, 3) == PLAYER_NONE); T += 5000; after_game = 1; told = 1; home(10000); assert(loads == 1 && strstr(last_note, "is ready"));
     SAY("deaf in a game"); gta.from = T; gta.to = T + 90000; assert(player_attach(7, 1, 2, 3)); pl.deaf_to = T + 40000;
     for (int s = 0; s < 80; s++) { assert(!player_gone()); T += 1000; }
     SAY("hangs for good"); gta.to = T; last_note[0] = 0; pl.deaf_to = INT64_MAX; home(60000); assert(loads == 1 && strstr(last_note, "does not answer"));
-    SAY("it answers after all: said too"); pl.deaf_to = 0; player_home_begin(0, 1); pl.deaf_to = T + 45000; for (int64_t e = T + 60000; T < e; T += 20) player_home();
+    SAY("it answers after all: said too"); pl.deaf_to = 0; player_home_begin(0, 1); pl.deaf_to = T + 45000; for (int64_t e = T + 60000; T < e; T += 20) player_home(0);
     assert(loads == 1 && strstr(last_note, "is ready"));
     SAY("Leonida was gone when the game closed"); fresh(); home(20000); pl.game = 1; leonida_starts(); home(5000); assert(!pl.game && loads == 1);
 }

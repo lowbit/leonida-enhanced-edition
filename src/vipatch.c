@@ -1392,6 +1392,14 @@ static int mm_set(int v) {
     return live_write(gMR, N_LINES(gMR), 1);
 }
 
+/* The row of update_check.c, which reads settings.txt itself at the next start of Leonida: here it is only kept. */
+static int up_get(void) {
+    int i = cfg_index("Update check");
+    check_value("Update check", CHECK_OK, "it asks on the home screen after the next start of Leonida, never in a game");
+    return i < 0 ? -1 : g_cfg[i];
+}
+static int up_set(int v) { (void)v; return 0; }
+
 struct orow {
     uint32_t title, val; const char *key, *name;
     const char *cfg[2];        /* settings.txt names: one = on / off; two = choices, value v turns cfg[v - 1] on */
@@ -1431,6 +1439,7 @@ static const struct orow OROWS[] = {
     { OWNTOG_TITLE_50, OWNTOG_VAL_50, "vip_menu_music", "Menu music",
       { "Menu music off", "Menu music radio" }, OR_MENU, mm_get, mm_set },
     { OWNTOG_TITLE_41, OWNTOG_VAL_41, "vip_hidden_settings", "Unlock hidden settings", { "Unlock hidden settings" }, NULL, NULL, NULL },
+    { OWNTOG_TITLE_53, OWNTOG_VAL_53, "vip_update_check", "Update check", { "Update check" }, NULL, up_get, up_set },
 };
 #define NOR (int)(sizeof OROWS / sizeof OROWS[0])
 static int g_or_last[NOR];                     /* value shown at the last tick; -1 = not seen yet (reset per game) */
@@ -1924,6 +1933,7 @@ static int patch_game(uint64_t base, int n) {
             lg("%s: not this launch (%s); title %s, region word 0x%x", g->name, g_uc_off, g_gta_title, w);
             continue;
         }
+        if (!strcmp(g->name, "Update check")) continue;      /* update_check.c: nothing to do in a game */
         if (!g->n) { lg("%s: later, done by the payload once the game has started (data, no code bytes)", g->name); later++; continue; }
         if (in_own(g)) { lg("%s: later, once the game has started (own memory block)", g->name); later++; continue; }
         if (st[i] == S_ORIG) st[i] = group_state(base, g);   /* re-check: an earlier patch may share these bytes */

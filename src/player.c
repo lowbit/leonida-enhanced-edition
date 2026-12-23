@@ -18,18 +18,11 @@
 #include <sys/time.h>
 #include "leonida.h"
 #include "player.h"
-#include "proc_list.h"
+#include "quiet.h"
 #include "vi_radio_elf.h"
 
 #define LOADER_PORT  9021
-#define QUIET_MS     5000                    /* no process on the console is younger, and Leonida has run for as long */
-#define CLOSED_MS    20000                   /* so long after GTA VI or another game was last there */
 #define TELL_MS      60000                   /* the wait for such a moment is said after this long. It goes on: nothing is loaded in a busy one */
-/* A process called eboot.bin is a game or an app. The console's own (NPXS...) do not count, nor one without a title ID: that of a game
-   can be read. YouTube is what the jailbreak starts from and can stay open: it counts only until it is this old. All other apps count,
-   because they look like a game from here. */
-#define HOST_TITLE   "PPSA01650"
-#define HOST_MS      30000
 #define ANSWER_MS    15000                   /* the time a new player has to answer */
 #define STOP_MS      10000                   /* the time a player that was told to end has for it */
 
@@ -74,25 +67,12 @@ static void hello(void) {
 }
 
 /* ------------------------------------------------------------ the console's processes */
-static int is_player(const struct kinfo_proc *ki, void *arg) { (void)arg; return !strcmp(ki->ki_comm, PLAYER_NAME); }
-static int named(void) { return proc_each(is_player, NULL) == 1; }
+static int named(void) { return console_runs(PLAYER_NAME); }
 static int lock_held(void) {                 /* also by a player of 2.1.1 or before, or another mod's */
     int s = socket(AF_INET, SOCK_DGRAM, 0); if (s < 0) return 0;
     struct sockaddr_in a = local(PLAYER_LOCK_PORT);
     int held = bind(s, (struct sockaddr *)&a, sizeof a) != 0;
     close(s); return held;
-}
-struct ages { struct timeval now; int64_t any; int host; char game[16]; };   /* the youngest process in ms; YouTube has just
-                                                started; a game that runs, "" = none */
-static int look_at(const struct kinfo_proc *ki, void *arg) {
-    struct ages *a = arg; char title[16];
-    int64_t age = (int64_t)(a->now.tv_sec - ki->ki_start.tv_sec) * 1000 + (a->now.tv_usec - ki->ki_start.tv_usec) / 1000;
-    int known = ki->ki_start.tv_sec && age >= 0;           /* no start time, or the clock was set since */
-    if (known && age < a->any) a->any = age;
-    if (strncmp(ki->ki_comm, "eboot.bin", 9) || title_of(ki->ki_pid, title) || !strncmp(title, "NPXS", 4)) return 0;
-    if (strcmp(title, HOST_TITLE)) memcpy(a->game, title, 10);
-    else if (known && age < HOST_MS) a->host = 1;
-    return 0;
 }
 
 /* ------------------------------------------------------------ the home screen */
@@ -176,7 +156,7 @@ static void stop_player(const char *why) {
     lg("Radio player: told to end: %s", why);
     player_cmd("stop");
 }
-int player_home(void) {
+int player_home(int busy) {
     hear();
     int64_t now = now_ms();
     if (now < g_home.next) return g_home.done;
@@ -219,21 +199,19 @@ int player_home(void) {
     if (g_home.loaded && g_home.answered) return fail("has ended", "it has ended");
     if (g_home.loaded) return now - g_home.loaded < ANSWER_MS ? 0 : fail("did not start", "it was sent to the loader, but does not run");
     if (!g_home.asked) { g_home.asked = now; g_home.done = 0; }
-    struct ages a = { .any = INT64_MAX };
-    gettimeofday(&a.now, NULL);
-    int blind = proc_each(look_at, &a) < 0;
-    if (a.game[0]) g_home.free_at = now + CLOSED_MS;       /* not while one runs, and not right after it */
-    if (blind || a.host || a.any < QUIET_MS || now < g_home.free_at) {
+    struct look l; int is = console_look(&l);
+    if (is == APP_OPEN) g_home.free_at = now + CLOSED_MS;  /* not while one runs, and not right after it */
+    if (busy || is != QUIET || now < g_home.free_at) {
         if (now - g_home.asked < TELL_MS || g_home.done) return g_home.done;
         lg("Radio player: not started yet, no quiet moment for %d s: %s%s, the youngest process is %lld ms old", TELL_MS / 1000,
-           a.game[0] ? "open: " : "no game or app is open", a.game, (long long)a.any);
-        notify(a.game[0] ? "Custom radio waits until the game or app that is open is closed. Close it and wait for the message that Custom radio is ready."
+           l.app[0] ? "open: " : "no game or app is open", l.app, (long long)l.youngest);
+        notify(l.app[0] ? "Custom radio waits until the game or app that is open is closed. Close it and wait for the message that Custom radio is ready."
                          : "Custom radio waits for a quiet moment to start its player. There is a message when it is ready.");
         g_home.first = 0;
         return done();
     }
     lg("Radio player: started now: Custom radio is on, no player and no game runs, %lld s on the home screen, the youngest process is %lld ms old",
-       (long long)(now - g_home.begin) / 1000, (long long)(a.any == INT64_MAX ? -1 : a.any));
+       (long long)(now - g_home.begin) / 1000, (long long)(l.youngest == INT64_MAX ? -1 : l.youngest));
     g_home.loaded = now; g_home.answered = 0;
     return load_player() ? fail("did not start", "the loader did not take it") : 0;
 }

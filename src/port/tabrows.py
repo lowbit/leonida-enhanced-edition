@@ -147,6 +147,8 @@ ROWS = [
      "The game's hidden settings and this LEONIDA tab. Off: both are gone from the next game start (Custom Radio on "
      "keeps the tab). To get them back, set Unlock hidden settings=1 in /data/leonida-ee/settings.txt.",
      "system", 0x3DD, 0),
+    (53, "vip_update_check", "Update Check",
+     "Tells you after the jailbreak when a newer Leonida is out. It only looks, it installs nothing.", "system", 0x3DC, 0),
     # Not settings: 0 in every new game (src/world_rows.h).
     (46, "vip_weather", "Weather",
      "0 = the game's weather. 1 Sunny, 2 Clear, 3 Scattered clouds, 4 Clouds, 5 Overcast, 6 Haze, 7 Misty, 8 Fog, "
@@ -183,6 +185,7 @@ NEEDS = {
     "vip_custom_radio": "HAS_RADIO gCRG", "vip_radio_vol": "HAS_RADIO gCRG", "vip_menu_music": "gMM gMR",
     "vip_skip_logos": "g5", "vip_close_game_fix": "gX", "vip_rp_vibration": "gRPV", "vip_allow_recording": "gAR",
     "vip_store_notice": "gSN", "vip_hidden_settings": "g_names",
+    "vip_update_check": "",
 }
 
 

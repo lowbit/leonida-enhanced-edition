@@ -26,6 +26,7 @@
 #include "phys_mem.h"
 #include "player.h"
 #include "proc_list.h"
+#include "update_check.h"
 
 #define LOCK_PORT 47991
 /* The build's number: the first digits of the SHA-256 over its sources, given by the Makefile. */
@@ -187,8 +188,10 @@ static pid_t wait_game(int *ready_told, int after_game) {
     player_home_begin(!*ready_told, after_game);
     for (;;) {
         pid_t pid = find_gta();
-        if (pid > 0) return pid;
-        if (player_home() && !*ready_told) { notify("ready. Start GTA VI now."); *ready_told = 1; }
+        if (pid > 0) { update_away(); return pid; }
+        int settled = player_home(update_asking());      /* one thing at a time: no player is loaded while the question is under way, */
+        if (settled && !*ready_told) { notify("ready. Start GTA VI now."); *ready_told = 1; }
+        update_home(!settled);                           /* and no question while the player is being started */
         usleep(20000);
     }
 }

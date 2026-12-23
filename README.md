@@ -56,6 +56,14 @@ Updating while GTA VI runs: restart the game, or parts of the old version stay i
 - Do not run HQ Cash Control together with Cash Steps: both would step the amount.
 - Log: `/data/leonida-ee/payload.log`. The five logs before it are `payload.log.1` to `payload.log.5`.
 
+## Update check
+
+Each time Leonida is loaded, it asks GitHub on the home screen for the number of the newest release. If that is newer than yours, a
+notification says so. Without a connection nothing happens. The Update Check row in **Settings > LEONIDA** switches it off, from the
+next time Leonida is loaded.
+
+Leonida never sends anything about you, your saves or your game. The only thing it looks up is whether GitHub has a newer version.
+
 ## GTA VI 01.002.001
 
 This is a test version. Back up your save first. If something is wrong, please open an issue and add the log.
@@ -103,6 +111,7 @@ This is a test version. Back up your save first. If something is wrong, please o
 | No Vignette, No lens flare, No Bloom | off | Picture options, switched live in the tab. | Yes |
 | No Dark Edges, No depth of field, No Motion Blur, No Camera Shake | off | Picture options, switched live in the tab. The blur behind the radio wheel stays. | Yes |
 | Skip intro logos | off | Skips the Rockstar logo movie. | Yes |
+| Update Check | on | Says after the jailbreak when a newer Leonida is out. It only looks, it installs nothing. See [Update check](#update-check). | Not yet |
 | No criminal profile | off | Crimes no longer push your criminal profile below zero. A bad reputation is set back to zero when a save loads, and the next save keeps that for good. A good one can still drop to zero. | Yes |
 | Gore Dead Bodies | off | Limbs can still be shot off long after someone died. The game stops that after 10 seconds. | Yes |
 | Dismemberment | 0 | Chance in percent that a bullet takes a limb or the head off. 0 = the game's own chance, 100 = every hit. | Yes (at 100) |
