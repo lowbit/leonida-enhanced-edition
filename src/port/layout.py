@@ -6,7 +6,10 @@ Use - for OLD_PATCHES_H to read the source from git show v1.2.0:src/patches.h.
 v1.2.0 ran on 01.002.001. Its tab (records, code and sites in g_names) is the source for every version: our own places
 move to PLACES, what points into the game stays for 01.002.001 and goes through GAME for 01.003.001, and tabrows.py adds
 the rows, texts and labels of 2.0.0 and later. --write puts the result into the header (comments and the order of its
-code lines stay) and then verifies it; --verify compares every line of g_names, and the row defines.
+code lines stay) and then verifies it; --verify compares every line of g_names, its list of pointers, and the row defines.
+
+The records hold pointers, written for an eboot at BASE. The console picks another base at each start from firmware 14.00
+on, so g_names_ptrs lists every one of them and tab_base.h moves them along. The code holds no address, only distances.
 
 A version's folder leaves a row out with one line in any of its headers, `#define NO_ROW_<key> 1`, the key as in
 tabrows.NEEDS. A row that is in the tab although its patch lines are not is named here, and refused when the version is
@@ -26,9 +29,10 @@ sys.path.insert(0, str(HERE.parent))
 from check_caves import check, load_map
 import tabrows
 
-BASE = 0x400000
+BASE = tabrows.BASE
 OWNER = "Unlock hidden settings"
 LINE = re.compile(r'\{(0x[\da-f]+),\s*(\d+),\s*"([\da-f]+)",\s*"([\da-f]+)"\}')
+POINTERS = re.compile(r"^static const uint32_t g_names_ptrs\[\] = \{\n(.*?)\};\n", re.M | re.S)
 DEFINE = re.compile(r'^(#define OWNTOG_(?:TITLE|VAL)_\d+\s+)0x([A-F0-9]+)u', re.M)
 # Hash the 57 source records, not line numbers or the other features in 1.2.0's patches.h.
 ORIGINAL = "0fc9b367a509044682f51cc785b0b0768d98ad52117f4306d305bfbd98b0ef1d"
@@ -196,7 +200,7 @@ def relocate_code(lines, version):
 
 
 def relocate(source, sites, folder):
-    """The expected g_names lines (tab data, code) and row defines of the version in folder."""
+    """The expected g_names lines (tab data, code), pointers and row defines of the version in folder."""
     version, text = folder.name, "\n".join(p.read_text(encoding="utf-8") for p in sorted(folder.glob("*.h")))
     places = PLACES[version]
     reservations, errors = load_map(folder)
@@ -204,6 +208,7 @@ def relocate(source, sites, folder):
 
     refs = references(sites)
     slots = pointer_slots(data)
+    pointers = {move(at, places) for at in slots}
     false_matches = {0x9ECA428, 0x9ECA548, 0x9ECA6D8, 0x9ECA7E8, 0x9ECB180}
     if refs.keys() != slots | false_matches:
         raise ValueError("scan does not match the v1.2.0 tab fields")
@@ -243,7 +248,8 @@ def relocate(source, sites, folder):
         raise ValueError("expected the v1.2.0 title and value defines")
     data = {move(addr, places): buf for addr, buf in data.items()}
     left_out = set(re.findall(r"^#define NO_ROW_(\w+) 1\b", text, re.M))
-    defines += tabrows.extend(data, places.values, move(OLD_LIST, places), left_out, tabrows.TEXTS.get(version, {}))
+    defines += tabrows.extend(data, pointers, places.values, move(OLD_LIST, places), left_out, tabrows.TEXTS.get(version, {}))
+    check_pointers(data, pointers)
     code = relocate_code(other, version)
     for addr, buf in [*data.items(), *code.items()]:
         if addr >= min(places.inert, 0xE800000):   # the sites are in the game
@@ -263,7 +269,22 @@ def relocate(source, sites, folder):
               and (out := [n for n in needs.split() if re.search(rf"\b{n}\[\] = LEFT_OUT;|^#define {n} 0\b", text, re.M)])]
     if absent and re.search(r"^#define GAME_READY\s+1\b", text, re.M):
         raise ValueError(f"{version} is ready, but rows of its tab have no code: {'; '.join(absent)}")
-    return data, code, sorted(defines), absent, len(tabrows.NEEDS) - len(left_out)
+    return data, code, sorted(pointers), sorted(defines), absent, len(tabrows.NEEDS) - len(left_out)
+
+
+def check_pointers(data, pointers):
+    """Every listed word is an address, and every word that could be one is listed or a key of the label list."""
+    count = struct.unpack_from("<Q", data[tabrows.LABELS])[0]
+    keys = {tabrows.LABELS + 8 + 16 * i for i in range(count)}
+    could_be = {addr + o for addr, buf in data.items() for o in range(0, len(buf) - 7, 8)
+                if BASE <= struct.unpack_from("<Q", buf, o)[0] < BASE + 0xE840000}
+    if not pointers <= could_be or could_be - pointers - keys:
+        raise ValueError(f"tab pointers: {sorted(map(hex, pointers ^ (could_be - keys)))}")
+
+
+def pointer_list(pointers):
+    """The body of g_names_ptrs."""
+    return "".join("  " + " ".join(f"{a:#x}," for a in pointers[i:i + 12]) + "\n" for i in range(0, len(pointers), 12))
 
 
 def g_names(header):
@@ -272,7 +293,7 @@ def g_names(header):
     return start, header.index("};", start)
 
 
-def verify(header, data, code, defines):
+def verify(header, data, code, pointers, defines):
     start, stop = g_names(header)
     zero = {a: "00" * len(b) for a, b in data.items()}
     zero |= {a: "00" * len(b) for a, b in code.items() if a >= 0xE800000}
@@ -283,6 +304,9 @@ def verify(header, data, code, defines):
     if len(got) != header[start:stop].count("{0x") or len(got) != len(want) or dict(got) != want:
         wrong = sorted({a for a, _ in set(got) ^ set(want.items())})
         raise SystemExit(f"tab: these lines are not what 1.2.0's tab and tabrows.py give: {', '.join(map(hex, wrong)) or 'one twice'}")
+    listed = POINTERS.search(header)
+    if not listed or listed[1] != pointer_list(pointers):
+        raise SystemExit("tab: g_names_ptrs is not the list of the tab's pointers")
     if sorted(DEFINE.findall(header)) != defines:
         raise SystemExit("tab: the row defines are not what 1.2.0's tab and tabrows.py give")
 
@@ -290,8 +314,8 @@ def verify(header, data, code, defines):
 TAB_NOTE = "LEONIDA tab data (tab 1, own rows): v1.2.0 port + 2.0.0 rows, written by src/port/layout.py --write"
 
 
-def write(header, data, code, defines):
-    """The header with its tab records, tab code and row defines replaced by the expected ones. The records go first in
+def write(header, data, code, pointers, defines):
+    """The header with its tab records, tab code, list of pointers and row defines replaced by the expected ones. The records go first in
     g_names: data before the code and sites that read it. The code lines have to be there, with the game's own bytes."""
     start, stop = g_names(header)
     note = f"  /* {TAB_NOTE} */"
@@ -305,6 +329,7 @@ def write(header, data, code, defines):
         keep.append(line)
     records = [f'  {{{a:#x}, {len(b)}, "{"00" * len(b)}", "{b.hex()}"}},' for a, b in sorted(data.items(), key=lambda r: f"{r[0]:#x}")]
     out = header[:start] + "\n".join(["", note, *records, *keep]) + header[stop:]
+    out = POINTERS.sub(f"static const uint32_t g_names_ptrs[] = {{\n{pointer_list(pointers)}}};\n", out)
     missing = []
     for prefix, value in defines:
         out, n = re.subn(rf"^{re.escape(prefix)}0x[0-9A-F]+u", f"{prefix}0x{value}u", out, flags=re.M)
@@ -327,11 +352,11 @@ if __name__ == "__main__":
     args = parser.parse_args()
     source = sys.stdin.read() if args.old_patches == Path("-") else args.old_patches.read_text(encoding="utf-8")
     path = (args.write or args.verify).resolve()
-    data, code, defines, absent, rows = relocate(source, args.sites, path.parent)
+    data, code, pointers, defines, absent, rows = relocate(source, args.sites, path.parent)
     if args.write:
-        path.write_text(write(path.read_text(encoding="utf-8"), data, code, defines), encoding="utf-8", newline="\n")
-    verify(path.read_text(encoding="utf-8"), data, code, defines)
+        path.write_text(write(path.read_text(encoding="utf-8"), data, code, pointers, defines), encoding="utf-8", newline="\n")
+    verify(path.read_text(encoding="utf-8"), data, code, pointers, defines)
     if absent:
         print(f"{path.parent.name}: rows whose code is still missing: {'; '.join(absent)}")
-    print(f"{path.parent.name} tab: {len(data)} records and {len(code)} code lines as built from v1.2.0, {rows} rows, "
+    print(f"{path.parent.name} tab: {len(data)} records with {len(pointers)} pointers and {len(code)} code lines as built from v1.2.0, {rows} rows, "
           f"{len(defines)} defines")

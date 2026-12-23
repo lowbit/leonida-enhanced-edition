@@ -99,11 +99,17 @@ binutils matching the project build image.
 ```sh
 python3 -B src/check_caves.py --report
 python3 -B src/port/check_asm.py --compiled
+python3 -B src/port/check_base.py
 bash src/tests/run.sh
 ```
 
-All three take every version, or the folders given (`src/game/01.003.001`). A test for a part a version leaves out is
+All of them take every version, or the folders given (`src/game/01.003.001`). A test for a part a version leaves out is
 skipped there.
+
+`check_base.py` makes sure that nothing depends on where the console loads the game: up to firmware 13.60 that is always
+0x400000, from 14.00 on another place at each start. Code may hold distances only. The tab's tables do hold pointers;
+`g_names_ptrs` in `data_tab.h` lists them, and [tab_base.h](../tab_base.h) moves them to where the game is. A new pointer in the
+tab gets into that list by `layout.py --write`. Anything else that looks like an address stops the build. It needs objdump.
 
 For a comparison with the game itself, supply the unpacked eboots. **This is a fixed step before every release**: `make` and
 GitHub cannot see wrong original bytes. The layout check needs the original scan of the 1.2.0
@@ -123,7 +129,7 @@ the hooks cave_guard.h takes out the same way. Add a
 group to its `LIVE` table when a row starts switching it live.
 
 After a change to the rows in `tabrows.py`, the same command with `--write` instead of `--verify`
-puts the tab data, the tab's code lines and the row defines into that file and then verifies them.
+puts the tab data, the list of its pointers, the tab's code lines and the row defines into that file and then verifies them.
 
 `test_game_build` compares every original byte of a version's patch lines with that version's file and expects zeros for lines
 in free places; only the running game can confirm those. It also shows that each file is taken for its own version and

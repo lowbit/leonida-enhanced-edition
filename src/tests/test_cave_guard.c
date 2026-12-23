@@ -32,6 +32,10 @@ static int hexb(const char *h, uint8_t *o, int max) {
     while (h[0] && h[1] && n < max && sscanf(h, "%2x", &v) == 1) { o[n++] = (uint8_t)v; h += 2; }
     return n;
 }
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+#include "tab_base.h"
+#pragma GCC diagnostic pop
 static int group_state(uint64_t base, const struct pgroup *g) {
     int orig = 0, done = 0;
     (void)base;

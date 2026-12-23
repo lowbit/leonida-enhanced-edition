@@ -17,7 +17,7 @@ u64 make_image(u64 a, u64 b, u64 *size, u64 c, u64 d, u64 e) { assert(a == 1 && 
 u64 make_texture(u64 i, u64 m) { assert(i == (u64)image && m == (u64)manager && !AT(m, 0x48, u64)); textures++; return (u64)ui; }
 
 #include "data_bagpic.h"
-static pid_t g_pid = 1; static uint64_t g_base = 0x400000, g_cr3 = 5; static int g_own = 1, wanted = 1, g_cfg[2]; static char logged[16384], checked[256];
+static pid_t g_pid = 1; static uint64_t g_base = 0x119d8000, g_cr3 = 5; static int g_own = 1, wanted = 1, g_cfg[2]; static char logged[16384], checked[256];
 static int live, writes, filled, bad_texture, write_fails, gone;
 static const unsigned char BAGPIC_RGBA[65536] = { 7 };
 enum { CHECK_WRONG, CHECK_OK, CHECK_WAITS };

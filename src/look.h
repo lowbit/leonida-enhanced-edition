@@ -11,20 +11,20 @@ static const struct { const char *name; const struct pline *l; int n; } LOOK_MOR
 };
 #define N_GROUPS (int)(sizeof GROUPS / sizeof GROUPS[0])
 #define NMORE (int)(sizeof LOOK_MORE / sizeof LOOK_MORE[0])
-static int line_of_ours(const struct pline *l, const uint8_t *cur) {   /* another option's bytes for the same place */
+static int line_of_ours(uint64_t base, const struct pline *l, const uint8_t *cur) {   /* another option's bytes for the same place */
     static uint8_t b[2048];
     for (int i = 0; i < N_GROUPS + NMORE; i++) {
         const struct pline *o = i < N_GROUPS ? GROUPS[i].l : LOOK_MORE[i - N_GROUPS].l;
         int n = i < N_GROUPS ? GROUPS[i].n : LOOK_MORE[i - N_GROUPS].n;
         for (int k = 0; k < n; k++)
-            if (o[k].rva == l->rva && o[k].n == l->n && hexb(o[k].new_, b, sizeof b) == (int)l->n && !memcmp(b, cur, l->n)) return 1;
+            if (o[k].rva == l->rva && o[k].n == l->n && line_new(base, &o[k], b, sizeof b) == (int)l->n && !memcmp(b, cur, l->n)) return 1;
     }
     return 0;
 }
 static int line_look(uint64_t base, const struct pline *group, const struct pline *l, uint8_t *cur) {
     static uint8_t b[2048];
     if (phys_rw(base + l->rva, cur, l->n, 0)) return L_UNREAD;
-    hexb(l->new_, b, sizeof b);
+    line_new(base, l, b, sizeof b);
     if (!memcmp(cur, b, l->n)) return L_OURS;
     hexb(l->orig, b, sizeof b);
     if (!memcmp(cur, b, l->n)) return L_GAME;
@@ -32,14 +32,14 @@ static int line_look(uint64_t base, const struct pline *group, const struct plin
     if (group == gGY && l == gGY) return L_OURS;                                       /* constants, set by gy_tick */
     if (group == gCRG && track_moved_on(l, cur)) return L_OURS;
     if (group == g_names) {
-        hexb(l->new_, b, sizeof b);
-        if (tab_obj_ours(l, cur, b)) return L_OURS;
+        line_new(base, l, b, sizeof b);
+        if (tab_obj_ours(base, l, cur, b)) return L_OURS;
 #if HAS_RADIO
         int capture, icon;
         if (l->rva == CAP_SITE && !names_site_read(base, &capture, &icon)) return L_OURS;   /* the radio borrows it */
 #endif
     }
-    return line_of_ours(l, cur) ? L_SHARED : L_OTHER;
+    return line_of_ours(base, l, cur) ? L_SHARED : L_OTHER;
 }
 
 /* ---- before the first write: every place of every option, on or off. Only for a version we cannot run ourselves.
@@ -254,7 +254,7 @@ static void ck_line(void) {
     int on = ck_wanted(g_ck.i), s = line_look(g_base, g->l, l, cur);
     if (!on && (s == L_OURS || s == L_SHARED) && (line_is_cave(l) || s == L_SHARED || off_line_stays(g->l, g_ck.k))) s = L_GAME;
     if (!g_own && l->rva >= OWN_RVA && !on) s = L_GAME;        /* no block, nothing in it */
-    if (on && s == L_OURS && l->rva == UW_CAVE && (hexb(l->new_, b, sizeof b), memcmp(cur, b, l->n))) s = L_OTHER;   /* another aspect */
+    if (on && s == L_OURS && l->rva == UW_CAVE && (line_new(g_base, l, b, sizeof b), memcmp(cur, b, l->n))) s = L_OTHER;   /* another aspect */
     g_ck.in_block |= l->rva >= OWN_RVA;
     g_ck.ours += s == L_OURS; g_ck.game += s == L_GAME; g_ck.other += s != L_OURS && s != L_GAME;
     if (!g_ck.at && s != (on ? L_OURS : L_GAME)) g_ck.at = l->rva;

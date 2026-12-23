@@ -32,7 +32,7 @@ static int names_site_set(uint64_t base, int capture, int icon) {
         uint8_t want[128], cur[128];
         const struct pline *l = &g_names[i];
         if (l->rva != NAMES_CODE) continue;
-        if (l->n > sizeof want || hexb(l->new_, want, sizeof want) != (int)l->n || phys_rw(base + l->rva, cur, l->n, 0) ||
+        if (l->n > sizeof want || line_new(base, l, want, sizeof want) != (int)l->n || phys_rw(base + l->rva, cur, l->n, 0) ||
             memcmp(cur, want, l->n)) return -1;
         if (icon && phys_rw(base + RI_ICONNEXT, &next, 8, 1)) return -1;
         return phys_rw(base + CAP_SITE, (void *)(uintptr_t)site, 8, 1);

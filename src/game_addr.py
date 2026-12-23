@@ -22,6 +22,7 @@ TIDY_LINE = re.compile(r'\{0x[0-9a-f]+,\s*\d+,\s*"[0-9a-f]+",\s*"[0-9a-f]+"\}') 
 WINDOWS = re.compile(r"\bstruct\s+game_window\s+\w+\s*\[\w*\]\s*=\s*\{(.*?)\}\s*;", re.S)
 WINDOW = re.compile(r"\{\s*(0[xX][0-9A-Fa-f]+|\d+)[uUlL]*\s*,\s*\{[^}]*\}\s*\}")
 BYTES = re.compile(r"\buint8_t\s+\w+\s*\[\w*\]\s*=\s*\{([^}]*)\}")
+POINTERS = re.compile(r"\bstatic const uint32_t g_names_ptrs\[\] = \{((?:\s*0x[0-9a-f]+,)+)\s*\};")   # check_base.py reads it
 LITERAL = re.compile(r"(?<![\w.])\d[\w.]*")
 NUMBER = re.compile(r"(?:0[xX][0-9A-Fa-f]+|\d+)")
 SAME = "same in every version"
@@ -134,6 +135,7 @@ def numbers(folder, errs):
         for m in header.take(BYTES):
             if any((plain(b) or 0) > 0xFF or b.strip() and plain(b) is None for b in m[1].split(",")):
                 errs.append(f"{label}:{header.line(m.start())}: only bytes in a byte array")
+        header.take(POINTERS)
         header.take(re.compile(r'"[^"\n]*"'))
         for m in header.take(LITERAL):
             errs.append(f"{label}:{header.line(m.start())}: {m[0]}: a number here is a #define, a value in an enum or a patch line")
