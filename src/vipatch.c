@@ -121,30 +121,8 @@ static int hexb(const char *h, uint8_t *o, int max) {
     while (h[0] && h[1] && n < max && sscanf(h, "%2x", &v) == 1) { o[n++] = (uint8_t)v; h += 2; }
     return n;
 }
+#include "tab_base.h"
 enum { S_ORIG, S_DONE, S_MIXED, S_FAIL };
-/* The LEONIDA tab's tables: read-only part (row records, strings, lists) in Leonida's own block,
-   and its menu objects in the BSS tail. */
-#define TAB_LO      0xE804EC0u
-#define TAB_HI      0xE80B000u   /* caves:ignore: exclusive upper bound (src/port/tabrows.py TAB_END) */
-/* A tab line in the bss tail is one of the menu objects (104 B: list links, the game's item vtable, two pointers into
-   our row records) or a pointer list of them; the 2.0.0 rows' menu objects (104 B) are in the own block. The game links
-   them into its settings menu, so it may write their other fields once the tab is used. Such a line is ours when every
-   8-byte word that our bytes set to a pointer into our own areas (tab tables or bss tail) still holds it; another mod's
-   data never carries those. Only for the tab group, whose lines are written with eboot base 0x400000 (patch_game
-   refuses any other). */
-static int tab_obj_ours(const struct pline *l, const uint8_t *cur, const uint8_t *nw) {
-    if ((l->rva < BSS_TAIL_LO || l->rva + l->n > BSS_TAIL_HI) && (l->n != 104 || l->rva < TAB_LO || l->rva + l->n > TAB_HI))
-        return 0;
-    int sig = 0;
-    for (uint32_t o = 0; o + 8 <= l->n; o += 8) {
-        uint64_t v, c; memcpy(&v, nw + o, 8); memcpy(&c, cur + o, 8);
-        uint64_t r = v - 0x400000u;
-        if (v < 0x400000u || !((r >= TAB_LO && r < TAB_HI) || (r >= BSS_TAIL_LO && r < BSS_TAIL_HI))) continue;
-        if (c != v) return 0;
-        sig++;
-    }
-    return sig > 0;
-}
 /* Custom radio's "current track" site: the group's bytes jump to the notrack cave; once the radio runs, ri_song moves
    it on to RI_BLANK (0xE802400, own memory block). Both are ours (a payload restart mid-game finds the second). */
 #if HAS_RADIO
@@ -161,10 +139,10 @@ static int group_state(uint64_t base, const struct pgroup *g) {
     for (int i = 0; i < g->n; i++) {
         static uint8_t cur[2048], o[2048], nw[2048];
         const struct pline *l = &g->l[i];
-        hexb(l->orig, o, sizeof o); hexb(l->new_, nw, sizeof nw);
+        hexb(l->orig, o, sizeof o); line_new(base, l, nw, sizeof nw);
         if (phys_rw(base + l->rva, cur, l->n, 0)) return S_FAIL;
         if (!memcmp(cur, o, l->n)) orig++;
-        else if (!memcmp(cur, nw, l->n) || (g->l == g_names && tab_obj_ours(l, cur, nw)) ||
+        else if (!memcmp(cur, nw, l->n) || (g->l == g_names && tab_obj_ours(base, l, cur, nw)) ||
                  (g->l == gCRG && track_moved_on(l, cur))) done++;
         else if (!g_odd_rva) g_odd_rva = l->rva;
     }
@@ -174,7 +152,7 @@ static int apply_group(uint64_t base, const struct pgroup *g) {
     for (int i = 0; i < g->n; i++) {           /* table order: caves first, then the jumps into them */
         static uint8_t nw[2048], chk[2048];
         const struct pline *l = &g->l[i];
-        hexb(l->new_, nw, sizeof nw);
+        line_new(base, l, nw, sizeof nw);
         if (phys_rw(base + l->rva, nw, l->n, 1) || phys_rw(base + l->rva, chk, l->n, 0) || memcmp(chk, nw, l->n)) {
             lg("  %s: write at rva %x FAILED", g->name, l->rva);
             return -1;
@@ -1282,7 +1260,7 @@ static void cf_tick(void) {
 static int ss_apply(void) {
     uint8_t j[5], o[5], c[5];
     if (lines_write(&gSS[0], 1, 1)) { lg("Smooth steering: cave write at rva %x FAILED", gSS[0].rva); return -1; }
-    hexb(gSS[1].new_, j, 5); hexb(gSS[1].orig, o, 5);
+    line_new(g_base, &gSS[1], j, 5); hexb(gSS[1].orig, o, 5);
     if (own_site_write(g_pid, g_base + gSS[1].rva, j, 5) || phys_rw(g_base + gSS[1].rva, c, 5, 0) || memcmp(c, j, 5)) {
         if (g_own_gone) { lg("Smooth steering: the game closed during the hook write"); return -1; }
         int back = !own_site_write(g_pid, g_base + gSS[1].rva, o, 5);
@@ -1628,7 +1606,7 @@ static int tab_area(uint64_t base, uint32_t *at, uint8_t *byte) {
     for (size_t i = 0; i < sizeof g_names / sizeof g_names[0]; i++) {
         const struct pline *l = &g_names[i];
         if (l->rva < TAB_LO || l->rva + l->n > TAB_HI) continue;
-        hexb(l->new_, want + (l->rva - TAB_LO), (int)l->n);
+        line_new(base, l, want + (l->rva - TAB_LO), (int)l->n);
         if (l->rva < lo) lo = l->rva;
         if (l->rva + l->n > hi) hi = l->rva + l->n;
     }
@@ -1650,7 +1628,7 @@ static int tab_other_build(uint64_t base) {
     for (size_t i = 0; i < sizeof g_names / sizeof g_names[0]; i++) {
         const struct pline *l = &g_names[i];
         if (l->rva < TAB_LO || l->rva + l->n > TAB_HI || l->n == 104) continue;
-        hexb(l->new_, want, sizeof want);
+        line_new(base, l, want, sizeof want);
         if (phys_rw(base + l->rva, cur, l->n, 0)) return 0;
         records += l->n >= sizeof SIG && !memcmp(cur, SIG, sizeof SIG);
         differs |= memcmp(cur, want, l->n) != 0;
@@ -1658,6 +1636,11 @@ static int tab_other_build(uint64_t base) {
     return records && differs;
 }
 
+static void tab_here(void) {                            /* the tab's lines are in, now or since an earlier run */
+    g_tab_ready = 1;
+    if (g_base != TAB_BASE) lg("LEONIDA tab: the game is at 0x%llx instead of 0x%x, so the %u pointers in the tab's tables were moved along",
+                               (unsigned long long)g_base, TAB_BASE, (unsigned)N_TAB_PTRS);
+}
 static void own_tick(void) {
     if (!g_own_pending) { g_own_last_n = -1; return; }
     if (!g_own_tries) {                                 /* first try: once the game has finished starting */
@@ -1682,11 +1665,7 @@ static void own_tick(void) {
         if (own_gone(g_pid)) return;                    /* game closed: never write through its page tables */
         if (!g_on[i] || !in_own(g)) continue;
         if (g->l == g_names) tab_on = 1;
-        if (g->l == g_names && (!g_own || g_base != 0x400000)) {
-            lg("LEONIDA tab skipped (requires its own block and eboot base 0x400000)");
-            if (g_own) tab_why = "the game is loaded at an unusual address";
-            bad++; continue;
-        }
+        if (g->l == g_names && !g_own) { lg("LEONIDA tab skipped (requires its own block)"); bad++; continue; }
         if (g->l == gCA) {
             int r = g_own ? ca_on() : -1;
             if (g_own_gone) return;
@@ -1700,7 +1679,7 @@ static void own_tick(void) {
         if (st == S_MIXED && g->l != gCA && g->l != g_names && live_state(g->l, g->n) == 0) st = S_ORIG;   /* row-switched off */
         if (st == S_DONE) {
             lg("%s: already in place (own memory block)", g->name);
-            if (g->l == g_names) g_tab_ready = 1;
+            if (g->l == g_names) tab_here();
             if (g->l == gCRG) g_stations_ready = 1;
             if (g->l == gSN) {                           /* payload restarted mid-game: follow store.txt again */
                 store_text_write();
@@ -1740,9 +1719,9 @@ static void own_tick(void) {
             }
             bad++; continue;
         }
-        if (g->l == g_names) g_tab_ready = 1;
-        if (g->l == gCRG) g_stations_ready = 1;
         lg("%s: applied (own memory block)", g->name); ok++;
+        if (g->l == g_names) tab_here();
+        if (g->l == gCRG) g_stations_ready = 1;
     }
     if (g_stations_ready && radio_wanted()) radio_attach();   /* the station, playback and controls need no tab */
     if (ok) { memset(g_tog_last, 0xff, sizeof g_tog_last); memset(g_or_last, 0xff, sizeof g_or_last); }   /* LEONIDA rows show the new state */

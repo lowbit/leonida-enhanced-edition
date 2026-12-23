@@ -24,6 +24,10 @@ static int hexb(const char *h, uint8_t *o, int max) {
     while (h[0] && h[1] && n < max && sscanf(h, "%2x", &v) == 1) { o[n++] = (uint8_t)v; h += 2; }
     return n;
 }
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+#include "tab_base.h"
+#pragma GCC diagnostic pop
 static int phys_rw(uint64_t va, void *b, size_t n, int wr) {
     if (unreadable && va == 0xE818800) return -1;
     if (wr) { memcpy(image + va, b, n); writes++; } else memcpy(b, image + va, n);

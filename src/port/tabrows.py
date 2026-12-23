@@ -229,7 +229,8 @@ def old_labels(mem):
 
 
 def label_area(labels, vtable):
-    """List {u64 count, {u64 hash, u64 object}...}, objects {u64 vtable, u64 text}, the vtable, the strings."""
+    """List {u64 count, {u64 hash, u64 object}...}, objects {u64 vtable, u64 text}, the vtable, the strings.
+    Returns it with the addresses of its pointers."""
     n = len(labels)
     objs = LABELS + 8 + 16 * n
     vt = objs + 16 * n
@@ -245,7 +246,7 @@ def label_area(labels, vtable):
     for h, s in labels:
         area += struct.pack("<QQ", BASE + vt, BASE + where[s])
     area += vtable + pool
-    return area
+    return area, {LABELS + 16 + 16 * i for i in range(n)} | set(range(objs, strings, 8))
 
 
 def title_record(sec, prio, title, desc, order, maxv):
@@ -261,12 +262,20 @@ def row_object(at, value, title_at, uint, vtable, row_id):
     return o
 
 
-def extend(data, values, old_list, left_out, texts):
-    """Apply the 2.0.0 rows to the relocated v1.2.0 tab records in place. values: the row values' place, old_list: the
-    1.2.0 row list's, left_out: keys of the rows this version does not have, texts: its own descriptions.
+ROW_POINTERS = (0, 0x10, 0x18, 0x20, 0x28, 0x58, 0x60)   # of a row object, as row_object() writes them
+
+
+def extend(data, pointers, values, old_list, left_out, texts):
+    """Apply the 2.0.0 rows to the relocated v1.2.0 tab records in place. pointers: the addresses of the 8-byte pointers in
+    them, kept in step. values: the row values' place, old_list: the 1.2.0 row list's, left_out: keys of the rows this
+    version does not have, texts: its own descriptions.
     Returns the new defines as (prefix, hex) pairs in layout.py's DEFINE form."""
     if not left_out <= NEEDS.keys():
         raise ValueError(f"no such row: {', '.join(sorted(left_out - NEEDS.keys()))}")
+
+    def drop(at):
+        pointers.difference_update(range(at, at + len(data.pop(at)), 8))
+
     mem = Mem(data)
     labels, first_obj = old_labels(mem)
     vtable = mem.rd(mem.q(first_obj) - BASE, 64)
@@ -311,7 +320,8 @@ def extend(data, values, old_list, left_out, texts):
     hidden = set()
     for th in {joaat(k) for k in left_out} & titles.keys():
         o, rec, dh = titles[th]
-        del data[o], data[rec]
+        drop(o)
+        drop(rec)
         rows_old.remove(o)
         hidden |= {th, dh}
 
@@ -330,7 +340,7 @@ def extend(data, values, old_list, left_out, texts):
             raise ValueError(f"label hash {h:#x} of {key} is taken")
         if h not in hidden:
             new.append((h, text_ok(text)))
-    defines, records, objects, pointers = [], [], [], [BASE + o for o in rows_old]
+    defines, records, objects, row_list = [], [], [], [BASE + o for o in rows_old]
     for n, (slot, key, title, desc, sec, order, maxv) in enumerate(ROWS):
         th, dh = joaat(key), joaat(key + "_desc")
         rid = joaat(key + "_row")
@@ -364,26 +374,29 @@ def extend(data, values, old_list, left_out, texts):
             raise ValueError(f"row {w[4]:#x}: two rows of one section share priority {w[9]:#x}")
         seen.add((w[2], w[9]))
 
-    area = label_area(new, vtable)
+    area, area_pointers = label_area(new, vtable)
     obj_at = (LABELS + len(area) + 0x3F) & ~0x3F
     for i, (key, value, rec_at, maxv) in enumerate(objects):
         at = obj_at + 104 * i
         data[at] = row_object(at, value, rec_at, maxv != 0, game_vt, joaat(key + "_row"))
-        pointers.append(BASE + at)
+        pointers.update(at + o for o in ROW_POINTERS)
+        row_list.append(BASE + at)
     end = obj_at + 104 * len(objects)
     # The labels' space runs out first: a row takes about 0x128 bytes there (texts, label entries, row object).
     if end > TITLES:
         raise ValueError(f"no label space left: labels and row objects end at {end:#x}, the title records start at "
                          f"{TITLES:#x}. Shorten descriptions or move TITLES up")
-    if TITLES + 80 * len(ROWS) > TAB_END or ROW_LIST + 8 * (len(pointers) + 1) > 0xE806040:
+    if TITLES + 80 * len(ROWS) > TAB_END or ROW_LIST + 8 * (len(row_list) + 1) > 0xE806040:
         raise ValueError(f"tab data does not fit (titles to {TITLES + 80 * len(ROWS):#x}, list to "
-                         f"{ROW_LIST + 8 * (len(pointers) + 1):#x}, limits {TAB_END:#x}, 0xe806040)")
+                         f"{ROW_LIST + 8 * (len(row_list) + 1):#x}, limits {TAB_END:#x}, 0xe806040)")
 
     for a in OLD_LABELS + (old_list,):
-        del data[a]
+        drop(a)
+    pointers |= area_pointers
     for o in range(0, len(area), CHUNK):
         data[LABELS + o] = area[o:o + CHUNK]
     for at, rec in records:
         data[at] = rec
-    data[ROW_LIST] = bytearray(struct.pack(f"<{len(pointers) + 1}Q", *pointers, 0))
+    data[ROW_LIST] = bytearray(struct.pack(f"<{len(row_list) + 1}Q", *row_list, 0))
+    pointers.update(ROW_LIST + 8 * i for i in range(len(row_list)))
     return defines

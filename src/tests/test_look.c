@@ -52,6 +52,7 @@ static int hexb(const char *h, uint8_t *o, int max) {
     while (h[0] && h[1] && n < max && sscanf(h, "%2x", &v) == 1) { o[n++] = (uint8_t)v; h += 2; }
     return n;
 }
+#include "tab_base.h"
 static uint8_t *place(uint64_t va, size_t n) {
     if (va >= BASE && va + n <= BASE + IMAGE) return image + (va - BASE);
     if (va >= HEAP && va + n <= HEAP + HEAP_SIZE) return heap + (va - HEAP);
@@ -71,7 +72,6 @@ static int phys_rw(uint64_t va, void *b, size_t n, int wr) {
 static int uc_wanted(void);
 static int cfg_index(const char *name) { for (int i = 0; i < (int)(sizeof GROUPS / sizeof GROUPS[0]); i++) if (!strcmp(GROUPS[i].name, name)) return i; return -1; }
 static int group_state(uint64_t base, const struct pgroup *g) { (void)base; (void)g; return S_ORIG; }
-static int tab_obj_ours(const struct pline *l, const uint8_t *c, const uint8_t *n) { (void)l; (void)c; (void)n; return 0; }
 static int track_moved_on(const struct pline *l, const uint8_t *c) { (void)l; (void)c; return 0; }
 static uint64_t proc_cr3(pid_t pid) { (void)pid; return gone ? 0 : g_cr3; }
 static pid_t g_pid = 1;

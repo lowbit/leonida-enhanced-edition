@@ -9,7 +9,8 @@
 #                   A version whose data_radio.h says HAS_RADIO 0 gets none of them.
 #                   icon/*.rgba (Custom wheel icon)                           -> obj/ri_icon.h, for all
 #                   the update check (update_check.c) with BearSSL, ../third_party/bearssl
-#                   and checks the cave maps (check_caves.py) and the assembly (port/check_asm.py).
+#                   and checks the cave maps (check_caves.py), the assembly (port/check_asm.py) and that nothing depends on
+#                   where the console loads the game (port/check_base.py).
 #   make clean   -> removes every build output.
 #
 # Needs the PS5 Payload SDK (PS5_PAYLOAD_SDK), clang/lld, nasm, xxd, gcc, binutils, python3: the image in
@@ -43,6 +44,7 @@ leonida-ee.elf: obj/main.o obj/player.o obj/quiet.o obj/update_check.o $(BEARSSL
 obj/checked: $(SHARED_H) $(wildcard *.c *.py port/*.py caves.map game/*/* game/*/asm/* asm/* hz120/* gyro/* undress/* baggie/* radioinject/*) $(RADIO_PARTS) obj/vi_radio_elf.h
 	python3 check_caves.py
 	python3 port/check_asm.py
+	python3 port/check_base.py
 	python3 fnv.py --header obj/vi_radio_elf.h
 	touch $@
 

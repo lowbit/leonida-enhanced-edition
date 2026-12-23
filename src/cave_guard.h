@@ -21,7 +21,7 @@ static int uw_cave_state(uint64_t base) {
     uint8_t cur[76], ours[76], zero[76] = {0};
     if (phys_rw(base + UW_CAVE, cur, sizeof cur, 0)) return S_FAIL;
     if (!memcmp(cur, zero, sizeof cur)) return S_ORIG;
-    hexb(gW21[0].new_, ours, sizeof ours);
+    line_new(base, &gW21[0], ours, sizeof ours);
     for (int i = 0; i < 3; i++) {
         memcpy(ours + 0x11, &UW_ASP[i], 4); memcpy(ours + 0x3F, &UW_ASP[i], 4);
         if (!memcmp(cur, ours, sizeof cur)) return S_DONE;
@@ -44,7 +44,7 @@ static uint32_t cave_foreign(uint64_t base, const struct pgroup *g) {
 static int site_to_tail(const struct pline *l) {
     uint8_t b[5];
     int32_t rel;
-    if (in_tail(l->rva) || l->n < 5 || hexb(l->new_, b, 5) != 5 || (b[0] != 0xE9 && b[0] != 0xE8)) return 0;
+    if (in_tail(l->rva) || l->n < 5 || line_new(g_base, l, b, 5) != 5 || (b[0] != 0xE9 && b[0] != 0xE8)) return 0;
     memcpy(&rel, b + 1, 4);
     return in_tail(l->rva + 5 + (uint32_t)rel);
 }
