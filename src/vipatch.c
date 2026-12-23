@@ -744,12 +744,13 @@ static void store_tick(void) {                           /* once a second while 
    The early screen-open method follows HSgod's research. */
 static int g_hz_state; static int64_t g_hz_t0; static uint32_t g_hz_nre;
 static const char *g_hz_off;   /* why 120 Hz cannot come on in this launch; NULL = it can (or not known yet) */
-static const char HZ_LATE[] = "the payload started after GTA";   /* g_hz_off when the late load itself is the reason */
+static const char HZ_LATE[] = "the payload started after GTA";   /* g_hz_off and g_uc_off when the late load itself is the reason */
 static char g_late_note[256];  /* patch_game: what a load after GTA's start costs this launch (one notification) */
 static void late_note(const char *part) {
     size_t k = strlen(g_late_note);
     snprintf(g_late_note + k, sizeof g_late_note - k, "%s%s", k ? ", " : "", part);
 }
+#include "uncensored.h"
 static int hz_wanted(void) { int gi = cfg_index("120 Hz"); return gi >= 0 && g_on[gi]; }
 /* called right after the game appeared, with the game stopped (SIGSTOP); resumes it briefly while libs load */
 static void hz_install(pid_t pid, uint64_t base) {
@@ -1417,6 +1418,7 @@ static const struct orow OROWS[] = {
     { OWNTOG_TITLE_39, OWNTOG_VAL_39, "vip_allow_recording", "Allow recording everywhere", { "Allow recording everywhere" }, NULL, rec_get, rec_set },
     { OWNTOG_TITLE_40, OWNTOG_VAL_40, "vip_store_notice", "Offline Store notice", { "Offline Store notice" }, NULL, sn_get, sn_set },
     { OWNTOG_TITLE_42, OWNTOG_VAL_42, "vip_no_clothing", "No clothing", { "No clothing" }, NULL, ncr_get, ncr_set },
+    { OWNTOG_TITLE_52, OWNTOG_VAL_52, "vip_au_items", "Uncensored", { "Uncensored" }, NULL, NULL, NULL },
     { OWNTOG_TITLE_43, OWNTOG_VAL_43, "vip_gore_bodies", "Gore dead bodies", { "Gore dead bodies" }, NULL, gdr_get, gdr_set },
     { OWNTOG_TITLE_45, OWNTOG_VAL_45, "vip_explosion_gore", "Explosion dismemberment", { "Explosion dismemberment" }, NULL, exr_get, exr_set },
     { OWNTOG_TITLE_50, OWNTOG_VAL_50, "vip_menu_music", "Menu music",
@@ -1811,6 +1813,7 @@ static void game_loop(pid_t pid, uint64_t base, const struct pgroup *fovg) {
             if (!g_ca.drive) ws_tick();
             if (g_own_gone) { alive = 0; break; }                  /* it closed during the shader search */
             if (!g_ca.drive) check_step();                         /* a slice of a CHECK that runs */
+            uc_look();
             if (!g_own) continue;
             if (IS_HERE(gCA)) ca_fast();
             if (g_ca.drive && now_ms() < pad_at) continue;         /* the 50 ms ticks keep their own clock */
@@ -1856,7 +1859,7 @@ static int patch_game(uint64_t base, int n) {
         if (proc_cr3(g_pid) != g_cr3) return -1;
         int fail = 0, mixed = 0;
         for (int i = 0; i < n; i++) {
-            if (!g_on[i] || !GROUPS[i].n || GROUPS[i].l == gHZ || in_own(&GROUPS[i])) continue;
+            if (!g_on[i] || !GROUPS[i].n || GROUPS[i].l == gHZ || GROUPS[i].l == gUC || in_own(&GROUPS[i])) continue;
             st[i] = group_state(base, &GROUPS[i]);
             if (GROUPS[i].l == gX && st[i] == S_ORIG && xi < 0) {
                 if (proc_cr3(g_pid) != g_cr3) return -1;
@@ -1900,6 +1903,14 @@ static int patch_game(uint64_t base, int n) {
                 lg("%s: not this launch (%s)", g->name, g_hz_off);
                 if (g_hz_off == HZ_LATE) late_note("no 120 Hz");
             }
+            continue;
+        }
+        if (g->l == gUC) {  /* only uc_install can install this group */
+            if (!g_uc_off) { ok++; continue; }
+            uint32_t w = 0;
+            phys_rw(base + REGION_WORD, &w, 4, 0);
+            lg("%s: not this launch (%s); title %s, region word 0x%x", g->name, g_uc_off, g_gta_title, w);
+            if (g_uc_off == HZ_LATE) late_note("no Uncensored");
             continue;
         }
         if (!g->n) { lg("%s: later, done by the payload once the game has started (data, no code bytes)", g->name); later++; continue; }
@@ -1980,9 +1991,11 @@ static void run_game(pid_t pid, uint64_t base, uint64_t cr3) {
     }
     if (proc_cr3(pid) != g_cr3 || eboot_base(pid) != base) return;
     g_late = gta_age_ms() >= GTA_STARTED_MS;
+    int held = uc_wanted() && !g_late && !kill(pid, SIGSTOP);   /* from here on: Uncensored has to be in before the game's own start */
     if (HAS_DATA_LOOK) {
-        int look = look_all(pid, base);
+        int look = look_all(pid, base, held);
         if (look) {
+            if (held) kill(pid, SIGCONT);
             if (proc_cr3(pid) != g_cr3) return;
             if (look == LOOK_OLDER) notify("Leonida 1.2.0 has already changed this GTA VI. Take 1.2.0 out of the autoload list and restart GTA VI.");
             else notify("this GTA VI is not as expected in several places, so nothing was changed. Take other mods and older versions "
@@ -1993,8 +2006,10 @@ static void run_game(pid_t pid, uint64_t base, uint64_t cr3) {
         safe_begin();
     }
     g_hz_off = hz_wanted() ? NULL : "120 Hz is off in settings.txt"; g_late_note[0] = g_taken[0] = 0; g_40_wait = 0;
-    if (hz_wanted() && !kill(pid, SIGSTOP)) {   /* early, before the game opens the screen / sets up memory */
-        hz_install(pid, base);
+    uc_new_game();
+    if (held || ((uc_wanted() || hz_wanted()) && !kill(pid, SIGSTOP))) {   /* early, before the game opens the screen / sets up memory */
+        if (uc_wanted()) uc_install(pid, base);
+        if (hz_wanted()) hz_install(pid, base);
         kill(pid, SIGCONT);
     }
     if (proc_cr3(pid) != g_cr3 || eboot_base(pid) != base) return;

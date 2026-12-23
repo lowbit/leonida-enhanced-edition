@@ -79,7 +79,7 @@ static void look_pass(uint64_t base, struct look *k, int say) {
         k->odd += odd;
     }
 }
-static int look_all(pid_t pid, uint64_t base) {
+static int look_all(pid_t pid, uint64_t base, int held) {      /* held = the game is stopped, and runs on in the waits only */
     struct look k;
     int64_t t0 = now_ms(), few = -1;
 #ifdef OLDER_SITE
@@ -97,7 +97,9 @@ static int look_all(pid_t pid, uint64_t base) {
         if (k.odd > LOOK_ODD) few = -1;
         else if (few < 0) few = now_ms();
         else if (now_ms() - few >= LOOK_FEW_MS) break;
-        usleep(20000);
+        if (held) kill(pid, SIGCONT);
+        usleep(held ? 5000 : 20000);
+        if (held) kill(pid, SIGSTOP);
     }
     if (k.odd || k.taken) look_pass(base, &k, 1);
     int stop = k.odd > LOOK_ODD || !(k.game + k.ours);
@@ -112,7 +114,7 @@ struct look_data { const char *name; uint32_t rva; int size; uint32_t lo, hi; };
 static const struct look_data LOOK_DATA[] = {
     { "frame time in us", FRAME_US, 4, 5000, 100000 }, { "frame lock", FRAMELOCK, 1, 0, 255 }, { "frame counter", FRAME_COUNT, 4, 1, ~0u },
     { "player", PLAYER_PED, 8, 0, 0 }, { "entity pool stride", ENTITY_POOL, 4, 1, 0x100000 }, { "radio", RADIO_OBJECT, 8, 0, 0 },
-    { "game settings", GAME_SETTINGS, 8, 0, 0 }, { "picture modifiers", CF_MODS_N, 2, 1, 0xFFFF }, { "criminal profiles", PROFILES, 8, 0, 0 },
+    { "region word", REGION_WORD, 4, 1, ~0u }, { "game settings", GAME_SETTINGS, 8, 0, 0 }, { "picture modifiers", CF_MODS_N, 2, 1, 0xFFFF }, { "criminal profiles", PROFILES, 8, 0, 0 },
 #if HAS_WORLD
     { "weather types", WX_TYPES, 4, 1, 512 }, { "season table", WF_SETS, 8, 0, 0 }, { "seasons", WF_SETS + 8, 2, 4, 4 },
 #endif
@@ -210,6 +212,7 @@ static const char *left_out_why(const struct pgroup *g, int whole, int in_block)
     const struct pline *l = g->l;
     int uw = is_on("Ultrawide 21:9") || is_on("Ultrawide 32:9");
     if (l == gHZ && g_hz_off) return g_hz_off;
+    if (l == gUC && g_uc_off) return g_uc_off;
     if (l == g40 && (g_40_wait || g_hz_off)) return "120 Hz is not on";
     if (l == gV && uw) return "Ultrawide is on";
     if (whole) return NULL;

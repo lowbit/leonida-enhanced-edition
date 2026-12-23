@@ -77,9 +77,9 @@ of field switched live, and Smooth steering's plain stick while hot-wiring.
 The Weather fix released a stuck pin after 24 game hours, with the clock pushed forward in steps. Explosion
 dismemberment only has its byte checked: no explosion close to a person was seen.
 
-The settings tab has a row for every option: 48 rows in eight sections,
-132 label keys (01.002.001: 46 rows, without Cash Steps and Cash Keypad). [layout.py](layout.py) makes the tab of every
-version from 1.2.0's, its code included; [tabrows.py](tabrows.py) adds 28 rows to the relocated data, gives the seven Gyro rows one description each and No Motion Blur a new one.
+The settings tab has a row for every option: 49 rows in eight sections,
+134 label keys (01.002.001: 47 rows, without Cash Steps and Cash Keypad). [layout.py](layout.py) makes the tab of every
+version from 1.2.0's, its code included; [tabrows.py](tabrows.py) adds 29 rows to the relocated data, gives the seven Gyro rows one description each and No Motion Blur a new one.
 Weather and Time of Day are own rows ([world_rows.h](../world_rows.h)):
 the two game settings their 1.2.0 versions borrowed stay untouched.
 

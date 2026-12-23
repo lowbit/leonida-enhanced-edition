@@ -292,6 +292,12 @@ static const struct pline gW32[] = {
 static const struct pline gX[] = {
   {0x64885d2, 1, "20", "01"},
 };
+/* Uncensored: the one place that stores the region word, run twice while the game starts. `or ecx, 0x1000` becomes
+   `and ecx, 0xFFFBFDFF`: 0x41210 of the AU/NZ copy ends as 0x1010. */
+static const struct pline gUC[] = {
+  {0x83f26a4, 8, "89f981c900100000", "89f981e1fffdfbff"},
+};
+#define REGION_WORD        0xDF82A78u   /* u32, 0 until the game has set it */
 /* Remote Play vibration fix by brianbri6 and VibePorter (issue #18). Force the vibration flag on in both
    the audio settings task (0x43901D0, [r14+0x3D125]) and port creation (0x82F7C90, [rbx+0x30D]).
    The engine's sub-object at +0x3CE18 puts both stores at the same offset. */

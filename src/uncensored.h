@@ -1,0 +1,56 @@
+/* Uncensored. The AU/NZ copy of the game hides three items through two bits of one number, the region word. The game makes the
+   word from its param.json while it starts, so the code that stores it is changed before it runs: first of all, with the
+   game stopped (uc_install). The word itself is never written: in a running game an item the player owns would lose its
+   record, and what the start chose by the word stays as it is. uc_look only reads whether the code was in time.
+   Included by vipatch.c. */
+#ifndef LEONIDA_UNCENSORED_H
+#define LEONIDA_UNCENSORED_H
+#define UC_TITLE "PPSA38500"
+#define UC_BLOCK 0x00040200u            /* bit 9: AU/NZ release, bit 18: the items are hidden */
+static const char *g_uc_off;            /* why its code is not in this game; NULL = it is */
+static struct { int64_t in_at, word_at, next; uint32_t word; int said; } g_uc;   /* the word as last seen, and since when */
+
+static int uc_here(void) { return !strcmp(g_gta_title, UC_TITLE); }
+static int uc_wanted(void) { int i = cfg_index("Uncensored"); return i >= 0 && g_on[i] && uc_here(); }
+static void uc_new_game(void) {
+    memset(&g_uc, 0, sizeof g_uc);
+    g_uc_off = uc_here() ? "the game could not be stopped" : "only the AU/NZ copy " UC_TITLE " hides the items";
+}
+/* called right after the game appeared, with the game stopped (SIGSTOP); resumes it briefly while its code loads */
+static void uc_install(pid_t pid, uint64_t base) {
+    const struct pgroup *g = &GROUPS[cfg_index("Uncensored")];
+    uint64_t code = 0; uint32_t w = 0;
+    for (int t = 0; t < 600; t++) {
+        if (proc_cr3(pid) != g_cr3) return;
+        if (!phys_rw(base + gUC[0].rva, &code, sizeof code, 0) && code) break;
+        kill(pid, SIGCONT); usleep(5000); kill(pid, SIGSTOP);
+    }
+    int st = code ? group_state(base, g) : S_FAIL;
+    if (st == S_FAIL || phys_rw(base + REGION_WORD, &w, 4, 0)) { g_uc_off = "its place could not be read"; return; }
+    if (st == S_MIXED) { g_uc_off = "another mod's code is in its place"; taken_note(g->name); return; }
+    if (st == S_ORIG && g_late) { g_uc_off = HZ_LATE; return; }
+    if (st == S_ORIG && w && (w & UC_BLOCK) != UC_BLOCK) { g_uc_off = "this copy does not hide the items"; return; }
+    if (st == S_ORIG && apply_group(base, g)) { g_uc_off = "its code could not be written"; return; }
+    g_uc_off = NULL;
+    g_uc.in_at = g_uc.word_at = now_ms();
+    g_uc.word = w;
+    lg("%s: %s, %lld ms after GTA started; title %s, region word 0x%x%s", g->name, st == S_DONE ? "already in place" : "applied, first of all",
+       (long long)gta_age_ms(), g_gta_title, w, w ? "" : " (the game has not set it yet)");
+}
+/* every 50 ms until the word is set and told, then once a second for the CHECK lines */
+static void uc_look(void) {
+    int64_t t = now_ms();
+    uint32_t w = 0;
+    if (!g_uc.in_at || t < g_uc.next || phys_rw(g_base + REGION_WORD, &w, 4, 0)) return;
+    if (w != g_uc.word) { g_uc.word = w; g_uc.word_at = t; g_uc.said = 0; }
+    int ok = !w ? CHECK_WAITS : w & UC_BLOCK ? CHECK_WRONG : CHECK_OK;
+    const char *what = !w ? "the game has not set it yet" : ok == CHECK_OK ? "in time" : "TOO LATE, the game had run its own code before";
+    check_value("Uncensored", ok, "title %s, region word 0x%x, %s", g_gta_title, w, what);
+    if (g_uc.said) { if (w) g_uc.next = t + 1000; return; }
+    if (t - g_uc.in_at < 1000 || t - g_uc.word_at < 1000) return;   /* the game writes it in two steps: told once it stays */
+    g_uc.said = 1;
+    lg("Uncensored: title %s, region word 0x%x, %s (%lld ms after the code went in)", g_gta_title, w, what,
+       (long long)((w ? g_uc.word_at : t) - g_uc.in_at));
+    if (ok == CHECK_WRONG) notify("Uncensored came too late this time, the items stay hidden. Restart GTA VI to try again (see payload.log).");
+}
+#endif

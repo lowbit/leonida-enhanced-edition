@@ -32,8 +32,8 @@ enum { S_ORIG, S_DONE, S_MIXED, S_FAIL };
 static uint8_t *image, heap[HEAP_SIZE], module[0x80000];
 static uint64_t g_base = BASE, g_cr3 = 1;
 static int g_on[48], g_own = 1, g_own_pending, g_40_wait, read_ms, notes, g_found_running, unread;
-static const char *g_hz_off;
-static int64_t clock_ms = 1000000, age_ms = 1000;
+static const char *g_hz_off, *g_uc_off;
+static int64_t clock_ms = 1000000, age_ms = 1000, runs_ms;
 static int gone, gone_in, dead_reads;                          /* the game closes after gone_in reads */
 static char logged[1 << 20], last_note[512];
 static const char g_build[] = "test build";
@@ -68,6 +68,7 @@ static int phys_rw(uint64_t va, void *b, size_t n, int wr) {
     memcpy(b, p, n);
     return 0;
 }
+static int uc_wanted(void);
 static int cfg_index(const char *name) { for (int i = 0; i < (int)(sizeof GROUPS / sizeof GROUPS[0]); i++) if (!strcmp(GROUPS[i].name, name)) return i; return -1; }
 static int group_state(uint64_t base, const struct pgroup *g) { (void)base; (void)g; return S_ORIG; }
 static int tab_obj_ours(const struct pline *l, const uint8_t *c, const uint8_t *n) { (void)l; (void)c; (void)n; return 0; }
@@ -75,9 +76,10 @@ static int track_moved_on(const struct pline *l, const uint8_t *c) { (void)l; (v
 static uint64_t proc_cr3(pid_t pid) { (void)pid; return gone ? 0 : g_cr3; }
 static pid_t g_pid = 1;
 static int own_gone(pid_t pid) { (void)pid; return 0; }
-static int fake_usleep(unsigned us) { clock_ms += us / 1000; return 0; }
+static int stopped, stops;
+static int fake_usleep(unsigned us) { clock_ms += us / 1000; if (!stopped) runs_ms += us / 1000; return 0; }
 #define usleep fake_usleep
-static int fake_kill(pid_t pid, int sig) { (void)pid; (void)sig; return 0; }
+static int fake_kill(pid_t pid, int sig) { (void)pid; stopped = sig == SIGSTOP; stops += stopped; return 0; }
 #define kill fake_kill
 static int sync_fails;
 static int fake_fsync(int fd) { (void)fd; return -sync_fails; }
@@ -93,6 +95,7 @@ static int fake_fsync(int fd) { (void)fd; return -sync_fails; }
 #include "ui_module.h"
 #pragma GCC diagnostic pop
 
+static int uc_wanted(void) { return is_on("Uncensored"); }
 static void line_put(const struct pline *l, int on) { hexb(on ? l->new_ : l->orig, image + l->rva, (int)l->n); }
 static void put(int i, int on) { g_on[i] = on; for (int k = 0; k < GROUPS[i].n; k++) line_put(&GROUPS[i].l[k], on); }
 static void fresh(void) {
@@ -120,29 +123,31 @@ int main(void) {
         for (int j = 0; j < N_GROUPS; j++) for (int m = 0; m < GROUPS[j].n; m++) shared |= j != i && GROUPS[j].l[m].rva == l->rva;
         if (!shared) { own[n] = i; at[n++] = l->rva; break; }
     }
-    fresh(); assert(!look_all(1, BASE) && has("0 option(s) do not fit") && !has("NOTHING"));
+    fresh(); assert(!look_all(1, BASE, 0) && has("0 option(s) do not fit") && !has("NOTHING"));
     if (n > 3) {
         for (int odd = 1; odd <= 3; odd++) {                   /* two may differ, three are too many */
             fresh();
             for (int i = 0; i < odd; i++) image[at[i]] ^= 0x5A;
             int64_t t = clock_ms;                              /* another mod's one or two must not make 120 Hz late */
-            assert(look_all(1, BASE) == (odd > LOOK_ODD ? -1 : 0) && has("is not the game's code") && has("NOTHING") == (odd > LOOK_ODD));
+            assert(look_all(1, BASE, 0) == (odd > LOOK_ODD ? -1 : 0) && has("is not the game's code") && has("NOTHING") == (odd > LOOK_ODD));
             assert(odd > LOOK_ODD ? clock_ms - t >= LOOK_WAIT_MS : clock_ms - t < 500);
         }
         fresh(); put(own[0], 1); put(own[1], 1); put(own[2], 1); put(own[3], 1);   /* our own bytes of an earlier run fit */
-        assert(!look_all(1, BASE) && has("0 option(s) do not fit"));
+        assert(!look_all(1, BASE, 0) && has("0 option(s) do not fit"));
     }
     if (IS_HERE(gW21) && IS_HERE(gV)) {                        /* one place three options share counts once */
         fresh(); image[UW_SITE + 1] ^= 0x5A;
-        assert(!look_all(1, BASE) && has("; 1 option(s) do not fit"));
+        assert(!look_all(1, BASE, 0) && has("; 1 option(s) do not fit"));
         fresh(); image[UW_CAVE + 3] = 0xCC;                    /* another mod in a free place is not another game */
-        assert(!look_all(1, BASE) && has("is not free") && has("0 option(s) do not fit"));
+        assert(!look_all(1, BASE, 0) && has("is not free") && has("0 option(s) do not fit"));
     }
 #ifdef OLDER_SITE
     static const uint8_t older[8] = { 0xE9, 0x3B, 0x05, 0x00, 0x07, 0x90, 0x90, 0x90 };   /* v1.2.0's patches.h */
-    fresh(); memcpy(image + OLDER_SITE, older, 8); assert(look_all(1, BASE) == LOOK_OLDER && has("1.2.0"));
+    fresh(); memcpy(image + OLDER_SITE, older, 8); assert(look_all(1, BASE, 0) == LOOK_OLDER && has("1.2.0"));
 #endif
-    fresh(); unread = 1; assert(look_all(1, BASE) == -1 && has("not readable")); unread = 0;
+    fresh(); unread = 1; assert(look_all(1, BASE, 0) == -1 && has("not readable") && !stops); unread = 0;
+    fresh(); stopped = 1; runs_ms = 0; assert(!look_all(1, BASE, 1) && stopped && !runs_ms);   /* the game held for Uncensored: it does not run on */
+    unread = 1; assert(look_all(1, BASE, 1) == -1 && stopped && runs_ms > 2000); unread = stopped = 0;   /* but in the waits, or its code would never come */
 
     /* CHECK, for every option there is */
     for (int i = 0; i < N_GROUPS; i++) {
@@ -277,7 +282,9 @@ int main(void) {
     g_found_running = 1; safe_begin(); assert(!g_only_tab && g_marked && !notes);         /* the payload again, same game */
     g_found_running = 0; safe_begin();                                                    /* that game ended early */
     assert(g_only_tab && notes == 1 && !g_on[0] && g_on[tab] && g_on[closefix] && !g_marked && access(SAFE_FILE, F_OK));
-    assert(strstr(last_note, "a crash, or closed early") && strstr(last_note, "Your options are back at the next start"));
+    assert(strstr(last_note, "a crash, or closed early") && strstr(last_note, "Your options are back at the next start") && !strstr(last_note, "Uncensored"));
+    ALL_ON(); safe_begin(); ALL_ON(); g_on[cfg_index("Uncensored")] = 1; safe_begin();     /* it takes Uncensored out as well, which costs a save its items */
+    assert(g_only_tab && !g_on[cfg_index("Uncensored")] && strstr(last_note, "Uncensored is off too: a save you load now loses its items."));
     for (int early = 0; early < 4; early++) {                                             /* closed early again and again: every other one at worst */
         int was = g_only_tab;
         ALL_ON(); safe_begin(); assert(g_only_tab == !was && g_on[0] == was && g_marked == was);

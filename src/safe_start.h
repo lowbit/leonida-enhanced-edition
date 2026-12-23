@@ -29,13 +29,15 @@ static void safe_begin(void) {
         return;
     }
     if (found) {
+        int uncensored = uc_wanted();
         int r = safe_unmark(), tab = cfg_index("Unlock hidden settings"), close = cfg_index("Close game fix");
         g_only_tab = 1;
         for (int i = 0; i < N_GROUPS; i++) g_on[i] = i == tab || i == close;
         lg("Safe start: the last start did not reach %d s of play: only the LEONIDA tab and the Close game fix this time, mark %s",
            SAFE_PLAY_S, r ? "NOT removed" : "removed");
         notify("the last start of GTA VI ended before %d seconds of play (a crash, or closed early). This time only the LEONIDA "
-               "tab and the Close Game Fix are on. Your options are back at the next start.", SAFE_PLAY_S);
+               "tab and the Close Game Fix are on. Your options are back at the next start.%s", SAFE_PLAY_S,
+               uncensored ? " Uncensored is off too: a save you load now loses its items." : "");
         return;
     }
     if ((f = fopen(SAFE_FILE, "w"))) {

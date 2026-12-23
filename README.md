@@ -35,8 +35,8 @@ Firmware 14.23 and newer is not supported yet.
 3. Take any other GTA VI patch payload out of autoload: only one can run.
 4. Reboot, or load it from Payload Manager, then start GTA VI. A notification says how many patches went in.
 
-Load it before GTA VI starts (autoload does that). Loaded later, 120 Hz and 40 FPS stay off and the Close game fix
-comes too late.
+Load it before GTA VI starts (autoload does that). Loaded later, 120 Hz, 40 FPS and Uncensored stay off and the Close
+game fix comes too late.
 
 Updating while GTA VI runs: restart the game, or parts of the old version stay in it.
 
@@ -101,6 +101,7 @@ This is a test version. Back up your save first. If something is wrong, please o
 | Dismemberment | 0 | Chance in percent that a bullet takes a limb or the head off. 0 = the game's own chance, 100 = every hit. | Yes (at 100) |
 | Explosion Dismemberment | off | An explosion close to someone takes arms, legs and the head off. | Not yet |
 | No Clothing | off | R3 + D-pad Up takes Jason's or Lucia's clothes off and puts them back on. | Yes |
+| Uncensored | off | Only for the AU/NZ copy of the game (`PPSA38500`): brings back the three items it hides, Coke Baggie, Vitality Manifestick and Pure Manifestick. Applies from the next start of the game. Loading a save with it off removes the ones you carry. | Not yet |
 | Offline Store notice | off | Offline only: Store shows your text from `store.txt` instead of an empty page and a network error. | Yes |
 | Allow recording everywhere | off | The game never pauses PS5 recording or blocks screenshots. | Yes |
 | Smooth steering | off | Small stick movements steer more gently in vehicles. Hot-wiring gets the normal stick. | Yes |

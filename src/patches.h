@@ -69,6 +69,7 @@ static const struct pgroup GROUPS[] = {
   {"Gore dead bodies", 0, LINES(gGD)},
   {"Explosion dismemberment", 0, LINES(gEXD)},
   {"No clothing", 0, LINES(gNC)},
+  {"Uncensored", 0, LINES(gUC)},
   {"Menu music off", 0, LINES(gMM)},
   {"Menu music radio", 0, LINES(gMR)},
   {"Unlock hidden settings", 1, LINES(g_names)},

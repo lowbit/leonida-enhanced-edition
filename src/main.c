@@ -185,7 +185,7 @@ static const struct game_core *identify_game(pid_t pid, uint64_t *base) {
 }
 
 /* features VI-Patch had and Leonida Enhanced dropped: their lines stay in settings.txt and are ignored */
-static const char *const DROPPED[] = { "Mandy replaces Lucia", "Vicky replaces Lucia", "Weather fix Classic", "Uncensored" };
+static const char *const DROPPED[] = { "Mandy replaces Lucia", "Vicky replaces Lucia", "Weather fix Classic" };
 int dropped_key(const char *k) {
     for (size_t i = 0; i < sizeof DROPPED / sizeof DROPPED[0]; i++) if (!strcasecmp(k, DROPPED[i])) return 1;
     return 0;
