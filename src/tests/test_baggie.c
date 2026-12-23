@@ -328,8 +328,8 @@ int main(void) {
     baggie_tick(); assert(silent()); wheel_use(JASON); seconds(3); assert(asks == 2 && asked[3] == 0x731E643F && S.e.given == 2 && said("animation 1 started, vape"));   /* the next use, the next one */
     /* one that does not end is told to, and when it does not even then, none is started again; the effects go on */
     BEGIN; wheel_use(JASON); seconds(6); assert(!stops && S.a.runs); seconds(2); assert(stops == 1 && !S.a.runs && !S.a.stuck && said("told to end after 70"));
-    wheel_use(JASON); seconds(3); assert(asks == 2 && S.e.given == 2);
-    BEGIN; stops_it = 0; wheel_use(JASON); seconds(12); assert(stops == 1 && S.a.stuck && !S.a.runs && said("DID NOT END")); wheel_use(JASON); seconds(3); assert(asks == 1 && S.e.given == 2 && S.a.not_now == 1);
+    wheel_use(JASON); seconds(3); assert(asks == 2 && S.e.given == 2 && stops == 1); seconds(6); assert(stops == 2);
+    BEGIN; stops_it = 0; wheel_use(JASON); seconds(12); assert(stops == 1 && S.a.stuck && !S.a.runs && said("DID NOT END")); wheel_use(JASON); seconds(3); assert(asks == 1 && S.e.given == 2 && S.a.not_now == 1); task = 0; wheel_use(JASON); seconds(3); assert(asks == 1 && S.a.not_now == 2);
     /* a task that comes some frames after the call is not over before it began */
     BEGIN; wheel_use(JASON); frames(1, 20); task = 0; frames(10, 20); assert(S.a.runs); task = 1; seconds(1); assert(S.a.runs); task = 0; frames(2, 20); assert(!S.a.runs);
     /* not on foot, the game says no, the start says no, something in his hand: only the effect, at its usual second */
@@ -344,7 +344,7 @@ int main(void) {
     BEGIN; wheel_use(JASON); frames(5, 20); BAGGIES(JASON)++; seconds(3); assert(S.d.back == 1 && !S.e.given);
     BEGIN; wheel_use(JASON); frames(5, 20); FACTOR(JASON) = 0.5f; seconds(4); assert(!S.e.given && S.e.by_game == 1);
     /* a try without a baggie: he moves, nothing else */
-    BEGIN; S.a.now = 1; seconds(3); assert(asks == 1 && S.a.runs && !S.e.given && !S.n.uses && !healths && S.a.key == 0x995F2F8D);
+    BEGIN; S.a.now = 1; seconds(3); assert(asks == 1 && S.a.runs && !S.e.given && !S.n.uses && !healths && S.a.key == 0x995F2F8D); task = 0; seconds(3); assert(asks == 1 && !S.a.runs);
     baggie_tick(); answer = 0; remove("/data/leonida-ee/anim.txt");
 #endif
     /* the count: the log tells it before anything is used, and a count that is wrong is WRONG for the rest of the game */

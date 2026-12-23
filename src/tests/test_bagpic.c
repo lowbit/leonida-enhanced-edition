@@ -71,7 +71,7 @@ int main(void) {
     bagpic_tick(); assert(strstr(checked, "picture 1 step 3")); S.refused = 1; bagpic_tick(); assert(strstr(checked, "picture 0 "));
     assert(images == 1 && textures == 1);
     /* a dictionary entry is noted too, and every one once */
-    game(); UI_FLAGS = 4; AT(value[0], 8, u64) = 77; AT(value[0], 0x10, u32) = 99; draw(9); assert(S.seen == 0); S.learn = 1; draw(9); assert(S.seen == 1 && S.at[0].file == 77 && S.at[0].name == 99 && S.at[0].known == 3 && S.at[0].times == 9);
+    game(); UI_FLAGS = 4; AT(value[0], 8, u64) = 77; AT(value[0], 0x10, u32) = 99; draw(9); assert(S.seen == 0); S.learn = 1; draw(9); assert(S.seen == 1 && S.at[0].file == 77 && S.at[0].name == 99 && S.at[0].known == 3 && S.at[0].times == 9); AT(value[0], 0x10, u32) = 98; draw(1); assert(S.seen == 2 && S.at[1].name == 98);
     for (u64 k = 1; k < 200; k++) { KEY = k; draw(1); } assert(S.seen <= SEEN);
     /* another Leonida in the same game goes on where the last one was */
     for (int stop = 1; stop < 5; stop++) { game(); for (int i = 0; i < stop; i++) second(); memset(&g_bp, 0, sizeof g_bp); for (int i = 0; i < 6; i++) second(); assert(images == 1 && textures == 1 && S.texture && g_bp.step == 3 && AT(gpu, 0x46, u16) == 2); }
