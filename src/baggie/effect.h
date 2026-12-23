@@ -17,13 +17,14 @@ enum { WAIT_MS = 1000 };
 /* ==== GUESSED: what the records' numbers mean. Everything guessed about the effect is here and nowhere else.
  * drain: value 50 = the loss times 0.5. No boost of the game's own has been measured yet. To measure: use an Adrenaline (its
  *   records have the same two effects) and read the drain factor, component 0x25 +0x38, before and in the 30 s.
- * health: value -25 = a quarter of the bar the player sees (+0x44; the wheel's preview is that wide in a picture).
- *   To measure: the health points before and after a whole cigarette, its record has the same -25.
  * +0x10 of a record = seconds: three boosts of 2026-12-05 ended 30, 38 and 30 s after they began. */
 static float drain_meant(float value) { return 1.0f - value / 100.0f; }
-static float health_meant(float value, const u8 *health) { return AT(health, 0x44, float) * value / 100.0f; }
 enum { MS_PER_UNIT = 1000 };
 /* ==== end of the guesses */
+/* health: value -25 = a quarter of the ped's full points, +0x48, the only maximum a script can ask for. Measured 2026-12-23 at 170 full
+ * points: the wheel's preview for a baggie is a quarter of a bar that shows 170; a whole cigarette, the same -25, took 36 in 9 draws of 4, which
+ * fits 42.5 / 9 cut to whole points. */
+static float health_meant(float value, const u8 *health) { return AT(health, 0x48, float) * value / 100.0f; }
 #define HEALTH_KEPT 50.0f                                        /* our own limit: below it the game counts a ped as wounded */
 
 enum { STAMINA_REFILL = 0x657862A6, HEALTH_REFILL = 0x283BF6DD, SLOWER_DRAIN = 0x6791AA85 };   /* the types of an effect */
@@ -85,16 +86,23 @@ static void effect_give(u32 ped, u8 *health) {
     }
     float left = AT(health, 0x50, float) + health_meant(e->health, health);
     if (left < HEALTH_KEPT) left = HEALTH_KEPT;
-    e->hp = e->hp_after = AT(health, 0x50, float);
-    if (left < e->hp) { e->hp_after = left; e->points = (u32)left; }
+    e->hp = AT(health, 0x50, float);
+    if (left < e->hp) e->points = (u32)left;
     if (!e->until) e->wanted = e->lost = 0;
     u32 until = TIMER + e->ms;
     e->until = until ? until : 1;
-    e->given++;
+    e->look = 1;
 }
 static u32 effect_step(u32 ped, u8 *health) {
     struct effect *e = &S.e;
     float own = own_factor(ped);
+    if (e->look) {                                               /* a frame later: what the game made of it */
+        u8 *stamina = stamina_of(ped);
+        e->look = 0;
+        e->stamina_after = stamina ? AT(stamina, 0x68, float) : 0;
+        e->hp_after = AT(health, 0x50, float);
+        e->given++;
+    }
     if ((e->waits || e->until) && own < e->before) { e->by_game++; e->by_game_to = own; effect_end(BY_GAME); }
     if (e->waits && (i32)(TIMER - e->due) >= 0) { e->waits = 0; effect_give(ped, health); }
     if (e->until && !running()) effect_end(TIME_UP);

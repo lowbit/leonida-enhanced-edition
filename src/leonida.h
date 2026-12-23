@@ -5,7 +5,7 @@
 #include <time.h>
 #include <sys/types.h>
 
-#define VERSION   "2.2.0-test5"
+#define VERSION   "2.2.0-test6"
 /* 1 = also ask the game for the Coke Baggie's animation (baggie/action.h), a build of its own ("-anim" in the log). Not proven on
    the console: without the animation's files the player may be left standing in it. 0 = nothing of it is in the file. */
 #ifndef BAGGIE_ACTION
