@@ -14,9 +14,9 @@ struct bp_state {                                  /* bagpic/bagpic.c struct sta
     uint32_t req, done;
     uint64_t marked, image, manager, ui, texture;
     uint32_t runs, asked, handed, refused;
-    uint64_t list, ours, game[BP_PICS]; uint32_t n, unused;   /* only the payload's: the baggie's pictures it changed, the key it put there, the game's own ones */
+    uint64_t ours, game[BP_PICS];                  /* only the payload's: the key it put in the baggie's record, and the game's own ones */
 };
-_Static_assert(offsetof(struct bp_state, list) == 0x40 && sizeof(struct bp_state) == 0x98, "bagpic.c struct state");
+_Static_assert(offsetof(struct bp_state, ours) == 0x40 && sizeof(struct bp_state) == 0x88, "bagpic.c struct state");
 struct bp_item { uint32_t item, a; uint64_t b[3], list; uint16_t n, c[3]; };   /* the game's; sorted by item */
 struct bp_pic { uint64_t key, a; uint32_t b, size; };
 _Static_assert(sizeof(struct bp_item) == 0x30 && sizeof(struct bp_pic) == 0x18, "the game's item database");
@@ -85,7 +85,7 @@ static const char *bp_walk(uint64_t items, uint16_t n, struct bp_item *bag) {
             last = t->item;
             if (t->item == BP_CIGS) cigs_at = items + i * sizeof *t;
             if (t->item == BP_BAG) { bag_at = items + i * sizeof *t; *bag = *t; }
-            else if (again && t->n && t->list < bag->list + bag->n * sizeof(struct bp_pic) && bag->list < t->list + t->n * sizeof(struct bp_pic)) {
+            else if (again && t->list < bag->list + bag->n * sizeof(struct bp_pic) && bag->list < t->list + t->n * sizeof(struct bp_pic)) {
                 if (g_bp.said != BP_SHARED) lg("Coke Baggie picture: item %08x has the same pictures", t->item);
                 return BP_SHARED;
             }
@@ -127,7 +127,7 @@ static const char *bp_record(struct bp_state *s, int on) {
     if (bp_pics(&bag, p)) return "the baggie's pictures could not be read";
     for (int i = 0; i < bag.n; i++) {              /* now = as it stands there, p = the game's own */
         now[i] = p[i].key;
-        if (s->list == bag.list && s->n == bag.n && (now[i] == s->ours || now[i] == s->marked)) p[i].key = s->game[i];
+        if (now[i] == s->ours || now[i] == s->marked) p[i].key = s->game[i];
     }
     if (on) {
         if (bp_rd(g_bp.cigs_at, &cigs, sizeof cigs) || cigs.item != BP_CIGS || bp_pics(&cigs, c)) return "the cigarettes' pictures could not be read";
@@ -148,9 +148,9 @@ static const char *bp_record(struct bp_state *s, int on) {
     for (int i = 0; i < bag.n; i++) change += now[i] != (on ? want : p[i].key);
     if (!change) return NULL;
     if (on) {                                      /* first the notes: the next Leonida in this game has to know the game's own keys */
-        s->list = bag.list; s->n = bag.n; s->ours = want;
+        s->ours = want;
         for (int i = 0; i < bag.n; i++) s->game[i] = p[i].key;
-        if (bp_put(offsetof(struct bp_state, list), &s->list, sizeof *s - offsetof(struct bp_state, list))) return "our notes could not be written";
+        if (bp_put(offsetof(struct bp_state, ours), &s->ours, sizeof *s - offsetof(struct bp_state, ours))) return "our notes could not be written";
     }
     for (int i = 0; i < bag.n; i++) {              /* a key each, never a whole picture: the game may read it now */
         uint64_t key = on ? want : p[i].key;

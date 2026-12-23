@@ -16,9 +16,9 @@ struct state {                                                   /* ../bagpic.h 
     volatile u64 marked;                                         /* +08 the marked key; once set it stays, the UI may still hold it */
     volatile u64 image, manager, ui, texture;                    /* +10 the image; the game's texture manager; the texture as the UI and as the GPU know it */
     volatile u32 runs, asked, handed, refused;                   /* +30 pictures drawn; marked keys in requests; textures handed over, or not because it is gone */
-    u64 payloads[11];                                            /* +40 the payload's own notes */
+    u64 payloads[9];                                             /* +40 the payload's own notes */
 };
-_Static_assert(sizeof(struct state) == 0x98, "bagpic.h struct bp_state, caves.map");
+_Static_assert(sizeof(struct state) == 0x88, "bagpic.h struct bp_state, caves.map");
 GAME struct state S;
 GAME u64 make_image(u64, u64, u64 *, u64, u64, u64), make_texture(u64 image, u64 manager);
 

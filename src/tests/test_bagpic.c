@@ -106,7 +106,7 @@ int main(void) {
     second(); assert(textures == 1 && S.texture == (u64)gpu && AT((u64)gpu, 0x46, u16) == 2);
     assert(S.marked == MARKED(cigs) && ours(MARKED(cigs)) && writes == 3 && SAYS("not asked for it yet") && strstr(checked, "picture 2 "));
     for (int k = 0; k < 3; k++) { all[400][k].key = MARKED(cigs); } assert(!memcmp(all, pics, sizeof all));
-    seconds(5); assert(writes == 3 && images == 1 && textures == 1 && strstr(logged, "baggie, picture 1 of 3") && strstr(logged, "FILE NOT IN THIS COPY"));
+    seconds(5); assert(!strstr(strstr(logged, "keys changed") + 1, "keys changed") && writes == 3 && images == 1 && textures == 1 && strstr(logged, "baggie, picture 1 of 3") && strstr(logged, "FILE NOT IN THIS COPY"));
     S.asked = 1; second(); assert(SAYS("not drawn yet")); S.handed = 4; second(); assert(SAYS("drawn;") || strstr(checked, "picture 1 drawn")); assert(strstr(checked, "handed over 4 times"));
     /* switched off while it runs, and on again */
     g_cfg[1] = 0; second(); assert(games() && S.marked == MARKED(cigs) && SAYS("Uncensored is off")); seconds(3); assert(writes == 6); g_cfg[1] = 1; second(); assert(ours(MARKED(cigs)));
@@ -114,6 +114,7 @@ int main(void) {
     memcpy(BAG->list, old, sizeof old); second(); assert(ours(MARKED(cigs)));
     memcpy(other_bag, old, sizeof old); BAG->list = other_bag; second(); assert(ours(MARKED(cigs))); wanted = 0; second(); assert(games()); wanted = 1; second(); assert(ours(MARKED(cigs)));
     the_db = 0; second(); assert(SAYS("not loaded")); the_db = &db; second(); assert(strstr(checked, "drawn"));
+    BAG->list = items[10].list; seconds(2); assert(SAYS("same pictures") && items[10].list[0].key != MARKED(cigs)); BAG->list = other_bag; second();   /* moved to those of another item */
     memcpy(other_bag, old, sizeof old); db.n--; second(); assert(ours(MARKED(cigs)));
     /* the texture is gone: the game's own keys back, for good */
     S.refused = 1; second(); assert(games() && SAYS("GONE") && strstr(checked, "picture 0 ")); seconds(3); assert(games());
@@ -129,7 +130,7 @@ int main(void) {
     START(); seconds(6); FILE *f = fopen("/tmp/bagpic.txt", "w"); fprintf(f, "%llx\n", (unsigned long long)CIGS->list[1].key ^ 0x3000); fclose(f);
     second(); assert(ours(CIGS->list[1].key) && S.marked == MARKED(cigs) && SAYS("picture of bagpic.txt")); seconds(2); assert(writes == 6);
     f = fopen("/tmp/bagpic.txt", "w"); fprintf(f, "%llx\n", (unsigned long long)KEY(5)); fclose(f); second(); assert(ours(MARKED(cigs)));   /* no such file: ours */
-    f = fopen("/tmp/bagpic.txt", "w"); fprintf(f, "%llx\n", (unsigned long long)cigs); fclose(f); second(); assert(ours(cigs)); g_cfg[1] = 0; second(); assert(games()); remove("/tmp/bagpic.txt");
+    f = fopen("/tmp/bagpic.txt", "w"); fprintf(f, "%llx\n", (unsigned long long)cigs); fclose(f); write_fails = 3; second(); assert(BAG->list[0].key == cigs && BAG->list[1].key == MARKED(cigs)); second(); assert(ours(cigs));   /* the change broke off in the middle */ g_cfg[1] = 0; second(); assert(games()); remove("/tmp/bagpic.txt");
     /* the size the wheel takes first, of a file that is there */
     START(); CIGS->list[2].key = KEY(7); seconds(6); assert(S.marked == MARKED(CIGS->list[1].key)); START(); CIGS->list[2].size = 5; seconds(6); assert(S.marked == MARKED(CIGS->list[1].key));
     /* cases in which the record stays as it is */
