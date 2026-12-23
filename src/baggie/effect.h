@@ -67,7 +67,9 @@ static void effect_wanted(u32 ped) {
     S.e.due = TIMER + WAIT_MS;
 }
 static void effect_later(void) { if (S.e.waits) S.e.due = TIMER + WAIT_MS; }
+static int effect_due(void) { return S.e.waits && (i32)(TIMER - S.e.due) >= 0; }
 static void effect_end(u32 why) {
+    if (S.e.look) { S.e.look = 0; S.e.hp_after = S.e.stamina_after = -1; S.e.given++; }   /* another ped or dead now: not the effect's numbers */
     S.e.waits = 0;
     if (!S.e.until) return;
     S.e.until = 0;
@@ -104,7 +106,7 @@ static u32 effect_step(u32 ped, u8 *health) {
         e->given++;
     }
     if ((e->waits || e->until) && own < e->before) { e->by_game++; e->by_game_to = own; effect_end(BY_GAME); }
-    if (e->waits && (i32)(TIMER - e->due) >= 0) { e->waits = 0; effect_give(ped, health); }
+    if (effect_due()) { e->waits = 0; effect_give(ped, health); }
     if (e->until && !running()) effect_end(TIME_UP);
     if (e->until && !BAR_ON) { e->bar = 1; e->ask = 2; }         /* also when a boost of the game's own ends before this one */
     if (!e->until && e->bar) {

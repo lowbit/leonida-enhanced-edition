@@ -115,10 +115,12 @@ static void lg(const char *f, ...) { size_t k = strlen(logged); va_list a; va_st
 static void lg_step(const char *w) { lg("%s", w); }
 static void check_value(const char *n, int ok, const char *f, ...) { va_list a; va_start(a, f); int k = sprintf(checked, "%s %d ", n, ok); vsnprintf(checked + k, sizeof checked - (size_t)k, f, a); va_end(a); }
 static void check_ran(const char *n, uint32_t c) { (void)n; (void)c; }
-static uint64_t unreadable;
+static uint64_t unreadable, g_cr3 = 7; static int reads, reads_left = 1 << 30;                      /* the game goes after so many reads */
+static uint64_t proc_cr3(pid_t pid) { assert(pid == g_pid); return reads < reads_left ? g_cr3 : 0; }
 static int phys_rw(uint64_t a, void *b, size_t n, int wr) {
     assert(!wr);
     if (a == g_base + 0xE817000) { assert(n == sizeof S); memcpy(b, &S, n); return 0; }
+    assert(reads++ < reads_left + 20);
     if (a == unreadable) return -1;
     memcpy(b, (void *)a, n); return 0;
 }
@@ -240,16 +242,40 @@ int main(void) {
     baggie_tick(); answer = 0;
 #endif
     /* the count: the log tells it before anything is used, and a count that is wrong is WRONG for the rest of the game */
-    game(); BAGGIES(JASON)++; baggie_tick(); assert(strstr(checked, "1 4 owned, 3 counted")); seconds(1); assert(said("the player owns 4, our code counts 4") && silent());
+    game(); BAGGIES(JASON)++; g_bg.rest = 0; baggie_tick(); assert(strstr(checked, "1 4 owned, 3 counted")); seconds(1); assert(said("the player owns 4, our code counts 4") && silent());
     game(); PLAYER = P[LUCIA].ped; BAGGIES(LUCIA) = 1; seconds(1); assert(said("the player owns 1, our code counts 1"));
     game(); blind = 1; S.n.count = -1; seconds(1); assert(silent() && strstr(checked, "1 3 owned, 0 counted")); seconds(1); assert(silent()); seconds(1); assert(said("WRONG, the player owns 3 and our code counts 0") && silent());
     wheel_use(JASON); wheel_use(JASON); wheel_use(JASON); seconds(5); baggie_tick(); assert(!strncmp(checked, "Coke Baggie 0 our code counted 0 while the player owned 3, 0 used", 65));
     game(); for (int i = 0; i < 30; i++) { BAGGIES(JASON) = 3 + i % 2; frames(5, 20); baggie_tick(); assert(checked[12] == '1'); }   /* a number that moves is not yet a wrong count */
     game(); blind = 1; S.n.count = -1; for (int i = 0; i < 6; i++) { BAGGIES(JASON) = 3 + i % 2; seconds(1); baggie_tick(); assert(checked[12] == '1'); }
-    game(); seconds(1); unreadable = (uint64_t)P[JASON].stack[2]; assert(silent() && strstr(checked, "1 the number owned is not known now")); unreadable = (uint64_t)P[JASON].inventory + 0x78; assert(silent()); unreadable = 0;
+    game(); seconds(1); g_bg.rest = 0; unreadable = (uint64_t)P[JASON].stack[2]; assert(silent() && strstr(checked, "1 the number owned is not known now")); unreadable = (uint64_t)P[JASON].inventory + 0x78; assert(silent()); unreadable = 0;
     AT(P[JASON].bag, 0x10, u16) = 0; assert(bg_owned((uint64_t)P[JASON].inventory) == 0); static u8 *many[513]; for (int i = 0; i < 513; i++) many[i] = P[JASON].stack[1];
     AT(P[JASON].bag, 8, void *) = many; AT(P[JASON].bag, 0x10, u16) = 512; assert(bg_owned((uint64_t)P[JASON].inventory) == 3 * 512); AT(P[JASON].bag, 0x10, u16) = 513; assert(bg_owned((uint64_t)P[JASON].inventory) == -1);
     game(); PLAYER = 0; seconds(1); assert(silent() && strstr(checked, "not known now"));
+    /* it is counted when there is a reason, else every 10 s; and it stops soon when the game goes in the middle of it */
+    game(); baggie_tick(); reads = 0; seconds(1); logged[0] = 0; for (int i = 0; i < 30; i++) baggie_tick();
+    assert(!logged[0]);
+    assert(reads == 3 * 8); BAGGIES(JASON)--; seconds(1); reads = 0; baggie_tick(); assert(reads == 8 && g_bg.owned == 2);
+    for (int i = 0; i < 513; i++) many[i] = P[JASON].stack[1];
+    AT(P[JASON].bag, 8, void *) = many; AT(P[JASON].bag, 0x10, u16) = 512; reads = 0; reads_left = 100; assert(bg_owned((uint64_t)P[JASON].inventory) == -1 && reads < 120); reads_left = 1 << 30;
+    /* the count falls late, up to 1.5 s after the wheel closed, with 5 of our runs a second */
+    for (int ms = 0; ms <= 1200; ms += 50) { game(); UI_FLAGS = 4; frames(20, 5); UI_FLAGS = 0; frames(ms / 50, 50); BAGGIES(JASON)--; frames(3, 180); assert(S.n.uses == 1); seconds(2); assert(S.e.given == 1); }
+    /* the count is wrong for up to a second: no effect, and the log tells it; the next real use counts */
+    for (int ms = 5; ms < 900; ms += 40) {
+        game(); BAGGIES(JASON) = 1; seconds(1); UI_FLAGS = 4; frames(20, 5); BAGGIES(JASON) = 0; frames(4, ms / 4 + 1); BAGGIES(JASON) = 1; frames(20, 5); UI_FLAGS = 0; seconds(3);
+        assert(!S.e.given && !healths && S.d.back == S.n.uses && HP(JASON) == 130 && (!S.d.back || said("the count is up again a second later, so that was no use")));
+    }
+    assert(S.d.back == 1); wheel_use(JASON); seconds(2); assert(S.e.given == 1);
+    game(); wheel_use(JASON); AT(P[JASON].holder, 0x18, u8 *) = 0; seconds(2); assert(!S.e.given && S.d.back == 1);
+    /* gone while our code did not look: a hitch right after the Cross, a pause, just before the wheel; not another ped's number */
+    game(); UI_FLAGS = 4; frames(20, 5); UI_FLAGS = 0; frames(2, 20); cpu += 2 * BREAK_TICKS; BAGGIES(JASON)--; seconds(2); assert(!S.n.uses && !S.e.given && said("1 gone while our code did not look") && strstr(checked, "1 unseen") && silent());
+    game(); UI_FLAGS = 0x100; frames(5, 1); BAGGIES(JASON) = 1; UI_FLAGS = 0; seconds(1); assert(said("2 gone while our code did not look"));
+    game(); BAGGIES(LUCIA) = 0; PLAYER = P[LUCIA].ped; seconds(1); PLAYER = P[JASON].ped; seconds(1); assert(!S.d.unseen);
+    game(); HP(JASON) = 0; frames(2, 20); BAGGIES(JASON) = 0; HP(JASON) = 130; seconds(1); assert(!S.d.unseen);
+    game(); PLAYER = P[NEW_JASON].ped; BAGGIES(NEW_JASON) = 1; seconds(1); assert(!S.d.unseen);
+    /* another ped, or dead, in the frame between giving and reading: no numbers of somebody else */
+    game(); wheel_use(JASON); while (!S.e.look) { frames(1, 20); } PLAYER = P[LUCIA].ped; frames(1, 20); assert(S.e.given == 1 && !S.e.look && said("effect 1 given; its numbers were not read") && silent());
+    game(); wheel_use(JASON); while (!S.e.look) { frames(1, 20); } HP(JASON) = 0; frames(3, 20); assert(S.e.given == 1 && said("its numbers were not read"));
     /* the log tells what the game made of it, not what we asked for */
     game(); wheel_use(JASON); while (!S.e.look) { frames(1, 20); } assert(!S.e.given); HP(JASON) = 99; STAMINA(JASON) = 41; frames(1, 20); assert(said("stamina 20.0 to 41.0 of 48.0") && strstr(logged, "health 130 to 99"));
     /* the payload: once per game, taken over from an earlier Leonida, another mod's code in the way */
