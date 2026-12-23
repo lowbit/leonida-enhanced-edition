@@ -12,8 +12,9 @@ when another mod changed the code it checks, it changes nothing and says so in a
 
 **PS5 Pro:** a user confirmed that Leonida 2.1 works on a PS5 Pro with firmware 13.60 and GTA VI 01.003.001.
 
-**Firmware:** tested on 13.00. A user confirmed 13.60. Since 2.1.1 it should also start on 14.00 to 14.22, but nobody has tested that yet. If you are on
-one of those, please open an issue and say how it went, with the log. If nothing happens at all, no message and no log, say that too.
+**Firmware:** tested on 13.00. A user confirmed 13.60. 2.1.1 and newer are made for 14.00 to 14.22 as well. A user's log
+from 14.00 shows that 2.1.1 starts there, but without the LEONIDA tab. This version should have the tab, but nobody has
+confirmed that yet. If you are on one of those, please open an issue and say whether **Settings > LEONIDA** is there, with the log.
 Firmware 14.23 and newer is not supported yet.
 
 **Video:** [Leonida Enhanced Edition 2.0.0 on YouTube](https://youtu.be/Dk9AVzvFB3M) (80 s, every main feature)

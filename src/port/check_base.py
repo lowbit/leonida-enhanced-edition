@@ -4,6 +4,7 @@
 
 * The words in g_names_ptrs, and no others, hold addresses: tab_base.h moves these along. Any other 8-byte word of the tab
   or of another patch line that could be an address is refused, unless it is a key of the tab's label list.
+  At places that are not a multiple of 8 a word is refused when it leads to our own places or to one the tab uses.
 * Code holds distances only: every number in it that could be an address is refused, unless KNOWN says what it is. That
   includes the code the payload writes itself and what make built from radioinject/.
 * In the shared C code only tab_base.h reads a line's new bytes and knows the place the tab's tables are written for.
@@ -43,6 +44,11 @@ NUMBER = re.compile(r"0x[0-9a-f]+")
 def could_be(value):
     """An address in the game or the own block, as the console has it at BASE or counted from the eboot's start."""
     return SMALLEST <= value < BASE + OWN[1]
+
+
+def is_base(value):
+    """BASE itself, added or taken away. Its bits look like a mask."""
+    return value in (BASE, (1 << 64) - BASE, (1 << 32) - BASE)
 
 
 def numbers(tmp, code, at):
@@ -85,8 +91,15 @@ def check(folder):
         errs.append("g_names_ptrs is not sorted, or names a word twice")
     keys = label_keys(tab)
     tables = {at for at, data in tab.items() if at >= names["BSS_TAIL_LO"] and not 0xE818000 <= at < 0xE819000}   # 0xE818xxx: its code
+    targets = {struct.unpack_from("<Q", data, p - at)[0] - BASE for at, data in tab.items() for p in pointers if at <= p <= at + len(data) - 8}
     code = []
     for group, rows in groups.items():
+        for at, data in joined(rows):
+            for o in range(len(data) - 7):
+                to = struct.unpack_from("<Q", data, o)[0] - BASE
+                if (at + o) % 8 and (names["BSS_TAIL_LO"] <= to < names["BSS_TAIL_HI"] or OWN[0] <= to < OWN[1] or to in targets
+                                     or group == "g_names" and (at + o) % 4 == 0 and at in tables and 0 <= to < OWN[1]):
+                    errs.append(f"{group}: {at + o:#x} holds {to + BASE:#x}: an address at a place that is not a multiple of 8")
         for at, data in rows:
             for o in range(-at % 8, len(data) - 7, 8) if at >= names["TEXT_TAIL_HI"] else ():   # data and our own block
                 value, = struct.unpack_from("<Q", data, o)
@@ -108,7 +121,7 @@ def check(folder):
         for name, at, data in code:
             for where, insn, n in numbers(tmp, data, at):
                 run = "0" not in f"{n:b}".rstrip("0")        # a mask or a size
-                if not run and n not in KNOWN and (could_be(n) or n in small):
+                if is_base(n) or not run and n not in KNOWN and (could_be(n) or n in small):
                     errs.append(f"{name}: {where:#x}: {insn}: {n:#x} could be an address. Code may hold distances only")
     print(f"base {Path(folder).name}: {moved} pointers in the tab's tables, {len(code)} pieces of code without an address, {len(errs)} problem(s)",
           file=sys.stderr if errs else sys.stdout)

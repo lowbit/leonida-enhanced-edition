@@ -244,12 +244,15 @@ static int fov_write(int t, int p) {               /* two u32 writes + read back
    Console, 2026-12-02: a block made by ptrace from a stopped game thread worked, but the next
    save load never finished (black screen), with or without the block kept: the hijacked thread was left broken.
    Made once the game has finished starting (own_tick: timecycle modifier table loaded and stable, i.e. main menu).
-   A payload sent again while the game runs finds the block and keeps it if it is proven to run code (OWN_MARK). */
+   A payload sent again while the game runs finds the block by its marks (OWN_OURS, OWN_MARK) and keeps it if it is
+   proven to run code. */
 #define OWN_RVA   0xE800000u
 #define OWN_SZ    0x40000u
 #define OWN_TEST  0xE83F000u                  /* exec test stub (13 B), its counter at +0x100 (last page of the block) */
 #define OWN_MARK  0xE83F200u                  /* u64 OWN_MAGIC: written only after a passed exec test in this game */
 #define OWN_MAGIC 0x4b4f4b434f4c424full       /* "OBLOCKOK" */
+#define OWN_OURS  0xE83F208u                  /* u64 OWN_OURS_MAGIC: written with the first writes, whether or not the block can run code yet */
+#define OWN_OURS_MAGIC 0x41444e4f454c4b42ull   /* "BKLEONDA" */
 static const uint8_t OL_ORIG[7] = { 0x83, 0xbb, 0xb0, 0x05, 0x00, 0x00, 0x00 };   /* cmp dword [rbx+0x5b0], 0 */
 static int g_own;                             /* 1 = the block is in this game process */
 static int g_tab_ready, g_stations_ready;     /* corresponding group confirmed in this game */
@@ -348,22 +351,20 @@ static int own_ensure(pid_t pid, uint64_t base) {
         int present = 1; uint8_t b;
         for (uint64_t o = 0; o < OWN_SZ && present; o += sizeof page) present = !phys_rw(blk + o, &b, 1, 0);
         if (present) {
-            /* present is not proof that it runs code: the earlier run may have touched it after every mprotect failed
-               (review 2b S1). Trusted only with the mark its exec test left, or with an earlier run's mod in place
-               (hooks of the running game already jump into it); otherwise mprotect and exec test again. */
-            uint64_t mk = 0; int used = 0;
-            phys_rw(base + OWN_MARK, &mk, 8, 0);
-            for (int i = 0; mk != OWN_MAGIC && !used && i < (int)(sizeof GROUPS / sizeof GROUPS[0]); i++)
-                used = in_own(&GROUPS[i]) && group_state(base, &GROUPS[i]) == S_DONE;
+            /* Present is not proof that it is ours: at another load address something else can lie there. OWN_OURS is written
+               with the first writes; a block of 2.1.1 or older has only OWN_MARK. Without either nothing is written there and
+               nothing is made executable. Nor is it proof that it runs code: the earlier run may have touched it after every
+               mprotect failed (review 2b S1), so without OWN_MARK mprotect and exec test are done again. */
+            uint64_t mk = 0, ours = 0;
+            if (phys_rw(base + OWN_MARK, &mk, 8, 0) || phys_rw(base + OWN_OURS, &ours, 8, 0)) return OWN_LATER;
             if (mk == OWN_MAGIC) {                /* it ran code in this game: no need for another kernel_mprotect */
                 lg("Own block: already in the game at %llx, exec test passed in an earlier run", (unsigned long long)blk);
                 return g_own = 1;
             }
-            if (used) {
-                int mp = own_protect(pid, blk);   /* only a second hand here */
-                if (own_gone(pid)) return OWN_LATER;
-                lg("Own block: already in the game at %llx, an earlier run's mod runs from it (mprotect %d)", (unsigned long long)blk, mp);
-                return g_own = 1;
+            if (ours != OWN_OURS_MAGIC) {
+                lg("Own block: the memory at %llx is in use and does not carry Leonida's mark: left alone, mods in the block are off."
+                   " Starting GTA VI again can help", (unsigned long long)blk);
+                return 0;
             }
             lg("Own block: already in the game at %llx, never proven executable: mprotect and exec test again", (unsigned long long)blk);
             touch = 0;
@@ -402,7 +403,11 @@ static int own_ensure(pid_t pid, uint64_t base) {
     if (touch) {
         lg_step("Own block: first writes now");
         memset(page, 0, sizeof page);
-        for (uint64_t o = 0; o < OWN_SZ; o += sizeof page) wr |= proc_rw(pid, blk + o, page, sizeof page, 1);
+        for (uint64_t o = 0; o < OWN_SZ; o += sizeof page) {
+            static const uint64_t ours = OWN_OURS_MAGIC;
+            if (o == OWN_SZ - sizeof page) memcpy(page + (OWN_OURS - OWN_RVA - o), &ours, 8);
+            wr |= proc_rw(pid, blk + o, page, sizeof page, 1);
+        }
         chk = 1;                                  /* touched even when mprotect failed: a payload restart then finds the block */
         pr = phys_rw(blk + OWN_SZ - 4, &chk, 4, 0);
     }
