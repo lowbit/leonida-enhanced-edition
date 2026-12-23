@@ -1858,6 +1858,7 @@ static int patch_game(uint64_t base, int n) {
     uint32_t taken[48] = {0};      /* a cave with another mod's code: it will not change, so nothing waits for it */
     while (now_ms() - w0 < 60000) {
         if (proc_cr3(g_pid) != g_cr3) return -1;
+        uc_look();                                             /* too late is said now, not after the wait */
         int fail = 0, mixed = 0;
         for (int i = 0; i < n; i++) {
             if (!g_on[i] || !GROUPS[i].n || GROUPS[i].l == gHZ || GROUPS[i].l == gUC || in_own(&GROUPS[i])) continue;
@@ -1887,9 +1888,10 @@ static int patch_game(uint64_t base, int n) {
             if (xage >= GTA_SAVE_MOUNT_MS) {   /* console test 1, launch B: CE-108255-1 at Close Game */
                 lg("%s: came late. The game mounts its save test slot about 8 s after it starts; mounted before this byte"
                    " changed, the slot's update stays open and blocks the suspend at Close Game (SYSTEM_SUSPEND_BLOCK_TIMEOUT,"
-                   " CE-108255-1). Save before closing; the next GTA start is covered.", g->name);
-                if (g_found_running) late_note("Close Game may crash (save first)");
-                else notify("the Close game fix came %lld s after GTA started: Close Game may end in CE-108255-1, save first", (long long)(xage / 1000));
+                   " CE-108255-1).%s The next GTA start is covered.", g->name, uc_lost() ? "" : " Save before closing.");
+                /* with Uncensored lost the player is asked to close now: saving first would take the items out of the save */
+                if (!uc_lost() && g_found_running) late_note("Close Game may crash (save first)");
+                else if (!uc_lost()) notify("the Close game fix came %lld s after GTA started: Close Game may end in CE-108255-1, save first", (long long)(xage / 1000));
             }
             continue;
         }
@@ -2010,7 +2012,7 @@ static void run_game(pid_t pid, uint64_t base, uint64_t cr3) {
             if (look == LOOK_OLDER) notify("Leonida 1.2.0 has already changed this GTA VI. Take 1.2.0 out of the autoload list and restart GTA VI.");
             else notify("this GTA VI is not as expected in several places, so nothing was changed. Take other mods and older versions "
                    "of Leonida out, then restart the console (see payload.log).");
-            uc_tell();
+            uc_tell();                                         /* no safe_asked: nothing went in, and the mark, if any, is an older game's */
             while (find_gta() == pid) usleep(100000);
             return;
         }
@@ -2024,7 +2026,7 @@ static void run_game(pid_t pid, uint64_t base, uint64_t cr3) {
     }
     if (proc_cr3(pid) != g_cr3 || eboot_base(pid) != base) return;
     g_base = base;
-    if (g_uc_off) uc_tell();                                   /* patch_game may wait up to a minute for the game's code */
+    if (!g_uc.in_at && uc_tell()) safe_asked();                /* patch_game may wait up to a minute for the game's code */
     if (!g_hz_off && !hz_installed()) g_hz_off = "screen hook unavailable";
     if (!patch_game(base, ng)) game_loop(pid, base, fovg);
     uc_end();

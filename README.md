@@ -65,7 +65,7 @@ This is a test version. Back up your save first. If something is wrong, please o
   that. If one option makes the game crash at the start, switch that option on and off once in the tab, then it stays off.
   If the game crashes while you do that, set the option to 0 in `/data/leonida-ee/settings.txt`.
 - Uncensored is off in such a start too, and a message says so. Close GTA before a save loads and start it again, or the save loses
-  its items.
+  its items. Closing the game because this message asks for it does not count as a crash, once in a row.
 - Leonida saves a copy of a part of the game's menus as `/data/leonida-ee/ui-module-01.002.001.bin` (4.7 MB). It is needed to bring
   the cash options to this version. You can delete it.
 - Coming from 1.2.0: take 1.2.0 out of autoload and restart the console before you start the game. To go back, take this version out

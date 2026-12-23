@@ -319,6 +319,18 @@ int main(void) {
     sync_fails = 0; g_play_s = 0; age_ms = 1000; ALL_ON(); safe_begin(); assert(g_marked);
     age_ms = 299000; safe_tick(); assert(g_marked);                                       /* five minutes in the main menu are enough */
     age_ms = 301000; safe_tick(); assert(!g_marked && access(SAFE_FILE, F_OK));
+    /* a game the player was asked to close: its early end is forgiven when it outlived the message by 5 s, and only once in a row */
+    g_play_s = 0; age_ms = 1000; notes = 0;
+#define ASKED(ms) (safe_asked(), clock_ms += (ms), safe_tick())
+    ALL_ON(); safe_begin(); ASKED(5000); assert(g_marked && g_asked == 1); ALL_ON(); safe_begin(); assert(!g_only_tab && g_on[0] && g_marked && g_asked == 2 && !notes);
+    ASKED(9000); ALL_ON(); safe_begin(); assert(g_only_tab && !g_marked && notes == 1);                    /* asked again and gone again: a safe start */
+    ASKED(9000); assert(access(SAFE_FILE, F_OK));                                                          /* which leaves no mark, asked or not */
+    ALL_ON(); safe_begin(); ASKED(4000); ALL_ON(); safe_begin(); assert(g_only_tab);                       /* gone at once: a crash */
+    ALL_ON(); safe_begin(); ASKED(5000); ALL_ON(); safe_begin(); assert(!g_only_tab); ALL_ON(); safe_begin(); assert(g_only_tab);   /* the one after it crashes */
+    ALL_ON(); safe_begin(); ASKED(5000); g_found_running = 1; ALL_ON(); safe_begin(); assert(g_marked && g_asked == 1); g_found_running = 0;   /* the payload again, same game */
+    ALL_ON(); safe_begin(); assert(!g_only_tab && g_asked == 2);
+    g_play_s = SAFE_PLAY_S; safe_tick(); assert(access(SAFE_FILE, F_OK)); g_play_s = 0;                    /* played: all is forgotten */
+    ALL_ON(); safe_begin(); assert(!g_asked); ASKED(5000); ALL_ON(); safe_begin(); assert(!g_only_tab && g_asked == 2); assert(!safe_unmark());
 
 #ifdef SCRIPT_MODULE_VT
     /* the UI module: through the script heap, at an unusual address, among other class records; one file, once */
