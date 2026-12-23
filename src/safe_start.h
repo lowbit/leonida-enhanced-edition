@@ -65,8 +65,11 @@ static void safe_begin(void) {
     safe_mark();
 }
 static void safe_asked(void) { if (g_marked && !g_asked) g_asked_at = now_ms(); }
-static void safe_tick(void) {
+static void safe_asked_tick(void) {
     if (g_asked_at && now_ms() - g_asked_at >= SAFE_ASKED_MS) { g_asked_at = 0; g_asked = 1; safe_mark(); }
+}
+static void safe_tick(void) {
+    safe_asked_tick();
     if (!g_marked || (g_play_s < SAFE_PLAY_S && gta_age_ms() < SAFE_LONG_MS)) return;
     g_marked = 0; g_asked_at = 0;
     int r = safe_unmark();

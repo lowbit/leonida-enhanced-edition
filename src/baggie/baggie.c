@@ -2,9 +2,9 @@
  * does nothing else. A workaround in parts that know nothing of each other, each to be replaced by the real thing alone:
  *   notice.h   the player used a baggie
  *   effect.h   gives what the item's data say, and takes it back
- *   action.h   the animation: off, not proven
- * Hooks (stub.asm): the lock call of native IS_PED_DEAD_OR_DYING (tick: script thread), the stamina function (drain),
- * and with the animation that of the native that starts an item's action (started).
+ *   action.h   the animation: only with BAGGIE_ACTION (../leonida.h), not proven
+ * Hooks (stub.asm): the lock call of native IS_PED_DEAD_OR_DYING (tick: script thread), the stamina function (drain);
+ * with the animation also that of the native that starts an item's action (started).
  */
 typedef unsigned char u8; typedef unsigned short u16; typedef unsigned int u32; typedef unsigned long long u64;
 typedef int i32; typedef long long i64;
@@ -43,16 +43,24 @@ struct effect {
     float refill, health, stamina, stamina_full, hp, hp_after;   /* +40 the records' first two values, then the player's */
     float wanted, lost;                                          /* +58 points the game wanted to take, and took */
 };
+#if BAGGIE_ACTION
 struct action {
-    u32 on;                                                      /* +00 set by the payload */
-    u32 due, waits, asking;                                      /* +04 TIMER at which to ask; one waits; our own call is on its way */
-    u32 tag, since, runs;                                        /* +10 the item's; TIMER at the start; it runs */
-    u32 started, refused, by_game, ran, others;                  /* +1C .. +2C for the log; ran = ms so far; others = calls by scripts */
-    u32 last[24];                                                /* +30 what the last of them asked for */
+    u32 due, waits, asking;                                      /* +00 TIMER at which to ask; one waits; our own call is on its way */
+    u32 tag, since, runs;                                        /* +0C the item's; TIMER at the start; it runs */
+    u32 started, refused, by_game, ran, others;                  /* +18 .. +28 for the log; ran = ms so far; others = calls by scripts */
+    u32 last[24];                                                /* +2C what the last of them asked for */
 };
-struct state { u32 frames, frame, ped, unused; struct notice n; struct effect e; struct action a; };   /* frame = TIMER at the last one */
+#endif
+struct state {
+    u32 frames, frame, ped, unused;                              /* frame = TIMER at the last one */
+    struct notice n;
+    struct effect e;
+#if BAGGIE_ACTION
+    struct action a;
+#endif
+};
 _Static_assert(__builtin_offsetof(struct state, n) == 0x10 && sizeof(struct notice) == 0x20 && sizeof(struct effect) == 0x60 &&
-               sizeof(struct state) == 0x120, "../baggie.h struct bg_state reads this");
+               sizeof(struct state) == (BAGGIE_ACTION ? 0x120 : 0x90), "../baggie.h struct bg_state reads this");
 GAME struct state S;
 
 static const u8 *item_record(void) {                             /* the baggie in it, 0 = not there */
@@ -68,7 +76,15 @@ static const u8 *item_record(void) {                             /* the baggie i
 
 #include "notice.h"
 #include "effect.h"
+#if BAGGIE_ACTION
 #include "action.h"
+#else
+static void action_forget(void) {}
+static void action_wanted(void) {}
+static u32 action_step(u32 ped) { (void)ped; return 0; }
+static int action_busy(void) { return 0; }
+static void action_natives(const u64 ped[2]) { (void)ped; }
+#endif
 
 static u32 step(void) {                                          /* once a frame, script lock held; 1 = natives to call */
     u8 *ped = PLAYER;
@@ -79,7 +95,9 @@ static u32 step(void) {                                          /* once a frame
     if (!health) return 0;
     if (AT(health, 0x50, float) < 1.0f) { effect_end(DIED); action_forget(); notice_forget(); }
     else if (noticed(id)) { effect_wanted(id); action_wanted(); }
-    return effect_step(id, health) | action_step(id);
+    u32 todo = action_step(id);
+    if (action_busy()) effect_later();                           /* the game may give the effect in the middle of it */
+    return effect_step(id, health) | todo;
 }
 void tick(void *script_lock) {                                   /* instead of the native's lock call */
     lock(script_lock);

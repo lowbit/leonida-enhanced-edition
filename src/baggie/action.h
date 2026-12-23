@@ -1,25 +1,27 @@
-/* Part 3, not proven and off (../baggie.h BAGGIE_ACTION): the animation. action_wanted() = a baggie was used, action_step(ped) every
- * frame (1 = call action_natives without the script lock), action_forget().
+/* Part 3, not proven, only with BAGGIE_ACTION: the animation. action_wanted() = a baggie was used, action_step(ped) every
+ * frame (1 = call action_natives without the script lock), action_forget(),
+ * action_busy() = it runs, for up to 10 s: a cigarette's effect came 7 s after its use.
  * It asks the game to start the baggie's own action, the way the game's scripts do for every other item. The game picks the
  * action by the item's tag and checks the player's state itself: when it cannot, it does nothing. Not known: what happens when the
  * animation's files are not in this copy. If the game starts one for the baggie itself, this one stays out. */
 GAME void start_action(struct call *);                           /* native (ped, what, 0) */
 GAME void *held_item(u32 ped, u32 slot);                         /* the task that plays an item's action, 0 = none */
-enum { ACTION_MS = 300, WATCH_MS = 20000 };
+enum { ACTION_MS = 300, BUSY_MS = 10000, WATCH_MS = 20000 };
 #define TAG_INTERACTION 0xC76BC07Du
 
 static void action_forget(void) { S.a.waits = S.a.runs = 0; }
+static int action_busy(void) { return S.a.runs && S.a.ran < BUSY_MS; }
 static void action_wanted(void) {
-    if (!S.a.on) return;
     S.a.waits = 1;
     S.a.due = TIMER + ACTION_MS;
 }
+static void action_runs(void) { S.a.runs = 1; S.a.since = TIMER; }
 /* a script (or this part) calls the native; script lock held afterwards, as in the game's own code */
 void started(void *script_lock, const struct call *c) {
     lock(script_lock);
     const u32 *what = (i32)c->flags < 0 ? 0 : (const u32 *)c->args[2];
     if (!what || S.a.asking) return;
-    if (what[0] == BAGGIE) { S.a.by_game++; S.a.waits = 0; }
+    if (what[0] == BAGGIE) { S.a.by_game++; S.a.waits = 0; action_runs(); }
     for (u32 i = 0; i < 24; i++) S.a.last[i] = what[i];          /* for the log: how a script asks */
     S.a.others++;
 }
@@ -41,5 +43,5 @@ static void action_natives(const u64 ped[2]) {
     u64 args[4] = { ped[0], ped[1], (u64)what, 0 }, ret[2] = { 0 };
     start_action(&(struct call){ args, ret, 0 });
     S.a.asking = 0;
-    if (ret[0]) { S.a.started++; S.a.runs = 1; S.a.since = TIMER; } else S.a.refused++;
+    if (ret[0]) { S.a.started++; action_runs(); } else S.a.refused++;
 }

@@ -32,7 +32,12 @@
 #ifndef BUILD_ID
 #define BUILD_ID "without a build number"
 #endif
-const char g_build[] = "Leonida Enhanced Edition v" VERSION " (" BUILD_ID ")";
+#if BAGGIE_ACTION
+#define BUILD_KIND "-anim"
+#else
+#define BUILD_KIND ""
+#endif
+const char g_build[] = "Leonida Enhanced Edition v" VERSION BUILD_KIND " (" BUILD_ID ")";
 #define OLD_LOGS 5
 
 typedef struct { char pad[45]; char msg[3075]; } notify_t;
@@ -78,6 +83,11 @@ void lg(const char *fmt, ...) {
         }
     }
     klog_printf("[leonida-ee] %s\n", b);
+}
+/* A line that is on the disk before the next step runs: when the console dies in that step, the log still names it. */
+void lg_step(const char *what) {
+    lg("%s", what);
+    if (g_log) fsync(fileno(g_log));
 }
 void notify(const char *fmt, ...) {
     notify_t n; va_list ap; memset(&n, 0, sizeof n);

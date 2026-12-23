@@ -5,7 +5,12 @@
 #include <time.h>
 #include <sys/types.h>
 
-#define VERSION   "2.2.0-test4"
+#define VERSION   "2.2.0-test5"
+/* 1 = also ask the game for the Coke Baggie's animation (baggie/action.h), a build of its own ("-anim" in the log). Not proven on
+   the console: without the animation's files the player may be left standing in it. 0 = nothing of it is in the file. */
+#ifndef BAGGIE_ACTION
+#define BAGGIE_ACTION 0
+#endif
 #define DIR_      "/data/leonida-ee"
 #define CFG       DIR_ "/settings.txt"
 #define ST_FILE   DIR_ "/store.txt"
@@ -28,6 +33,7 @@
 #pragma GCC visibility push(hidden)
 /* one log and one kind of notification for the whole payload */
 void lg(const char *fmt, ...);
+void lg_step(const char *what);
 void notify(const char *fmt, ...);
 extern const char g_build[];         /* version and build number, for the log */
 /* the game that runs now */

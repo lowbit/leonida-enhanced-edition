@@ -345,6 +345,7 @@ static int own_protect(pid_t pid, uint64_t blk) {
     for (int i = 0, wait = 20; ; i++, wait *= 2) {
         if (own_gone(pid)) return -1;
         errno = 0;
+        lg_step("Own block: kernel_mprotect now");
         int mp = kernel_mprotect(pid, (intptr_t)blk, OWN_SZ, PROT_READ | PROT_WRITE | PROT_EXEC);
         if (!mp) { if (i) lg("Own block: kernel_mprotect worked on try %d", i + 1); return 0; }
         lg("Own block: kernel_mprotect try %d of 5 failed (rc %d, errno %d)", i + 1, mp, errno);
@@ -376,11 +377,14 @@ static int own_ensure(pid_t pid, uint64_t base) {
             phys_rw(base + OWN_MARK, &mk, 8, 0);
             for (int i = 0; mk != OWN_MAGIC && !used && i < (int)(sizeof GROUPS / sizeof GROUPS[0]); i++)
                 used = in_own(&GROUPS[i]) && group_state(base, &GROUPS[i]) == S_DONE;
-            if (mk == OWN_MAGIC || used) {
+            if (mk == OWN_MAGIC) {                /* it ran code in this game: no need for another kernel_mprotect */
+                lg("Own block: already in the game at %llx, exec test passed in an earlier run", (unsigned long long)blk);
+                return g_own = 1;
+            }
+            if (used) {
                 int mp = own_protect(pid, blk);   /* only a second hand here */
                 if (own_gone(pid)) return OWN_LATER;
-                lg("Own block: already in the game at %llx, %s (mprotect %d)", (unsigned long long)blk,
-                   mk == OWN_MAGIC ? "exec test passed in an earlier run" : "an earlier run's mod runs from it", mp);
+                lg("Own block: already in the game at %llx, an earlier run's mod runs from it (mprotect %d)", (unsigned long long)blk, mp);
                 return g_own = 1;
             }
             lg("Own block: already in the game at %llx, never proven executable: mprotect and exec test again", (unsigned long long)blk);
@@ -398,6 +402,7 @@ static int own_ensure(pid_t pid, uint64_t base) {
                 uint32_t h;
                 for (int i = 0; i < 3 && !mm; i++) if (!kernel_dynlib_handle(pid, kl[i], &h) && h) mm = (uint64_t)kernel_dynlib_dlsym(pid, h, "mmap");
                 if (!mm || (int64_t)mm < 0) { lg("Own block: libkernel's mmap not found yet"); return OWN_LATER; }
+                lg_step("Own block: mmap by the pad thread now");
                 int lr = own_load(pid, base, mm, PROT_READ | PROT_WRITE | PROT_EXEC, &r);
                 if (lr == OWN_HUNG) g_own_claimed = 1;
                 if (lr) return lr == OWN_NEVER ? 0 : OWN_LATER;
@@ -417,6 +422,7 @@ static int own_ensure(pid_t pid, uint64_t base) {
     int wr = 0, pr = 0;
     uint32_t chk = 0;
     if (touch) {
+        lg_step("Own block: first writes now");
         memset(page, 0, sizeof page);
         for (uint64_t o = 0; o < OWN_SZ; o += sizeof page) wr |= proc_rw(pid, blk + o, page, sizeof page, 1);
         chk = 1;                                  /* touched even when mprotect failed: a payload restart then finds the block */
@@ -431,7 +437,7 @@ static int own_ensure(pid_t pid, uint64_t base) {
     static const uint8_t T[] = { 0xb8, 0x32, 0x50, 0x49, 0x56, 0xf0, 0xff, 0x05, 0xf4, 0x00, 0x00, 0x00, 0xc3 };
     uint64_t ta = base + OWN_TEST, tr = 0; uint32_t cnt = 0;
     if (own_gone(pid) || phys_rw(ta, (void *)T, sizeof T, 1) || phys_rw(ta + 0x100, &cnt, 4, 1)) return OWN_LATER;
-    lg("Own block: exec test at %llx...", (unsigned long long)ta);
+    lg_step("Own block: exec test now");
     int lr = own_load(pid, base, ta, 0, &tr);
     if (lr == OWN_LATER) return OWN_LATER;                   /* the stub did not run: nothing learned, again */
     if (lr || phys_rw(ta + 0x100, &cnt, 4, 0) || (uint32_t)tr != 0x56495032u || cnt != 1) {
@@ -440,7 +446,7 @@ static int own_ensure(pid_t pid, uint64_t base) {
     uint64_t mk = OWN_MAGIC;
     if (own_gone(pid)) return OWN_LATER;
     if (phys_rw(base + OWN_MARK, &mk, 8, 1)) lg("Own block: proof mark not written (a payload restart will test the block again)");
-    lg("Own block: exec test OK (code in the block runs on the pad thread)");
+    lg_step("Own block: exec test OK (code in the block runs on the pad thread)");
     return g_own = 1;
 }
 
@@ -1843,6 +1849,7 @@ static int patch_game(uint64_t base, int n) {
     g_own = g_own_pending = 0; g_own_tries = g_own_mapped = g_own_claimed = g_own_gone = 0; g_own_last_n = -1;
     for (int i = 0; i < n; i++)
         if (g_on[i] && in_own(&GROUPS[i])) g_own_pending = 1;
+    if (g_uc.in_at) g_own_pending = 1;                  /* Uncensored is in: the baggie's code (baggie.h) */
     if (IS_HERE(gDM) && dm_saved()) g_own_pending = 1;                  /* Dismemberment has no settings.txt line */
     if (ws_needs_block(base)) g_own_pending = 1;        /* its mark is there, but none of its code */
     names_site_reset(base);                             /* also with Custom radio off: an earlier run may have left its jump */
@@ -1860,6 +1867,7 @@ static int patch_game(uint64_t base, int n) {
     while (now_ms() - w0 < 60000) {
         if (proc_cr3(g_pid) != g_cr3) return -1;
         uc_look();                                             /* too late is said now, not after the wait */
+        safe_asked_tick();                                     /* and the safe start knows it if the player closes the game in here */
         int fail = 0, mixed = 0;
         for (int i = 0; i < n; i++) {
             if (!g_on[i] || !GROUPS[i].n || GROUPS[i].l == gHZ || GROUPS[i].l == gUC || in_own(&GROUPS[i])) continue;

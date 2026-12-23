@@ -55,13 +55,13 @@ def check_gyro(tmp, header, link):
     print("gyro: all three sections match gGY")
 
 
-def check_linked(tmp, header, link_options, name, groups, entries):
-    """<name>/<name>.c with its stub.asm and link.ld: the linked code, and the jumps and calls of the groups' last lines into it."""
+def check_linked(tmp, header, link_options, name, group, entries, *flags):
+    """<name>/<name>.c with its stub.asm and link.ld: the linked code, and the jumps and calls of the group's last lines into it."""
     src = SRC / name
-    subprocess.run(["nasm", "-f", "elf64", "-o", f"{name}_stub.o", src / "stub.asm"], cwd=tmp, check=True)
+    subprocess.run(["nasm", "-f", "elf64", *flags, "-o", f"{name}_stub.o", src / "stub.asm"], cwd=tmp, check=True)
     subprocess.run(["gcc", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-Os", "-ffreestanding", "-fpie",
                     "-fvisibility=hidden", "-mno-red-zone", "-fno-asynchronous-unwind-tables", "-fno-stack-protector",
-                    "-fno-builtin", "-fno-jump-tables", "-fno-tree-vectorize", "-mno-avx", "-fcf-protection=none",
+                    "-fno-builtin", "-fno-jump-tables", "-fno-tree-vectorize", "-mno-avx", "-fcf-protection=none", *flags,
                     "-c", src / f"{name}.c", "-o", f"{name}.o"], cwd=tmp, check=True)
     link = tmp / f"{name}.ld"
     link.write_text((src / "link.ld").read_text(encoding="utf-8").replace("stub.o", f"{name}_stub.o"), encoding="utf-8")
@@ -69,13 +69,13 @@ def check_linked(tmp, header, link_options, name, groups, entries):
     subprocess.run(["objcopy", "-O", "binary", "-j", ".text", f"{name}.elf", f"{name}.bin"], cwd=tmp, check=True)
     names = subprocess.run(["nm", f"{name}.elf"], cwd=tmp, check=True, capture_output=True, text=True).stdout
     at = {f[2]: int(f[0], 16) for f in map(str.split, names.splitlines()) if len(f) == 3}
-    rows = [r for g in groups for r in ROW.findall(body(header, g))]
+    rows = ROW.findall(body(header, group))
     if (tmp / f"{name}.bin").read_bytes() != b"".join(bytes.fromhex(r[2]) for r in rows[:-len(entries)]):
-        raise SystemExit(f"{name}.c differs from {groups[0]}")
+        raise SystemExit(f"{name}.c differs from {group}")
     for (site, _, code), entry in zip(rows[-len(entries):], entries):
         if int(site, 16) + 5 + int.from_bytes(bytes.fromhex(code)[1:5], "little", signed=True) != at[entry]:
-            raise SystemExit(f"{name}: the site {site} does not lead to {entry}")
-    print(f"{name}: code and jumps match {' and '.join(groups)}")
+            raise SystemExit(f"{group}: the site {site} does not lead to {entry}")
+    print(f"{name}: code and jumps match {group}")
 
 
 def check_asm(folder, compiled=False):
@@ -144,8 +144,9 @@ def check_asm(folder, compiled=False):
             if body(header, "gGY") is not None:
                 check_gyro(Path(tmp), header, link)
             if body(header, "gNC") is not None:
-                check_linked(Path(tmp), header, link, "undress", ["gNC"], ("guard_entry", "pad_entry", "tick", "script_capture", "script_capture"))
-            check_linked(Path(tmp), header, link, "baggie", ["gBG", "gBGA"], ("drain_entry", "tick", "start_entry"))
+                check_linked(Path(tmp), header, link, "undress", "gNC", ("guard_entry", "pad_entry", "tick", "script_capture", "script_capture"))
+            check_linked(Path(tmp), header, link, "baggie", "gBG", ("drain_entry", "tick"), "-DBAGGIE_ACTION=0")
+            check_linked(Path(tmp), header, link, "baggie", "gBGA", ("drain_entry", "tick", "start_entry"), "-DBAGGIE_ACTION=1")
     print(f"assembly {Path(folder).name}: {checked + len(blobs)} outputs match embedded bytes")
 
 

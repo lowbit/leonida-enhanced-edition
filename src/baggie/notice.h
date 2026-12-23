@@ -1,7 +1,10 @@
 /* Part 1: noticed(ped) = 1 when the player has just used a baggie, notice_forget() = nothing seen so far counts.
  * A use is the number of baggies going down by one while a wheel is open or was a moment ago, and everything went on without a
  * break: the wheel offers nothing but "Use" for it. A sale, a drop or a script that takes it has no wheel; a load, a pause and
- * another ped start a new count. */
+ * another ped start a new count.
+ * GUESSED: that the items page of the wheel sets the same flag as the weapon wheel. It was set at 7 of 13 item uses seen once a second,
+ *   against 2 % of all looks. To measure: read UI_FLAGS (0xAD0E3DC on 01.003.001) with the wheel open on the items. If it is wrong, no
+ *   use is noticed and the log says "taken out without a wheel". */
 GAME u8 *bag_of(u32 ped);
 GAME i64 item_count(u8 *inventory, u32 item, u32 slot);
 #define SMOKES_AND_DRUGS 0xDFB35A06u                             /* the slot */
