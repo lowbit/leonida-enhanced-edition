@@ -29,6 +29,7 @@ static void lg(const char *f, ...) {
 static void notify(const char *f, ...) { snprintf(note, sizeof note, "%s", f); notes++; }
 static void safe_asked(void) { asked++; }
 static void baggie_tick(void) { assert(!(word & 0x40200) && word); baggies++; }
+static void bagpic_tick(void) { assert(!(word & 0x40200) && word); }
 static int64_t now_ms(void) { return clock_ms; }
 static int64_t gta_age_ms(void) { return clock_ms; }
 static uint32_t joaat_l(const char *s) { return (uint32_t)strlen(s); }

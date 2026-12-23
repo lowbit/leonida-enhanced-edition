@@ -4,7 +4,6 @@
 #ifndef LEONIDA_BAGPIC_H
 #define LEONIDA_BAGPIC_H
 #include "data_bagpic.h"
-#include "bagpic_rgba.h"                           /* bagpic/baggie.rgba, drawn by bagpic/mk_picture.py */
 
 /* Keys are the first 64 bits of murmur3 x64 128 over a file's name in lower case, so they are the same in every version.
    The baggie's is not known yet and no name we tried gives it: a build with BAGPIC_LEARN finds it (0 = the picture stays out).
