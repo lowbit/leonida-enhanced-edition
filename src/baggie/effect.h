@@ -2,14 +2,15 @@
  * script lock), effect_end(why),
  * effect_later() = not yet, begin the wait again. The numbers are those of the baggie's own effect records in the game's memory.
  *
- * It waits a second first, or until a second after the animation. When the game's own drain factor goes down in that time, or later while the effect runs, the game
- * gives one itself and this one stays out of the way. The slower drain writes nothing into the game: drain() stands in the game's stamina function and makes a
+ * It waits a second first, or until a second after the animation. When the game gives an effect itself in that time, or later while this one runs, this one stays
+ * out of the way (the game's own, below). The slower drain writes nothing into the game: drain() stands in the game's stamina function and makes a
  * loss smaller while the time runs. It is game time, so it stands still in a pause and ends by itself, also when tick() is
  * not called any more or the payload is gone. A slower drain the game had before
  * (Adrenaline) is not added to. */
 GAME u8 *factor_of(u32 ped), *stamina_of(u32 ped);
 GAME void stamina_add(float points, u8 *stamina, u32 told);
 GAME void set_health(struct call *), show_bar(struct call *);    /* natives */
+GAME u8 *entity_of(const u64 handle[2]);
 GAME u8 BAR_ON;                                                  /* the stamina bar has the look of a boost */
 enum { TIME_UP = 1, OTHER_PED, DIED, BY_GAME };                  /* why it ended */
 enum { WAIT_MS = 1000 };
@@ -55,16 +56,11 @@ float drain(float points, u8 *stamina) {                         /* the game cha
     if (!(points < 0) || !running()) return points;
     u8 *ped = (u8 *)(AT(stamina, 8, u64) & ~15ull);
     if (!ped || AT(ped, 0x9C, u32) != S.ped) return points;
-    if (-points >= AT(stamina, 0x68, float)) return points;      /* all that is left: the game never asks for more, and made smaller it would never be 0 */
+    if (points + AT(stamina, 0x68, float) <= 0) return points;  /* all that is left: the game never asks for more, and made smaller it would never be 0 */
     float own = own_factor(S.ped), less = own > S.e.drain ? points * (S.e.drain / own) : points;   /* own is in points already */
     S.e.wanted -= points;
     S.e.lost -= less;
     return less;
-}
-static void effect_wanted(u32 ped) {
-    if (!S.e.waits) S.e.before = own_factor(ped);
-    S.e.waits = 1;
-    S.e.due = TIMER + WAIT_MS;
 }
 static void effect_later(void) { if (S.e.waits) S.e.due = TIMER + WAIT_MS; }
 static int effect_due(void) { return S.e.waits && (i32)(TIMER - S.e.due) >= 0; }
@@ -76,6 +72,72 @@ static void effect_end(u32 why) {
     S.e.why = why;
     S.e.after = own_factor(S.ped);
     S.e.ended++;
+}
+
+/* The game's own. Its script holds a baggie used alone back; at a second one 15 or 21 s later it gave the effect of both and took the price of both (measured
+ * 2026-12-23: 117 to 33 points, factor 1 to 0.5, all within 0.7 s of the Cross), and the first had been paid to us. Two signs: the drain factor goes down, and
+ * the script lowers the player's health by a whole price, with the native that all 13 uses of an item in the trace of 2026-12-05 called. Its lock call goes to
+ * health_set: there our price goes back into what the script asks for, before the game sees it. So by our doing the player is not even for a moment lower than by
+ * the game's rules alone. */
+enum { BATCH_MS = 2000 };                                        /* what the script does for one use comes within this */
+enum { LATE_MS = 500 };                                          /* a use is seen this long after the game gave its effect at most */
+static int recent(u32 at) { return at && TIMER - at < BATCH_MS; }
+static void game_gives(void) {
+    int more = recent(S.g.at);                                   /* the other sign of the same */
+    S.g.at = TIMER;
+    if (S.e.waits || S.e.until) { S.e.by_game++; effect_end(BY_GAME); }
+    else if (!more) S.g.untold = 1;
+}
+static void game_look(u32 ped) {                                 /* every frame */
+    float own = own_factor(ped);
+    if (own < S.g.own) { S.e.before = S.g.own; S.e.by_game_to = own; game_gives(); }
+    S.g.own = own;
+}
+static void game_forget(void) { S.g.own = 0; S.g.untold = S.g.owing = 0; }   /* another ped */
+static void effect_wanted(void) {
+    S.g.use_at = TIMER;
+    if (S.g.at && TIMER - S.g.at < LATE_MS) { S.e.by_game += S.g.untold; S.g.untold = 0; return; }
+    S.e.before = S.g.own;
+    S.e.waits = 1;
+    S.e.due = TIMER + WAIT_MS;
+}
+static void owe(float points) {                                  /* the script may still take the price of this baggie itself */
+    S.g.paid[S.g.owing++ % 8] = points;
+    S.g.use_at = 0;
+}
+void health_set(void *script_lock, struct call *c) {             /* a script, or we, set the health of an entity: {handle, points, ..} */
+    struct own *g = &S.g;
+    u64 *args = (u64 *)c->args;
+    lock(script_lock);
+    if (g->asking || !(S.n.wheel || S.e.waits || running() || recent(g->took_at))) return;
+    u8 *ped = args[0] ? entity_of(args) : 0;
+    if (!ped || ped != PLAYER || AT(ped, 0x9C, u32) != S.ped || !effect_read()) return;
+    u8 *inventory = inventory_of(S.ped), *health = health_points(S.ped);
+    if (!health) return;
+    float now = AT(health, 0x50, float), price = 0 - health_meant(S.e.health, health), asked = (float)(i32)args[2], to = asked, back = 0;
+    if (!(price > 1)) return;
+    if (!recent(g->took_at)) g->took = g->given_back = g->fresh = 0;
+    if (S.e.waits || recent(g->use_at) || (inventory && baggies(inventory) < S.n.count)) g->fresh = 1;   /* one price is for the baggie used just now: not paid yet */
+    if (g->fresh && asked <= 1 && now - asked < price) to = now - price;   /* the script stops at the last point */
+    i32 many = (i32)((now - to) / price + 0.5f);                 /* prices, each cut to whole points: 42 or 43 for 42.5. A draw of a cigarette is 4 */
+    float rest = (now - to) / (float)many - price;
+    if (!many || rest * rest > 1.5f * 1.5f) return;
+    if (!g->took) { g->was = now; g->back = 0; }
+    g->took_at = TIMER;
+    g->took += (u32)many;
+    while (g->owing && g->given_back + g->fresh < g->took) { back += g->paid[--g->owing % 8]; g->given_back++; }
+    float room = AT(health, 0x48, float) - g->was - g->back;     /* without our price he would have had no more than full before it */
+    if (back > room) back = room;
+    if (back > 0) {
+        g->back += back;
+        to += back;
+        if (to < 0 && asked < 0) to = now + back;                /* less than nothing is not done by the game: the health stays as it is */
+        if (to > asked) args[2] = (u64)(i64)to;
+    }
+    g->left = (i32)args[2] < 0 ? now : (float)(i32)args[2];
+    if (!g->fresh) return;
+    if (!recent(g->at)) S.e.before = S.e.by_game_to = g->own;
+    game_gives();
 }
 static void effect_give(u32 ped, u8 *health) {
     struct effect *e = &S.e;
@@ -90,6 +152,7 @@ static void effect_give(u32 ped, u8 *health) {
     if (left < HEALTH_KEPT) left = HEALTH_KEPT;
     e->hp = AT(health, 0x50, float);
     if (left < e->hp) e->points = (u32)left;
+    owe(e->points ? e->hp - (float)e->points : 0);
     if (!e->until) e->wanted = e->lost = 0;
     u32 until = TIMER + e->ms;
     e->until = until ? until : 1;
@@ -105,11 +168,10 @@ static u32 effect_step(u32 ped, u8 *health) {
         e->hp_after = AT(health, 0x50, float);
         e->given++;
     }
-    if ((e->waits || e->until) && own < e->before) { e->by_game++; e->by_game_to = own; effect_end(BY_GAME); }
     if (effect_due()) { e->waits = 0; effect_give(ped, health); }
     if (e->until && !running()) effect_end(TIME_UP);
     if (e->until && !BAR_ON) { e->bar = 1; e->ask = 2; }         /* also when a boost of the game's own ends before this one */
-    if (!e->until && e->bar) {
+    if (!e->until && e->bar && !recent(S.g.at)) {                /* what the game gives comes with its look, before or after the rest of it */
         e->bar = 0;
         if (BAR_ON && own >= 1.0f) e->ask = 1;                   /* else the look is the game's now */
     }
@@ -118,7 +180,9 @@ static u32 effect_step(u32 ped, u8 *health) {
 static void effect_natives(const u64 ped[2]) {
     struct effect *e = &S.e;
     u64 ret[2], health[7] = { ped[0], ped[1], e->points }, bar[3] = { 1, e->ask - 1, 0 };   /* (ped, points, by nobody, no damage), (stamina, on, 0) */
+    S.g.asking = 1;
     if (e->points) set_health(&(struct call){ health, ret, 0 });
+    S.g.asking = 0;
     if (e->ask) show_bar(&(struct call){ bar, ret, 0 });
     e->points = e->ask = 0;
 }
