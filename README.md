@@ -50,9 +50,9 @@ Updating while GTA VI runs: restart the game, or parts of the old version stay i
 - Weather and Time of Day are not saved: they start at 0 in every game.
 - Custom radio music: `/data/leonida-ee/radio/` (MP3, FLAC, OGG, WAV). Subfolders are playlists, each with an optional
   `cover.png` or `cover.jpg`. A `radio` folder on a USB drive or extended storage works too.
-- Custom radio needs its player, which Leonida only starts on the home screen while no other game or app is open, before it says "ready". It then stays for every
-  start of the game. If you switch Custom radio on in the game, or load Leonida while the game runs, close the game and wait for the
-  message that Custom radio is ready. New songs are found at the next start of the game.
+- Custom radio needs its own player. Leonida starts it on the home screen, while no other game or app is open, before it says "ready".
+  It then stays for every start of the game. If you switch Custom radio on in the game, or load Leonida while the game runs, close the
+  game and wait for the message that Custom radio is ready. New songs are found at the next start of the game.
 - Do not run HQ Cash Control together with Cash Steps: both would step the amount.
 - Log: `/data/leonida-ee/payload.log`. The five logs before it are `payload.log.1` to `payload.log.5`.
 
@@ -119,7 +119,7 @@ This is a test version. Back up your save first. If something is wrong, please o
 | Dismemberment | 0 | Chance in percent that a bullet takes a limb or the head off. 0 = the game's own chance, 100 = every hit. | Yes (at 100) |
 | Explosion Dismemberment | off | An explosion close to someone takes arms, legs and the head off. | Not yet |
 | No Clothing | off | R3 + D-pad Up takes Jason's or Lucia's clothes off and puts them back on. | Yes |
-| Uncensored | off | Only for the AU/NZ copy of the game (`PPSA38500`): brings back the three items it hides, Coke Baggie, Vitality Manifestick and Pure Manifestick. Applies from the next start of the game. Loading a save with it off removes the ones you have. That is also so without Leonida, with a version before 2.2, or when settings.txt was lost. | Not yet |
+| Uncensored | off | Only for the AU/NZ copy of the game (`PPSA38500`): brings back the three items it hides, Coke Baggie, Vitality Manifestick and Pure Manifestick. A Coke Baggie fills your stamina, halves its loss for 30 seconds and costs a quarter of your full health. There is no animation and no picture, only the bars change. Applies from the next start of the game. Loading a save with it off removes the ones you have. That is also so without Leonida, with a version before 2.2, or when settings.txt was lost. | Not yet |
 | Offline Store notice | off | Offline only: Store shows your text from `store.txt` instead of an empty page and a network error. | Yes |
 | Allow recording everywhere | off | The game never pauses PS5 recording or blocks screenshots. | Yes |
 | Smooth steering | off | Small stick movements steer more gently in vehicles. Hot-wiring gets the normal stick. | Yes |
