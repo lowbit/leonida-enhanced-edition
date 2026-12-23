@@ -84,7 +84,7 @@ This is a test version. Back up your save first. If something is wrong, please o
 | Water Sun Fix | off | The sun's path on water dims when clouds cover the sun. It can take about half a minute to show after you switch it on. | Yes |
 | Weather | 0 | Pick one of 17 kinds of weather, 0 = the game's own. A mission's weather goes first, and your pick returns after it. | Yes |
 | Time of Day | 0 | 1 to 23 sets the clock to that hour at once, 0 leaves it alone. It also changes the clock during a mission, and saves keep the new time. | Yes |
-| Close game fix | on | Close Game after loading a save no longer hangs with CE-108255-1. | Yes |
+| Close game fix | on for 01.002.001, off for 01.003.001 | Close Game after loading a save no longer hangs with CE-108255-1. GTA VI 01.003.001 closed without it in every test, so it is off there. A setting you already have stays as it is. | Yes |
 | Remote Play vibration fix | off | Controller vibration over Remote Play. | Partly |
 | First person | off | R3 + D-pad Right switches first and third person. | Yes |
 | Freecam | off | R3 + D-pad Left: a free camera. | Yes |

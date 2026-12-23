@@ -227,7 +227,8 @@ static int copy_file(const char *from, const char *to) {
     return r;
 }
 /* vipatch.txt -> settings.txt: our comment lines in place of VI-Patch's leading ones, "Close game fix=0" (VI-Patch's
-   default, written into every 1.9.x file) turned on, and the dropped features that were on collected for the player */
+   default, written into every 1.9.x file) left out so that ours counts, and the dropped features that were on collected
+   for the player */
 static int copy_settings(const char *from, const char *to, char *dropped, size_t dsz) {
     char tmp[160], b[512]; FILE *a, *o; int r = 0, head = 1; size_t dn = 0;
     snprintf(tmp, sizeof tmp, "%s.tmp", to);
@@ -244,9 +245,10 @@ static int copy_settings(const char *from, const char *to, char *dropped, size_t
             size_t kl = (size_t)(eq - k); memcpy(key, k, kl); key[kl] = 0;
             while (kl && (key[kl - 1] == ' ' || key[kl - 1] == '\t')) key[--kl] = 0;
             if (!strcasecmp(key, "Close game fix") && atoi(eq + 1) == 0) {
-                strcpy(b, "Close game fix=1\n");
-                lg("  settings.txt: Close game fix turned on (VI-Patch wrote 0 as its default; it is on by default here)");
-            } else if (dropped_key(key) && atoi(eq + 1) != 0) {
+                lg("  settings.txt: Close game fix=0 left out (VI-Patch wrote it as its default; ours depends on the version of GTA VI)");
+                continue;
+            }
+            if (dropped_key(key) && atoi(eq + 1) != 0) {
                 dn += (size_t)snprintf(dropped + dn, dn < dsz ? dsz - dn : 0, "%s%s", dn ? ", " : "", key);
                 if (dn >= dsz) dn = dsz - 1;
                 lg("  settings.txt: '%s' was on; Leonida Enhanced does not have it", key);

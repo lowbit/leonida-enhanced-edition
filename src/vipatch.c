@@ -76,6 +76,9 @@ static void cfg_follow(int n) {
     while (fgets(b, sizeof b, f)) { int i = cfg_line(b, n, &v, &k); if (i >= 0) g_cfg[i] = v; }
     fclose(f);
 }
+/* The one default that is not the same in every version: settings.txt gets no line for it before the player sets it, or the
+   version that ran first would decide for the other one. */
+static int default_by_version(const struct pgroup *g) { return g->l == gX; }
 static void load_config(int n) {
     static int logged_dropped;
     for (int i = 0; i < n; i++) g_on[i] = GROUPS[i].def;
@@ -84,7 +87,7 @@ static void load_config(int n) {
         f = fopen(CFG, "w");
         if (f) {
             fputs(CFG_HEAD, f);
-            for (int i = 0; i < n; i++) fprintf(f, "%s=%d\n", GROUPS[i].name, GROUPS[i].def);
+            for (int i = 0; i < n; i++) if (!default_by_version(&GROUPS[i])) fprintf(f, "%s=%d\n", GROUPS[i].name, GROUPS[i].def);
             fclose(f);
         }
         lg("no config: wrote defaults to " CFG);
@@ -102,7 +105,7 @@ static void load_config(int n) {
     logged_dropped = 1;
     /* a newer payload has patches the file does not list yet: add them with their default */
     for (int i = 0; i < n; i++) {
-        if (seen[i]) continue;
+        if (seen[i] || default_by_version(&GROUPS[i])) continue;
         if ((f = fopen(CFG, "a"))) {
             if (!lastnl) { fputc('\n', f); lastnl = 1; }
             fprintf(f, "%s=%d\n", GROUPS[i].name, GROUPS[i].def);

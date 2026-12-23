@@ -288,6 +288,7 @@ static const struct pline gW32[] = {
   {0x97c05c, 8, "c5fa100dd4c1d50d", "e9e5e154080f1f00"},
 };
 /* Close game fix by Eizovoid (github.com/Eizovoid/gta-vi-ps5-patches): save-data test slot mount mode 0x20 -> 0x01 (read-only) */
+#define HAS_CLOSE_HANG 0   /* this version closes without it: off by default */
 static const struct pline gX[] = {
   {0x64885d2, 1, "20", "01"},
 };

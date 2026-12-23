@@ -54,7 +54,7 @@ static const struct pgroup GROUPS[] = {
   {"Weather fix", 1, PAYLOAD_DATA(HAS_WORLD)},
   {"Rain fix", 1, PAYLOAD_DATA(HAS_WORLD)},
   {"Water sun fix", 0, PAYLOAD_DATA(HAS_WORLD)},
-  {"Close game fix", 1, LINES(gX)},
+  {"Close game fix", HAS_CLOSE_HANG, LINES(gX)},
   {"Remote Play vibration fix", 0, LINES(gRPV)},
   {"PS5 preset on PS5 Pro with PSSR", 0, LINES(gPS)},
   {"PS5 preset on PS5 Pro with TAA", 0, LINES(gPT)},
