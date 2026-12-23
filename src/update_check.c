@@ -37,6 +37,8 @@
 #define LOOK_ASK_MS 100
 #define ASK_MS   15000                  /* the whole request, but for the name server */
 #define NAME_US  3000000                /* the name server, per try */
+#define PAUSE_MS 60000                  /* the first pause after a question nobody answered. Each next one is twice as long, */
+#define PAUSES   6                      /* so often: 64 minutes at most */
 #define SLICE_MS 50                     /* the longest wait before the next look at g_ask.stop */
 #endif
 
@@ -106,7 +108,7 @@ int sceNetResolverStartNtoa(int resolver, const char *host, in_addr_t *addr, int
 static struct {
     atomic_int stop, ended;             /* main: give up. The thread: the rest is filled in */
     const char *why;                    /* no answer: what went wrong, NULL = there is one */
-    int code;                           /* BearSSL's error or the HTTP status, 0 = none */
+    int code;                           /* BearSSL's error or the HTTP status, 0 = the network failed before there was one */
     struct version newest;
 } g_ask;
 static const char STOPPED[] = "a game started";
@@ -196,6 +198,7 @@ static const char *talk(int s, int64_t until) {
             br_ssl_engine_recvapp_ack(&c.eng, n);
             const char *why = answer_read(head, have, &g_ask.code, &g_ask.newest);
             if (why != NO_END || have == sizeof head) return why;
+            g_ask.code = 0;             /* what comes next can still fail */
             continue;
         }
         if (st & BR_SSL_SENDAPP && !sent) {
@@ -237,6 +240,7 @@ static void *ask(void *arg) {
 static struct {
     enum { HOME, ASKING, OVER } step;
     int away;                           /* a game ran since the last call */
+    int failed;                         /* questions nobody answered, one after the other */
     int64_t since;                      /* ASKING: when it began */
     int64_t next, free_at;              /* the next look at the console; no question before this */
     pthread_t thread;
@@ -270,6 +274,11 @@ static void end(void) {
     if (g_ask.why == STOPPED) {
         lg(SETTING ": given up, a game started. Asked again on the home screen");
         g_up.step = HOME;
+    } else if (g_ask.why && !g_ask.code) {      /* no network, or not yet: right after the start or a wake */
+        int64_t pause = (int64_t)PAUSE_MS << (g_up.failed < PAUSES ? g_up.failed++ : PAUSES);
+        lg(SETTING ": without result, %s. Asked again on the home screen in %d min", g_ask.why, (int)(pause / 60000));
+        g_up.free_at = now_ms() + pause;
+        g_up.step = HOME;
     } else if (g_ask.why) lg(SETTING ": without result, %s (%d)", g_ask.why, g_ask.code);
     else {
         int newer = version_read(VERSION, sizeof VERSION - 1, 1, &own) && version_newer(v, &own);
@@ -281,17 +290,18 @@ void update_away(void) {
     atomic_store(&g_ask.stop, 1);
     g_up.away = 1;
 }
+static void not_before(int64_t t) { if (g_up.free_at < t) g_up.free_at = t; }
 /* A name server that never answers does not count for ever: its thread does nothing by then, and the radio player must not wait for it */
 int update_asking(void) { return g_up.step == ASKING && now_ms() - g_up.since < 2 * ASK_MS; }
 void update_home(int wait) {
     int64_t t = now_ms();
     if (g_up.step == OVER) return;
     if (g_up.step == ASKING && atomic_load(&g_ask.ended)) end();
-    if (g_up.away) { g_up.away = 0; g_up.free_at = t + CLOSED_MS; }
-    if (wait && g_up.free_at < t + QUIET_MS) g_up.free_at = t + QUIET_MS;
+    if (g_up.away) { g_up.away = 0; not_before(t + CLOSED_MS); }
+    if (wait) not_before(t + QUIET_MS);
     if (t < g_up.next) return;
     g_up.next = t + (g_up.step == ASKING ? LOOK_ASK_MS : LOOK_MS);
     struct look l; int is = console_look(&l);
-    if (is == APP_OPEN) { atomic_store(&g_ask.stop, 1); g_up.free_at = t + CLOSED_MS; }
+    if (is == APP_OPEN) { atomic_store(&g_ask.stop, 1); not_before(t + CLOSED_MS); }
     else if (g_up.step == HOME && is == QUIET && t >= g_up.free_at) begin();     /* not next to the start of another payload either */
 }

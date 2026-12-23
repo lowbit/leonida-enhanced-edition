@@ -187,7 +187,7 @@ static void fresh(const char *s) {
     memset(&g_ask, 0, sizeof g_ask);
 }
 static void answered(const char *why, int a, int b, int c) {
-    g_ask.why = why; g_ask.newest = (struct version){ { a, b, c }, 0 }; atomic_store(&g_ask.ended, 1);
+    g_ask.code = 0; g_ask.why = why; g_ask.newest = (struct version){ { a, b, c }, 0 }; atomic_store(&g_ask.ended, 1);
 }
 static void sides(void) {
     fresh(NULL); looks = 0; home(CLOSED_MS - 100); assert(!threads && looks <= CLOSED_MS / 1000 + 1); home(2000); assert(threads == 1 && thread == ask);   /* once, after its time */
@@ -196,7 +196,18 @@ static void sides(void) {
     assert(!threads && !strcmp(said, "version 9.8.7 is out, you have " VERSION ". Get it on GitHub."));
     said[0] = 0; looks = 0; update_away(); home(100000); assert(!threads && !said[0] && !looks);              /* and never again */
     fresh(NULL); home(22000); answered(NULL, 1, 0, 0); home(100); assert(!threads && !said[0] && strstr(logged, "nothing to do"));
-    fresh(NULL); home(22000); answered("no answer in time", 0, 0, 0); home(100000); assert(!threads && !said[0] && strstr(logged, "no answer in time"));
+    fresh(NULL); home(22000); answered("the certificate was refused", 0, 0, 0); g_ask.code = 62; home(20000000); assert(!threads && !said[0] && strstr(logged, "refused (62)"));
+    /* nobody answered: asked again after 1, 2, 4 ... 64 minutes, on the home screen only, until there is an answer */
+    fresh(NULL); home(22000);
+    for (int i = 0; i < 9; i++) {
+        int64_t pause = 60000LL << (i < 6 ? i : 6);
+        assert(threads == 1); answered("no answer in time", 0, 0, 0); home(pause - 100); assert(!threads && !said[0] && strstr(logged, "no answer in time. Asked again")); home(2000);
+    }
+    answered("x", 0, 0, 0); home(100); games = 1; home(7200000); assert(!threads); games = 0; home(CLOSED_MS - 1100); assert(!threads); home(3000); assert(threads == 1);
+    answered("x", 0, 0, 0); home(100); update_away(); ms += 7200000; home(CLOSED_MS - 100); assert(!threads); home(2000); assert(threads == 1);
+    answered("x", 0, 0, 0); home(100); update_away(); ms += 1000; home(3600000); assert(!threads); home(400000); assert(threads == 1);     /* a short game does not end the pause */
+    answered("x", 0, 0, 0); home(100); settings = "Update check=0\n"; home(7200000); assert(!threads && strstr(logged, "off")); settings = NULL;
+    fresh(NULL); home(22000); answered("x", 0, 0, 0); home(63000); assert(threads == 1); answered(NULL, 9, 8, 7); home(100); assert(strstr(said, "9.8.7")); home(7200000); assert(!threads);
     fresh("Update check=0\n"); home(100000); assert(!threads && !said[0] && strstr(logged, "off"));
     fresh(NULL); no_thread = 1; home(100000); no_thread = 0; assert(!threads && !said[0] && strstr(logged, "no thread"));
     /* GTA VI starts before the time is up, and while it asks */

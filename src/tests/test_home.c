@@ -42,7 +42,7 @@ static void question_runs(void) {
     int stop = atomic_load(&g_ask.stop);                     /* seen within 50 ms, but not while the name server is asked */
     int64_t end = !stop ? q.to : T + 50 > q.from + q.name ? T : q.from + q.name;
     if (T < end) return;
-    q.on = 0; g_ask.why = stop ? STOPPED : NULL; g_ask.newest = (struct version){ { 1, 0, 0 }, 0 };
+    q.on = 0; g_ask.why = stop ? STOPPED : q.asks % 4 ? NULL : "no answer in time"; g_ask.newest = (struct version){ { 1, 0, 0 }, 0 };
     atomic_store(&g_ask.ended, 1);
 }
 static int home_step(void) {                                 /* one turn of wait_game */
