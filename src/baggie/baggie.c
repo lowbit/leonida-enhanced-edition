@@ -42,6 +42,8 @@ struct effect {
     float before, by_game_to, after;                             /* +34 the game's own drain factor at the use, what it made of it, at the end */
     float refill, health, stamina, stamina_full, hp, hp_after;   /* +40 the records' first two values, then the player's */
     float wanted, lost;                                          /* +58 points the game wanted to take, and took */
+    float stamina_after;                                         /* +60 read a frame after the refill, as hp_after */
+    u32 look;                                                    /* +64 1 = read them now */
 };
 #if BAGGIE_ACTION
 struct action {
@@ -55,12 +57,13 @@ struct state {
     u32 frames, frame, ped, unused;                              /* frame = TIMER at the last one */
     struct notice n;
     struct effect e;
+    u8 *inventory;                                               /* of the ped at the last frame, 0 = none: the payload counts in it too */
 #if BAGGIE_ACTION
     struct action a;
 #endif
 };
-_Static_assert(__builtin_offsetof(struct state, n) == 0x10 && sizeof(struct notice) == 0x20 && sizeof(struct effect) == 0x60 &&
-               sizeof(struct state) == (BAGGIE_ACTION ? 0x120 : 0x90), "../baggie.h struct bg_state reads this");
+_Static_assert(__builtin_offsetof(struct state, n) == 0x10 && sizeof(struct notice) == 0x20 && sizeof(struct effect) == 0x68 &&
+               sizeof(struct state) == (BAGGIE_ACTION ? 0x130 : 0xA0), "../baggie.h struct bg_state reads this");
 GAME struct state S;
 
 static const u8 *item_record(void) {                             /* the baggie in it, 0 = not there */

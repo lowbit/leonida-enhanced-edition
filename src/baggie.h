@@ -16,14 +16,52 @@ struct bg_state {                                  /* baggie/baggie.c struct sta
     uint64_t ticks; int32_t count; uint32_t wheel, wheel_at, uses, gone, unused2;
     uint32_t until, ms; float drain; uint32_t due, waits, bar, points, ask;
     uint32_t given, by_game, unread, ended, why;
-    float before, by_game_to, after, refill, health, stamina, stamina_full, hp, hp_after, wanted, lost;
+    float before, by_game_to, after, refill, health, stamina, stamina_full, hp, hp_after, wanted, lost, stamina_after; uint32_t look;
+    uint64_t inventory;
 #if BAGGIE_ACTION
     uint32_t action_due, action_waits, asking, tag, since, runs, started, refused, action_by_game, ran, others, last[24];
 #endif
 };
-_Static_assert(offsetof(struct bg_state, until) == 0x30 && offsetof(struct bg_state, given) == 0x50 && sizeof(struct bg_state) == (BAGGIE_ACTION ? 0x120 : 0x90), "baggie.c struct state");
+_Static_assert(offsetof(struct bg_state, until) == 0x30 && offsetof(struct bg_state, given) == 0x50 && sizeof(struct bg_state) == (BAGGIE_ACTION ? 0x130 : 0xA0), "baggie.c struct state");
 static const char *const BG_WHY[] = { "?", "the time is up", "another character, a respawn or a loaded save", "the player died", "the game gives one itself" };
-static struct { pid_t pid; int in; struct bg_state s; } g_bg;   /* the game this belongs to; 1 = in, -1 = not possible (told); as last read */
+static struct {                                    /* the game this belongs to; 1 = in, -1 = not possible (told); as last read */
+    pid_t pid; int in; struct bg_state s;
+    int owned, told;                               /* baggies in the player's bag, -1 = not known now; the number the log knows */
+    uint32_t since; int differs, missed, counted;  /* frames when owned and count began to differ; they do; owned and count once they stayed different */
+} g_bg;
+
+/* How many baggies the bag of the player holds, without the game's count function that our code in the game calls: only so can it be seen that
+   the code counts wrong and would never notice a use. Inventory +0x78 = the character's bag; a bag: +8 its stacks, +0x10 how many;
+   -1 = not to be read */
+#define BG_SLOT 0xDFB35A06u                        /* smokes and drugs */
+#define BG_ITEM 0x86C4F67Du
+#define BG_LOOKS 64                                /* our code looks at the count every 32 frames at least */
+static int bg_owned(uint64_t inventory) {
+    static uint64_t stack[512];
+    struct { uint8_t a[0x18]; uint64_t many; uint8_t b[0x18]; uint64_t item; uint32_t slot, flags; } s;
+    struct { uint64_t stacks; uint16_t n; } bag;
+    uint64_t at; uint32_t id, all = 0;
+    if (phys_rw(inventory + 0x78, &at, sizeof at, 0) || !at || phys_rw(at + 8, &bag, sizeof bag, 0) || bag.n > 512) return -1;
+    if (bag.n && phys_rw(bag.stacks, stack, bag.n * 8u, 0)) return -1;
+    for (int i = 0; i < bag.n; i++) {
+        if (phys_rw(stack[i], &s, sizeof s, 0)) return -1;
+        if (s.slot != BG_SLOT || !s.item) continue;
+        if (phys_rw(s.item + 8, &id, sizeof id, 0)) return -1;
+        if (id == BG_ITEM) all += (uint32_t)s.many;
+    }
+    return (int)all;
+}
+static void bg_count(const struct bg_state *s) {   /* does our code see what the player owns? */
+    int owned = s->inventory && s->count >= 0 ? bg_owned(s->inventory) : -1, differs = owned >= 0 && owned != s->count;
+    if (!differs || !g_bg.differs || owned != g_bg.owned) g_bg.since = s->frames;
+    g_bg.differs = differs;
+    g_bg.owned = owned;
+    if (differs && s->frames - g_bg.since > BG_LOOKS && g_bg.missed == g_bg.counted) {
+        g_bg.missed = owned; g_bg.counted = s->count;
+        lg("Coke Baggie: WRONG, the player owns %d and our code counts %d: a use is not noticed", owned, s->count);
+    }
+    if (owned >= 0 && !differs && owned != g_bg.told) lg("Coke Baggie: the player owns %d, our code counts %d", g_bg.told = owned, s->count);
+}
 
 static void bg_log(const struct bg_state *s, const struct bg_state *was) {
     if (s->uses != was->uses) lg("Coke Baggie: use %u noticed, %d left; the game's drain factor %.3f", s->uses, s->count, s->before);
@@ -31,9 +69,8 @@ static void bg_log(const struct bg_state *s, const struct bg_state *was) {
     if (s->unread != was->unread) lg("Coke Baggie: NO EFFECT given, its records in the game's data are missing or not as expected");
     if (s->by_game != was->by_game) lg("Coke Baggie: the game changed the drain factor itself, %.3f to %.3f: a boost of its own, ours stays out", s->before, s->by_game_to);
     if (s->given != was->given) {
-        float full = s->stamina + s->stamina_full * s->refill / 100;
         lg("Coke Baggie: effect %u given for %u s: stamina %.1f to %.1f of %.1f, drain factor %.3f instead of %.3f, health %.0f to %.0f (records: "
-           "refill %.0f, health %.0f)", s->given, s->ms / 1000, s->stamina, full < s->stamina_full ? full : s->stamina_full, s->stamina_full,
+           "refill %.0f, health %.0f)", s->given, s->ms / 1000, s->stamina, s->stamina_after, s->stamina_full,
            s->drain, s->before, s->hp, s->hp_after, s->refill, s->health);
     }
     if (s->ended != was->ended)
@@ -78,8 +115,16 @@ static void baggie_tick(void) {
     if (phys_rw(g_base + BG_S, &s, sizeof s, 0)) return;
     check_ran("Coke Baggie", s.frames);
     if (!s.frames) check_value("Coke Baggie", CHECK_WRONG, "its code is in and never ran");
-    else check_value("Coke Baggie", s.unread ? CHECK_WRONG : CHECK_OK, "%u used, %u effects given, %u by the game itself, %u without a wheel%s", s.uses,
-                     s.given, s.by_game, s.gone, s.unread ? ", its records were missing or not as expected" : "");
+    else {
+        char n[96];
+        bg_count(&s);
+        int missed = g_bg.missed != g_bg.counted;
+        if (missed) snprintf(n, sizeof n, "our code counted %d while the player owned %d", g_bg.counted, g_bg.missed);
+        else if (g_bg.owned < 0) snprintf(n, sizeof n, "the number owned is not known now");
+        else snprintf(n, sizeof n, "%d owned, %d counted", g_bg.owned, s.count);
+        check_value("Coke Baggie", s.unread || missed ? CHECK_WRONG : CHECK_OK, "%s, %u used, %u effects given, %u by the game itself, %u without a wheel%s", n,
+                    s.uses, s.given, s.by_game, s.gone, s.unread ? ", its records were missing or not as expected" : "");
+    }
     bg_log(&s, &g_bg.s);
 #if BAGGIE_ACTION
     bg_action_log(&s, &g_bg.s);
