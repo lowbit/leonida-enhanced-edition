@@ -1,6 +1,6 @@
 ; Uncensored, the Coke Baggie's picture: the ways into bagpic.c. rdi = the element in the first two.
 BITS 64
-extern look, DRAW_FIRST, GUARD, WRAP, S
+extern look, DRAW_FIRST, GUARD, MEASURE_BACK, WRAP, S
 global draw_entry, measure_entry, wrap_entry
 %define INSTEAD S+0x18
 %define IMAGE   S+0x20
@@ -22,11 +22,14 @@ section .text
 draw_entry:
     LOOK
     jmp DRAW_FIRST
-; instead of mov rax, [GUARD] (7 B) at the start of its measure function.
+; instead of mov rax, [GUARD] (7 B) at the start of its measure function, a jump:
+; no thread can stand between it and the next instruction.
 measure_entry:
+    sub rsp, 8
     LOOK
+    add rsp, 8
     mov rax, [rel GUARD]
-    ret
+    jmp MEASURE_BACK
 ; instead of the call that wraps a texture for the UI: rsi = the texture, r9 = the key it was asked by. Ours only while our
 ; image still holds it and somebody but the image does too (its count at +0x46), as the radio's picture.
 wrap_entry:
