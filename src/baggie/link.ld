@@ -4,7 +4,9 @@ factor_of = BG_FACTOR_OF;    stamina_of = BG_STAMINA_OF;   health_of = BG_HEALTH
 stamina_add = BG_STAMINA_ADD;  item_count = BG_ITEM_COUNT;   handle_of = BG_HANDLE_OF;
 set_health = BG_SET_HEALTH;  show_bar = BG_SHOW_BAR;       BAR_ON = BG_BAR_ON;          entity_of = BG_ENTITY_OF;
 PLAYER = PLAYER_PED;         UI_FLAGS = UI_TIME_FLAGS;     TIMER = BG_TIMER;
-DATABASE = BG_DATABASE;      DRAIN_BACK = BG_DRAIN_BACK;
+DATABASE = BG_DATABASE;      start_action = BG_START_ACTION;  held_item = BG_HELD_ITEM;
+can_start = BG_CAN_START;    stop_action = BG_STOP_ACTION; on_foot = BG_ON_FOOT;
+DRAIN_BACK = BG_DRAIN_BACK;
 S = 0xE817000;
 ENTRY(drain_entry)
 SECTIONS {

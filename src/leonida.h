@@ -6,6 +6,11 @@
 #include <sys/types.h>
 
 #define VERSION   "2.2.0-test8"
+/* 1 = the player moves when a Coke Baggie is used (baggie/action.h), a build of its own ("-anim" in the log): not seen on a console yet.
+   0 = nothing of it is in the file. */
+#ifndef BAGGIE_ACTION
+#define BAGGIE_ACTION 0
+#endif
 #define DIR_      "/data/leonida-ee"
 #define CFG       DIR_ "/settings.txt"
 #define ST_FILE   DIR_ "/store.txt"

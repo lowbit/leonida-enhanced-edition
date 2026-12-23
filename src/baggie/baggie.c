@@ -2,6 +2,7 @@
  * does nothing else. A workaround in parts that know nothing of each other, each to be replaced by the real thing alone:
  *   notice.h   the player used a baggie
  *   effect.h   gives what the item's data say, and takes it back
+ *   action.h   the player moves: only with BAGGIE_ACTION (../leonida.h), not seen on a console yet
  * Hooks (stub.asm): the lock call of native IS_PED_DEAD_OR_DYING (tick: script thread), the stamina function (drain),
  * the lock call of the native that sets an entity's health (health_set: scripts).
  */
@@ -58,6 +59,13 @@ struct own {                                                     /* of effect.h:
     u32 asking;                                                  /* +44 the call is our own */
     float was, back, left;                                       /* +48 for the log: health before, points given back, health after */
 };
+#if BAGGIE_ACTION
+struct action {
+    volatile u32 item, action, key, moment, limit, now;          /* +00 which one, from the payload: action 0 = by the key; ms until the effect; longest ms; 1 = play it without a baggie */
+    u32 wanted, asking, runs, since, stopped, stuck;             /* +18 one is due; a native to call: 1 = start, 2 = stop; it runs, TIMER at its start and at its stop; 1 = it did not stop: no more */
+    u32 started, refused, not_now, stops, ran;                   /* +30 for the log; ran = ms so far */
+};
+#endif
 struct state {
     u32 frames, frame, ped, owed_at;                             /* frame = TIMER at the last one; owed_at: of effect.h, when we last took a price */
     struct notice n;
@@ -65,9 +73,12 @@ struct state {
     u8 *inventory;                                               /* of the ped at the last frame, 0 = none: the payload counts in it too */
     struct doubt d;
     struct own g;
+#if BAGGIE_ACTION
+    struct action a;
+#endif
 };
 _Static_assert(__builtin_offsetof(struct state, n) == 0x10 && sizeof(struct notice) == 0x20 && sizeof(struct effect) == 0x68 &&
-               sizeof(struct state) == 0x108, "../baggie.h struct bg_state reads this");
+               sizeof(struct state) == (BAGGIE_ACTION ? 0x148 : 0x108), "../baggie.h struct bg_state reads this");
 GAME struct state S;
 
 static const u8 *item_record(void) {                             /* the baggie in it, 0 = not there */
@@ -85,21 +96,29 @@ static u8 *health_points(u32 ped) { u8 *part = health_of(ped); return part ? AT(
 
 #include "notice.h"
 #include "effect.h"
+#if BAGGIE_ACTION
+#include "action.h"
+#else
+static void action_forget(void) {}
+static void action_wanted(void) {}
+static u32 action_step(u32 ped) { (void)ped; return 0; }
+static void action_natives(const u64 ped[2]) { (void)ped; }
+#endif
 
 static u32 step(void) {                                          /* once a frame, script lock held; 1 = natives to call */
     u8 *ped = PLAYER;
     u32 id = ped ? AT(ped, 0x9C, u32) : 0;
     S.frames++;
-    if (id != S.ped) { effect_end(OTHER_PED); game_forget(); notice_forget(); S.d.before = -1; S.ped = id; }   /* a load, a respawn, the other character */
+    if (id != S.ped) { effect_end(OTHER_PED); game_forget(); action_forget(); notice_forget(); S.d.before = -1; S.ped = id; }   /* a load, a respawn, the other character */
     u8 *health = id ? health_points(id) : 0;
     if (!health) return 0;
-    if (AT(health, 0x50, float) < 1.0f) { effect_end(DIED); game_forget(); notice_forget(); S.d.before = -1; }
+    if (AT(health, 0x50, float) < 1.0f) { effect_end(DIED); game_forget(); action_forget(); notice_forget(); S.d.before = -1; }
     else {
         game_look(id);
-        if (noticed(id)) effect_wanted();
+        if (noticed(id)) { effect_wanted(); action_wanted(); }
     }
     if (effect_due() && !use_stands(id)) { S.d.back++; S.e.waits = 0; }
-    return effect_step(id, health);
+    return action_step(id) | effect_step(id, health);
 }
 void tick(void *script_lock) {                                   /* instead of the native's lock call */
     lock(script_lock);
@@ -110,5 +129,6 @@ void tick(void *script_lock) {                                   /* instead of t
     handle_of(PLAYER, ped, 2);
     unlock(script_lock);                                         /* natives take it themselves */
     effect_natives(ped);
+    action_natives(ped);
     lock(script_lock);
 }
