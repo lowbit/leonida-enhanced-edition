@@ -260,11 +260,18 @@ static void ck_line(void) {
     if (!g_ck.at && s != (on ? L_OURS : L_GAME)) g_ck.at = l->rva;
     g_ck.k++;
 }
+/* settings.txt wants something else than this game has: a row that acts from the next start, or an edited file */
+static const char *ck_next(int i) {
+    int radio = cfg_index("Custom radio");
+    if (g_only_tab || g_cfg[i] == g_on[i]) return "";                        /* a safe start: its own line says it for all */
+    if (GROUPS[i].l == g_names && radio >= 0 && g_cfg[radio]) return "";     /* Custom radio keeps the tab */
+    return g_cfg[i] ? "; on from the next game start" : "; off from the next game start";
+}
 static void ck_say(void) {             /* all lines of an option are read */
     const int i = g_ck.i, ours = g_ck.ours, game = g_ck.game, other = g_ck.other;
     const struct pgroup *g = &GROUPS[i];
     const char *why = ck_wanted(i) ? left_out_why(g, ours == g->n, g_ck.in_block) : NULL;
-    if (why) { lg("CHECK %s: wanted on, left out (%s)", g->name, why); return; }
+    if (why) { lg("CHECK %s: wanted on, left out (%s)%s", g->name, why, ck_next(i)); return; }
     /* the lines of Menu Music Off for its Radio: all the game's is right only while the radio's own code is not in */
     if (ck_wanted(i) && (g_on[i] || game != g->n || all_ours(ROW_LINES(gMR)))) {
         const char *by = g_on[i] ? "wanted on" : "in for Menu music radio";
@@ -272,14 +279,17 @@ static void ck_say(void) {             /* all lines of an option are read */
             lg("CHECK %s: wanted on, in as another tool's patch, ok", g->name);
             return;
         }
-        lg("CHECK %s: %s, %d/%d ours%s", g->name, by, ours, g->n, ours == g->n ? ", ok" : "");
+        lg("CHECK %s: %s, %d/%d ours%s%s", g->name, by, ours, g->n, ours == g->n ? ", ok" : "", ck_next(i));
         if (ours != g->n) lg("CHECK %s: WRONG, %d the game's, %d neither, first at rva %x%s", g->name, game, other, g_ck.at,
                              g_ck.in_block && !g_own ? " (its memory block could not be made)" : "");
         return;
     }
     g_ck.off++;
     if (g_guard_told >> i & 1) { lg("CHECK %s: off, another mod wrote over its code", g->name); return; }
-    if (game == g->n) return;
+    if (game == g->n) {
+        if (*ck_next(i)) lg("CHECK %s: off in this game%s", g->name, ck_next(i));
+        return;
+    }
     if (!ours) lg("CHECK %s: wanted off, and %d of %d places hold neither the game's code nor ours, first at rva %x", g->name, other, g->n, g_ck.at);
     else if (!g_was_on[i]) lg("CHECK %s: wanted off, %d of %d still in from before this start of Leonida or from another patch tool, until "
                               "the next start of the game", g->name, ours, g->n);

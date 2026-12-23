@@ -225,6 +225,17 @@ int main(void) {
     assert(NO_FAULT() && has("CHECK Unlock hidden settings: wanted on, left out (another tab)"));
     logged[0] = 0; put(tab_at, 1); check_all(); assert(NO_FAULT() && !has("another tab"));
 
+    /* a row that acts from the next start: what this game has, and what comes */
+#define SAYS(on, cfg, text) (FRESH(), put(nv, on), g_cfg[nv] = cfg, check_all(), NO_FAULT() && has(text))
+    assert(SAYS(1, 0, "CHECK No Vignette: wanted on, 6/6 ours, ok; off from the next game start\n") || N_LINES(g3) != 6);
+    assert(SAYS(0, 1, "CHECK No Vignette: off in this game; on from the next game start\n"));
+    assert(SAYS(1, 1, ", ok\n") && !has("next game start") && SAYS(0, 0, "CHECK end") && !has("CHECK No Vignette"));
+    g_only_tab = 1; assert(SAYS(0, 1, "CHECK end") && !has("next game start")); g_only_tab = 0;      /* a safe start says it for all */
+    FRESH(); put(tab_at, 1); g_cfg[tab_at] = 0; check_all(); assert(has("off from the next game start"));
+    logged[0] = 0; put(idx("Custom radio"), 1); check_all(); assert(!has("next game start"));       /* it keeps the tab */
+    FRESH(); g_on[uc] = 1; g_uc_off = "a reason"; check_all(); assert(NO_FAULT() && has("CHECK Uncensored: wanted on, left out (a reason); off from the next game start"));
+    g_uc_off = NULL;
+
     /* a CHECK in slices: every one short, the same lines as in one go, a row changed in between is no fault */
     static char whole[sizeof logged];
     FRESH(); put(tab_at, 1); put(nv, 1); put(mm, 1); put(mr, 1); check_all(); strcpy(whole, logged); *strstr(whole, "CHECK end") = 0;
