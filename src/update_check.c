@@ -38,6 +38,7 @@
 #define ASK_MS   15000                  /* the whole request, but for the name server */
 #define NAME_US  3000000                /* the name server, per try */
 #define PAUSE_MS 60000                  /* the first pause after a question nobody answered. Each next one is twice as long, */
+#define TELL_MS  60000                  /* so long without a quiet moment: the log says it */
 #define PAUSES   6                      /* so often: 64 minutes at most */
 #define SLICE_MS 50                     /* the longest wait before the next look at g_ask.stop */
 #endif
@@ -243,6 +244,7 @@ static struct {
     int failed;                         /* questions nobody answered, one after the other */
     int64_t since;                      /* ASKING: when it began */
     int64_t next, free_at;              /* the next look at the console; no question before this */
+    int64_t busy; int told;             /* HOME: since when an app is open or something always starts, 0 = it is quiet; the log has it */
     pthread_t thread;
 } g_up = { .away = 1 };                 /* the start of Leonida counts like the end of a game */
 
@@ -297,11 +299,17 @@ void update_home(int wait) {
     int64_t t = now_ms();
     if (g_up.step == OVER) return;
     if (g_up.step == ASKING && atomic_load(&g_ask.ended)) end();
-    if (g_up.away) { g_up.away = 0; not_before(t + CLOSED_MS); }
+    if (g_up.away) { g_up.away = 0; g_up.busy = 0; not_before(t + CLOSED_MS); }
     if (wait) not_before(t + QUIET_MS);
     if (t < g_up.next) return;
     g_up.next = t + (g_up.step == ASKING ? LOOK_ASK_MS : LOOK_MS);
     struct look l; int is = console_look(&l);
+    if (is == QUIET || g_up.step == ASKING) g_up.busy = 0;
+    else if (!g_up.busy) g_up.busy = t;
+    else if (!g_up.told && t - g_up.busy >= TELL_MS && wanted()) {
+        g_up.told = 1;
+        lg(SETTING ": not asked yet, no quiet moment for %d s: %s%s", TELL_MS / 1000, is == APP_OPEN ? "open: " : "something always starts", is == APP_OPEN ? l.app : "");
+    }
     if (is == APP_OPEN) { atomic_store(&g_ask.stop, 1); not_before(t + CLOSED_MS); }
     else if (g_up.step == HOME && is == QUIET && t >= g_up.free_at) begin();     /* not next to the start of another payload either */
 }

@@ -79,7 +79,7 @@ int sceNetResolverStartNtoa(int r, const char *h, in_addr_t *a, int t, int n, in
 }
 static void polled(void) { if (++net.polls == net.stop_after) atomic_store(&g_ask.stop, 1); }
 static int games, starts, looks;
-int console_look(struct look *l) { (void)l; looks++; return games ? APP_OPEN : starts ? BUSY : QUIET; }
+int console_look(struct look *l) { strcpy(l->app, games ? "PPSA01317" : ""); looks++; return games ? APP_OPEN : starts ? BUSY : QUIET; }
 static char said[512], logged[512];
 void lg(const char *f, ...) { va_list a; va_start(a, f); vsnprintf(logged, sizeof logged, f, a); va_end(a); }
 void notify(const char *f, ...) { va_list a; va_start(a, f); vsnprintf(said, sizeof said, f, a); va_end(a); }
@@ -220,6 +220,12 @@ static void sides(void) {
     answered(NULL, 9, 8, 7); update_away(); ms += 3600000; home(100); assert(!threads && said[0]);
     /* the name server never answers: no second thread, whatever happens */
     fresh(NULL); home(22000); update_away(); ms += 3600000; home(3600000); assert(threads == 1 && !said[0]);
+    /* no quiet moment for a minute: one line, not again for the next app, none with the check off or when the time was spent in GTA VI */
+    fresh(NULL); games = 1; home(59000); assert(!logged[0]); home(3000); assert(strstr(logged, "not asked yet, no quiet moment for 60 s: open: PPSA01317")); logged[0] = 0; home(3600000); games = 0; home(3000); games = 1; home(100000); assert(!logged[0]);
+    fresh(NULL); starts = 1; home(62000); assert(strstr(logged, "something always starts")); starts = 0; home(3000); assert(threads == 1);
+    fresh(NULL); for (int i = 0; i < 9; i++) { games = 1; home(40000); games = 0; home(3000); } assert(!logged[0]);
+    fresh("Update check=0\n"); games = 1; home(100000); assert(!logged[0]);
+    fresh(NULL); games = 1; home(5000); update_away(); ms += 3600000; home(50000); assert(!logged[0]);
     /* another game: no question while it is open, and one under way ends within a moment */
     fresh(NULL); games = 1; home(100000); assert(!threads); games = 0; home(CLOSED_MS - 1100); assert(!threads); home(3000); assert(threads == 1);
     games = 1; home(200); assert(atomic_load(&g_ask.stop));
