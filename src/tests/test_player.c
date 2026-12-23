@@ -31,7 +31,7 @@ static int64_t T;                                            /* ms */
 static struct { int64_t from, to; } gta, other, misc, host;  /* processes: alive when from <= T < to. host: YouTube, misc: a payload */
 static char titles[10][10];
 static struct { enum kind kind; int64_t from; int game, attach_n; int64_t deaf_to; } pl;
-static int loader_up, loader_eats, loader_slow, connects, loads, stops, setting, verbose;
+static int stubborn, loader_up, loader_eats, loader_slow, connects, loads, stops, setting, verbose;
 static char last_note[512];
 static int alive(int64_t from, int64_t to) { return from <= T && T < to; }
 static int proc_each(int (*each)(const struct kinfo_proc *, void *), void *arg) {
@@ -85,7 +85,7 @@ static ssize_t f_sendto(int s, const void *b, size_t n, int fl, const struct soc
     (void)fl; (void)al; char c[128], r[128]; assert(ntohs(((const struct sockaddr_in *)a)->sin_port) == 9112 && n < sizeof c);
     memcpy(c, b, n); c[n] = 0;
     if (!hears()) return (ssize_t)n;
-    int k; if (!strcmp(c, "stop")) { stops++; if (pl.kind != FOREIGN) pl.kind = NOBODY; return (ssize_t)n; }
+    int k; if (!strcmp(c, "stop")) { stops++; if (pl.kind != FOREIGN && !stubborn) pl.kind = NOBODY; return (ssize_t)n; }
     if (pl.kind > OTHER_BUILD) return (ssize_t)n;
     if (!strcmp(c, "hello")) { snprintf(r, sizeof r, "leonida-player 1 %s %s", pl.kind == OURS ? "abc" : "def", pl.game ? "game" : "idle"); reply(s, r); }
     else if (sscanf(c, "attach %d", &k) == 1) { pl.game = 1; pl.attach_n = k; snprintf(r, sizeof r, "attached %d", k); reply(s, r); }
@@ -172,13 +172,13 @@ static void game(int64_t ms, int on) {                       /* GTA VI starts no
 }
 static void fresh(void) {
     memset(&pl, 0, sizeof pl); gta.from = gta.to = other.from = other.to = misc.from = misc.to = host.from = host.to = 0;
-    loader_up = setting = 1; loader_eats = loader_slow = connects = loads = stops = 0; last_note[0] = 0; T += 1000000; leonida_starts();
+    loader_up = setting = 1; stubborn = loader_eats = loader_slow = connects = loads = stops = 0; last_note[0] = 0; T += 1000000; leonida_starts();
 }
 #define SAY(x) do { if (verbose) puts("-- " x); } while (0)
 
 static void names(void) {
     static const struct { const char *json, *name; } N[] = { { NULL, "PPSA01317" }, { "", "PPSA01317" }, { "{\"titleName\"", "PPSA01317" },
-        { "{\"localizedParameters\": {\"defaultLanguage\": \"en-US\", \"de-DE\": {\"titleName\": \"Spiel\"}, \"en-US\": {\n \"titleName\": \"Gran Turismo\u2122 7\"}}}", "Spiel" },
+        { "{\"localizedParameters\": {\"defaultLanguage\": \"en-US\", \"de-DE\": {\"titleName\": \"Spiel\"}, \"en-US\": {\n \"titleName\": \"Gran Turismo\u2122 7\"}}}", "Gran Turismo\u2122 7" }, { "{\"defaultLanguage\":\"en-US\",\"el-GR\":{\"titleName\":\"G\"}}", "G" },
         { "{\"de-DE\": {\"titleName\":\"Spiel\"}, \"en-US\": {\n \"titleName\" : \"Gran Turismo\u2122 7\"}}", "Gran Turismo\u2122 7" },
         { "{\"ja-JP\": {\"titleName\":\"Only this\"}}", "Only this" }, { "{\"titleName\":\"a \\\"b\\\"\"}", "PPSA01317" }, { "{\"titleName\":\"\"}", "PPSA01317" },
         { "{\"titleName\":\"no end", "PPSA01317" }, { "{\"titleName\":\"0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890\"}", "PPSA01317" } };
@@ -246,6 +246,14 @@ static void named_cases(void) {
     fresh(); SAY("a player of 2.1.1 at home: told to end, then ours"); pl.kind = OLD; home(40000); assert(stops == 1 && loads == 1 && pl.kind == OURS);
     fresh(); SAY("a player of 2.1.1 in a game: used, replaced after it"); pl.kind = OLD; gta.from = T - 9; gta.to = T + 9; leonida_starts(); game(60000, 1);
     assert(attached_this == PLAYER_OTHER && !stops); home(60000); assert(loads == 1 && pl.kind == OURS);
+    fresh(); SAY("one of another build that answers and does not end: told once, then left to play, and the game is not held up"); pl.kind = OTHER_BUILD; stubborn = 1; int64_t was = T;
+    player_home_begin(1, 0); while (!player_home(0)) T += 20; assert(T - was < 20000 && stops == 1 && !last_note[0]);
+    for (int64_t e = T + 3600000; T < e; T += 20) assert(player_home(0) == 1);
+    assert(stops == 1 && !loads && !last_note[0]); game(60000, 1); assert(attached_this == PLAYER_OURS); stubborn = 0;
+    home(40000); assert(stops == 2 && loads == 1 && pl.kind == OURS);
+    SAY("another one of them after a load in the same stay is told anew"); player_home_begin(1, 0);
+    for (int i = 0; i < 2; i++) { pl.kind = OTHER_BUILD; for (int64_t e = T + 40000; T < e; T += 20) player_home(0); }
+    assert(stops == 4 && loads == 3 && pl.kind == OURS);
     fresh(); SAY("another mod's player that stays"); pl.kind = FOREIGN; home(60000); assert(!loads && stops == 1 && told); game(60000, 1); assert(attached_this == PLAYER_OTHER);
     SAY("with the radio off it is not touched"); setting = 0; stops = 0; home(60000); assert(!stops);
 

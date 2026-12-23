@@ -143,7 +143,7 @@ void player_home_begin(int first, int after_game) {
 }
 static int done(void) { g_home.done = 1; return 1; }
 /* The name of a PS5 game or app, from the file the home screen shows it with; its title ID when that is not to be had. The names of the
-   other languages are in there too: the one behind "en-US" is taken, else the first. */
+   other languages are in there too: the American one is taken, else the first. "en-US" is also a value there, of "defaultLanguage". */
 static void name_of(const char *title, char *out, size_t sz) {
     char path[64], b[16384]; const char *p, *e; size_t n;
     snprintf(out, sz, "%s", title);
@@ -152,7 +152,8 @@ static void name_of(const char *title, char *out, size_t sz) {
     if (!f) return;
     n = fread(b, 1, sizeof b - 1, f); b[n] = 0;
     fclose(f);
-    if (!(p = strstr(b, "\"en-US\""))) p = b;
+    for (p = b; (p = strstr(p, "\"en-US\"")) && p[7 + strspn(p + 7, " \t\r\n")] != ':';) p++;
+    if (!p) p = b;
     if (!(p = strstr(p, "\"titleName\"")) || !(p = strchr(p + 11, ':')) || !(p = strchr(p, '"')) || !(e = strchr(++p, '"'))) return;
     n = (size_t)(e - p);
     if (n && n < sz && !memchr(p, '\\', n) && !memchr(p, '\n', n)) snprintf(out, sz, "%.*s", (int)n, p);
@@ -171,6 +172,15 @@ static void stop_player(const char *why) {
     lg("Radio player: told to end: %s", why);
     player_cmd("stop");
 }
+/* 1 = it was told to end and is still there: it plays for GTA VI as it is, and nothing waits for it any longer */
+static int stays(void) {
+    if (!g_home.failed) {
+        if (!g_home.stopped || now_ms() - g_home.stopped < STOP_MS) return 0;
+        lg("Radio player: the one on port %d was told to end and stays: left to play for GTA VI", PLAYER_LOCK_PORT);
+    }
+    g_home.failed = 1;
+    return done();
+}
 int player_home(int busy) {
     hear();
     int64_t now = now_ms();
@@ -180,7 +190,11 @@ int player_home(int busy) {
     if (g_talk.heard && now - g_talk.heard < 2500) {       /* a player that knows this protocol, or a later one */
         hello();
         if (!want) { stop_player("Custom radio is off"); return done(); }
-        if (!g_talk.ours) { stop_player("it is from another build of Leonida"); return g_home.done; }
+        if (!g_talk.ours) {
+            if (stays()) return 1;
+            stop_player("it is from another build of Leonida");
+            return g_home.done;
+        }
         if (g_talk.in_game) player_cmd("detach");          /* Leonida was not there when its game closed */
         int new = g_home.loaded && !g_home.answered;
         if (!g_home.done || g_home.failed) {
@@ -201,11 +215,7 @@ int player_home(int busy) {
             return fail("does not answer", "it runs, but does not answer");
         }
         if (g_talk.unanswered <= 5 || (g_home.loaded && now - g_home.loaded < ANSWER_MS)) return 0;
-        if (g_home.stopped && now - g_home.stopped >= STOP_MS) {
-            lg("Radio player: another program holds port %d and stays: left to play for GTA VI", PLAYER_LOCK_PORT);
-            g_home.failed = 1;
-            return done();
-        }
+        if (stays()) return 1;
         stop_player("it is from an older Leonida or another mod");
         return 0;
     }
@@ -230,7 +240,7 @@ int player_home(int busy) {
     }
     lg("Radio player: started now: Custom radio is on, no player and no game runs, %lld s on the home screen, the youngest process is %lld ms old",
        (long long)(now - g_home.begin) / 1000, (long long)(l.youngest == INT64_MAX ? -1 : l.youngest));
-    g_home.loaded = now; g_home.answered = 0;
+    g_home.loaded = now; g_home.answered = 0; g_home.stopped = 0;
     return load_player() ? fail("did not start", "the loader did not take it") : 0;
 }
 
