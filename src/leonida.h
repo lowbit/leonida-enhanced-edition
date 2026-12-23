@@ -11,6 +11,10 @@
 #ifndef BAGGIE_REAL
 #define BAGGIE_REAL 0
 #endif
+/* 0 = the Coke Baggie's picture in the wheel (bagpic.h) is left out, for a build that tries only the ways above ("-nopic" in the log) */
+#ifndef BAGPIC
+#define BAGPIC 1
+#endif
 #define DIR_      "/data/leonida-ee"
 #define CFG       DIR_ "/settings.txt"
 #define ST_FILE   DIR_ "/store.txt"

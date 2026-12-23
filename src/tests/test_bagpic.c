@@ -1,5 +1,6 @@
 /* bagpic/bagpic.c and bagpic.h: the baggie's picture. The game's functions, its memory and the radio's helpers are stand-ins; the ways in
    (stub.asm) are not compiled here. */
+#define _GNU_SOURCE
 #include <assert.h>
 #include <stdarg.h>
 #include <stddef.h>
@@ -8,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/types.h>
+#include <unistd.h>
 #include "../bagpic/bagpic.c"
 struct state S;
 static u32 images, textures; static _Alignas(8) unsigned char manager[0x50], image[0x40], ui[0x70], gpu[0x50]; static int no_image;
@@ -69,7 +71,7 @@ static uint64_t ic_check_tex_of(const char *who, uint64_t i, uint64_t t) { (void
 static int uc_wanted(void) { return wanted; }
 static int cfg_index(const char *n) { assert(!strcmp(n, "Uncensored")); return 1; }
 #define BAGPIC_DEV
-#define fopen(name, mode) (assert(!strcmp(name, "/data/leonida-ee/bagpic.txt")), (fopen)("/tmp/bagpic.txt", mode))
+#define fopen(name, mode) (assert(!strcmp(name, "/data/leonida-ee/bagpic.txt")), (fopen)("bagpic.txt", mode))
 #include "../bagpic.h"
 #undef fopen
 _Static_assert(sizeof(struct state) == sizeof(struct bp_state) && offsetof(struct state, marked) == offsetof(struct bp_state, marked) && offsetof(struct state, image) == offsetof(struct bp_state, image) &&
@@ -77,7 +79,7 @@ _Static_assert(sizeof(struct state) == sizeof(struct bp_state) && offsetof(struc
 
 static void game(void) {                                         /* a new start of the game */
     memset(&S, 0, sizeof S); g_pid++; live = 0; images = textures = 0; filled = no_image = bad_texture = write_fails = gone = writes = nkeys = 0; wanted = g_cfg[1] = g_own = 1;
-    logged[0] = checked[0] = 0; the_manager = (u64)manager; memset(manager, 0, sizeof manager); memset(image, 0, sizeof image); AT((u64)image, 8, u32) = 1; AT((u64)gpu, 0x46, u16) = 1; remove("/tmp/bagpic.txt");
+    logged[0] = checked[0] = 0; the_manager = (u64)manager; memset(manager, 0, sizeof manager); memset(image, 0, sizeof image); AT((u64)image, 8, u32) = 1; AT((u64)gpu, 0x46, u16) = 1; remove("bagpic.txt");
     memset(many, 0, sizeof many); fast = 1; pack3[2] = (u64)keys3; packs[3] = pack3;
     for (int i = 0; i < ITEMS; i++) {
         items[i] = (struct item){ .item = (uint32_t)i * 0x300000 + 1, .list = pics[i], .n = 3 };
@@ -97,6 +99,7 @@ static int games(void) { return !memcmp(BAG->list, old, sizeof old); }
 #define SAYS(t) (strstr(logged, t) && strstr(checked, t))
 
 int main(void) {
+    char own[] = "/tmp/bagpic-XXXXXX"; assert(mkdtemp(own) && !chdir(own));   /* a folder of its own: the tests of both versions run at once */
     static struct pic all[ITEMS + 1][3]; uint64_t cigs;
     /* the whole way: the picture made, then the key in, once, and nothing else touched */
     START(); cigs = CIGS->list[2].key; memcpy(all, pics, sizeof all);
@@ -127,10 +130,10 @@ int main(void) {
     /* off from the start: not a byte */
     for (int i = 0; i < 2; i++) { START(); if (i) wanted = 0; else g_cfg[1] = 0; seconds(6); assert(!live && !S.req && games() && !logged[0]); }
     /* bagpic.txt: a picture of the game itself, by its real key only */
-    START(); seconds(6); FILE *f = fopen("/tmp/bagpic.txt", "w"); fprintf(f, "%llx\n", (unsigned long long)CIGS->list[1].key ^ 0x3000); fclose(f);
+    START(); seconds(6); FILE *f = fopen("bagpic.txt", "w"); fprintf(f, "%llx\n", (unsigned long long)CIGS->list[1].key ^ 0x3000); fclose(f);
     second(); assert(ours(CIGS->list[1].key) && S.marked == MARKED(cigs) && SAYS("picture of bagpic.txt")); seconds(2); assert(writes == 6);
-    f = fopen("/tmp/bagpic.txt", "w"); fprintf(f, "%llx\n", (unsigned long long)KEY(5)); fclose(f); second(); assert(ours(MARKED(cigs)));   /* no such file: ours */
-    f = fopen("/tmp/bagpic.txt", "w"); fprintf(f, "%llx\n", (unsigned long long)cigs); fclose(f); write_fails = 3; second(); assert(BAG->list[0].key == cigs && BAG->list[1].key == MARKED(cigs)); second(); assert(ours(cigs));   /* the change broke off in the middle */ g_cfg[1] = 0; second(); assert(games()); remove("/tmp/bagpic.txt");
+    f = fopen("bagpic.txt", "w"); fprintf(f, "%llx\n", (unsigned long long)KEY(5)); fclose(f); second(); assert(ours(MARKED(cigs)));   /* no such file: ours */
+    f = fopen("bagpic.txt", "w"); fprintf(f, "%llx\n", (unsigned long long)cigs); fclose(f); write_fails = 3; second(); assert(BAG->list[0].key == cigs && BAG->list[1].key == MARKED(cigs)); second(); assert(ours(cigs));   /* the change broke off in the middle */ g_cfg[1] = 0; second(); assert(games()); remove("bagpic.txt");
     /* the size the wheel takes first, of a file that is there */
     START(); CIGS->list[2].key = KEY(7); seconds(6); assert(S.marked == MARKED(CIGS->list[1].key)); START(); CIGS->list[2].size = 5; seconds(6); assert(S.marked == MARKED(CIGS->list[1].key));
     /* cases in which the record stays as it is */
@@ -166,5 +169,5 @@ int main(void) {
     START(); live = -1; second(); assert(g_bp.in < 0 && !S.req && strstr(logged, "another mod"));
     START(); g_own = 0; second(); assert(!g_bp.in && !live);
     START(); the_db = 0; seconds(6); the_db = &db; gone = 1; g_bp.items = 0; struct bp_item b; assert(strstr(bp_walk((u64)items, ITEMS, &b), "not be read"));   /* the game is gone: its page tables are not used */
-    puts("ok");
+    assert(!chdir("/") && !rmdir(own)); puts("ok");
 }
