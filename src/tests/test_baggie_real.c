@@ -1,5 +1,6 @@
 /* The build that brings the game to give the Coke Baggie's own effect (BAGGIE_REAL): the shipped game side (baggie/baggie.c with real.h) in a small model of the
    game's two natives, its event and its item script, and the payload's side (baggie_real.h, item_script.h) on the same memory. */
+#define _GNU_SOURCE
 #include <assert.h>
 #include <stdarg.h>
 #include <stddef.h>
@@ -8,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/types.h>
+#include <unistd.h>
 #include "pline.h"
 #define BAGGIE_REAL 1
 static unsigned long long cpu, clock_now(void);
@@ -111,7 +113,7 @@ static int phys_rw(uint64_t a, void *b, size_t n, int wr) {
 static int live_state(const struct pline *l, int n) { (void)l; (void)n; return state_now; }
 static int live_write(const struct pline *l, int n, int on) { assert(n > 6 && l[n - 6].n == 5 && on); state_now = 1; return 0; }
 #define N_LINES(l) (int)(sizeof l / sizeof l[0])
-#define DIR_ "/tmp"
+#define DIR_ "."                                               /* a folder of its own: the tests of both versions run at once */
 #include "baggie.h"
 static int said(const char *s) { logged[0] = 0; baggie_tick(); return strstr(logged, s) != NULL; }
 static void way(const char *w) { FILE *f = fopen(BG_WAY_FILE, "w"); assert(f); fputs(w, f); fclose(f); }
@@ -130,7 +132,7 @@ static void game(void) {
 
 int main(void) {
     static const struct { const char *w; u32 key; } KEYS[] = { { "pills", PILLS }, { "vape", 0x731E643F }, { "adrenaline", ADRENALINE }, { "energy", 0x208050A0 } };
-    remove("/tmp/baggie.txt");
+    char own[] = "/tmp/baggie-XXXXXX"; assert(mkdtemp(own) && !chdir(own));
     /* without the file: Adrenaline. The script's place is looked for and told, nothing is written to it */
     game(); assert(S.t.key == ADRENALINE && strstr(logged, "the way is now \"adrenaline\"") && strstr(logged, "the player owns 5") && strstr(logged, "in the item script: 1 times in 1 script modules") && !strstr(logged, "may he use it") && !writes);
     /* another item's key: the game gets the baggie with it and gives the effect; the script's own struct stays */
@@ -209,5 +211,5 @@ int main(void) {
     /* the game's side of it: stands until it is let go, or goes on by itself after about 0.1 s; else it does not wait at all */
     game(); S.t.hold = 1; let_go = 3; spins = 0; frames(1, 20); assert(spins == 3 && !S.t.hold); frames(5, 20); assert(spins == 3);
     S.t.hold = 1; let_go = 0; spins = 0; frames(1, 20); assert(spins >= 8 && spins <= 10 && !S.t.hold);
-    remove("/tmp/baggie.txt"); puts("baggie real: ok"); return 0;
+    assert(!remove(BG_WAY_FILE) && !chdir("/") && !rmdir(own)); puts("baggie real: ok"); return 0;
 }
