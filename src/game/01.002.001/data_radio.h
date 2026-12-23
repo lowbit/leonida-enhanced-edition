@@ -32,16 +32,6 @@
 #define IP_SITE            0x2402FB0u
 #define RC_RANDOM_HITS     0xE7C6F3Cu   /* u32 counters of asm/radio_station.asm */
 #define RC_SKIP_HITS       0xE7C6F50u
-#define OFF_SITE           0x840F896u
-#define OFF_CAVE_AT        0x8F6B700u
-#define OFF_REQP           0xE7C6F00u
-#define OFF_REQV           0xE7C6F08u
-#define OFF_DONE           0xE7C6F0Cu
-#define OFF_COUNT          0xE7C6F10u
-#define SKIP_SITE          0x669FC2Au
-#define SKIP_CAVE_AT       0x8F6B780u
-#define SKIP_ON            0xE7C6F20u
-#define SKIP_HITS          0xE7C6F24u
 #define RVA_GAME_MS        0xAD9857Cu
 #define RI_AUDIO_GLOBALS   0xE7BB860u
 #define RI_MIXER_OUT       0xDD42B98u
@@ -73,10 +63,6 @@
 #define RS_TRACK_BACK      0x1B482B7u
 #define RS_NEXT_BACK       0xE44177u
 #define RS_NEXT_SKIP       0xE44197u
-#define OFF_NEXT           0x840F89Du
-#define OFF_RDIP           0xE064D50u
-#define SKIP_UPD           0x6D8E80u
-#define SKIP_BACK          0x669FC32u
 
 /* Station selection, priority and track text (asm/radio_station.asm). */
 static const struct pline gCRG[] = {

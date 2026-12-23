@@ -19,7 +19,7 @@ for game in "$@"; do
     if [ -n "$why" ]; then echo "skip $version $name: not in this build:$why"; skipped=$((skipped + 1)); continue; fi
     case $name in test_game_build|test_colorfilter) [ -n "$NEW_ELF" ] && [ -n "$OLD_ELF" ] && args=("${elfs[@]}");; esac
     ran=$((ran + 1))
-    if ${CC:-cc} -std=c11 -Wall -Wextra -Werror -O2 $CFLAGS -I. -I"$game" "$t" -o "$out/$name" >"$out/log" 2>&1 && "$out/$name" "${args[@]}" >>"$out/log" 2>&1
+    if ${CC:-cc} -std=c11 -Wall -Wextra -Werror -O2 $CFLAGS -I. -Itests/inc -I"$game" "$t" -o "$out/$name" -lm >"$out/log" 2>&1 && "$out/$name" "${args[@]}" >>"$out/log" 2>&1
     then echo "ok   $version $name: $(tail -1 "$out/log")"
     else echo "FAIL $version $name"; cat "$out/log"; bad=1; fi
   done

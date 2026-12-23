@@ -1735,7 +1735,7 @@ static void own_tick(void) {
         if (g->l == gCRG) g_stations_ready = 1;
         lg("%s: applied (own memory block)", g->name); ok++;
     }
-    if (g_stations_ready && radio_wanted()) player_restart();   /* the station, playback and controls need no tab */
+    if (g_stations_ready && radio_wanted()) radio_attach();   /* the station, playback and controls need no tab */
     if (ok) { memset(g_tog_last, 0xff, sizeof g_tog_last); memset(g_or_last, 0xff, sizeof g_or_last); }   /* LEONIDA rows show the new state */
     if (!g_own && tab_on) notify("LEONIDA tab not available this game: %s, so the mods that use its memory block are off "
                                  "too (see payload.log).", g_ol_taken ? "another mod's code (a cheat?) is in the place its loader needs"

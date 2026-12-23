@@ -18,14 +18,14 @@
 #include <sys/socket.h>
 #include <sys/time.h>
 #include <sys/stat.h>
-#include <sys/sysctl.h>
 #include <sys/syscall.h>
-#include <sys/user.h>
 #include <ps5/kernel.h>
 #include <ps5/klog.h>
 #include "game_build.h"
 #include "leonida.h"
 #include "phys_mem.h"
+#include "player.h"
+#include "proc_list.h"
 
 #define LOCK_PORT 47991
 /* The build's number: the first digits of the SHA-256 over its sources, given by the Makefile. */
@@ -113,21 +113,15 @@ static int title_of(pid_t pid, char out[16]) {
 }
 static struct timeval g_gta_start;   /* find_gta: the kernel's start time (ki_start, wall clock) of the game it found */
 char g_gta_title[16];       /* find_gta: its title ID (game_titles in game_build.h; identify_game checks the code) */
+static int is_gta(const struct kinfo_proc *ki, void *pid) {
+    char tid[16];
+    if (strncmp(ki->ki_comm, "eboot.bin", 9) || title_of(ki->ki_pid, tid) || !game_title_known(tid)) return 0;
+    *(pid_t *)pid = ki->ki_pid; g_gta_start = ki->ki_start; memcpy(g_gta_title, tid, 10);
+    return 1;
+}
 pid_t find_gta(void) {
-    int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PROC, 0};
-    size_t sz = 0; uint8_t *buf, *p; pid_t found = -1; char tid[16];
-    if (sysctl(mib, 4, NULL, &sz, NULL, 0) || !(buf = malloc(sz))) return -1;
-    if (sysctl(mib, 4, buf, &sz, NULL, 0)) { free(buf); return -1; }
-    for (p = buf; p < buf + sz;) {
-        struct kinfo_proc *ki = (struct kinfo_proc *)p;
-        if (ki->ki_structsize <= 0) break;
-        p += ki->ki_structsize;
-        if (ki->ki_pid <= 0 || strncmp(ki->ki_comm, "eboot.bin", 9)) continue;
-        if (!title_of(ki->ki_pid, tid) && game_title_known(tid)) {
-            found = ki->ki_pid; g_gta_start = ki->ki_start; memcpy(g_gta_title, tid, 10); break;
-        }
-    }
-    free(buf);
+    pid_t found = -1;
+    proc_each(is_gta, &found);
     return found;
 }
 /* The game's age, from when its process started: now_ms() time of the start in g_gta_t0. A game this payload waited
@@ -201,11 +195,14 @@ int dropped_key(const char *k) {
     return 0;
 }
 
-/* game not running: wait for it (checked every 20 ms, as before, so Skip intro logos is in time) */
-static pid_t wait_game(void) {
+/* game not running: wait for it (checked every 20 ms, as before, so Skip intro logos is in time), and keep the radio
+   player ready meanwhile. ready_told: the player of the game was told to start it */
+static pid_t wait_game(int *ready_told) {
+    player_home_begin(!*ready_told);
     for (;;) {
         pid_t pid = find_gta();
         if (pid > 0) return pid;
+        if (player_home() && !*ready_told) { notify("ready. Start GTA VI now."); *ready_told = 1; }
         usleep(20000);
     }
 }
@@ -220,7 +217,6 @@ static pid_t wait_game(void) {
    that run kept because DIR_ already had them, and "radio moved" when it moved the music, so a retry run can tell those
    from what it copied or moved. The old folder is never deleted: it gets a note that says what was taken over and what
    is still only there. */
-#define OLD_DIR   "/data/vi-patch"
 #define MIG_DONE  DIR_ "/migrated.txt"
 #define MIG_RETRY DIR_ "/migrate-retry.txt"
 static int copy_file(const char *from, const char *to) {
@@ -426,11 +422,11 @@ int main(void) {
     /* stays running until the console is turned off or rest mode ends the process: every GTA VI launch is
        patched again, and fov.txt is followed while the game runs */
     pid_t pid = find_gta();
-    if (pid < 0) notify("ready. Start GTA VI now.");
-    else gta_dated(1);
+    int ready_told = pid > 0;
+    if (pid > 0) gta_dated(1);
     for (;;) {
         if (pid < 0) {
-            pid = wait_game();
+            pid = wait_game(&ready_told);
             gta_dated(0);
         }
         uint64_t base;

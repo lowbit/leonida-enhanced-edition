@@ -15,6 +15,7 @@
 #define CFG       DIR_ "/settings.txt"
 #define ST_FILE   DIR_ "/store.txt"
 #define RADIO_DIR DIR_ "/radio"
+#define OLD_DIR   "/data/vi-patch"       /* VI-Patch's folder */
 /* the comment lines at the top of settings.txt (also put in place of VI-Patch's when its file is
    taken over). No version in it: the file outlives the build that wrote it. */
 #define CFG_HEAD \

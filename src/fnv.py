@@ -1,6 +1,6 @@
-# fnv.py: print size + FNV-1a 32 of the embedded radio ELFs (compare with the payload log line "fnv1a32 ..." / the release notes)
+# fnv.py: print size + FNV-1a 32 of the embedded radio player (compare with the payload log line "fnv1a32 ..." / the release notes)
 # usage: python3 fnv.py file.elf ...            (raw ELF files)
-#        python3 fnv.py --header file.h ...      (xxd -i headers: vi_radio_elf.h, radiocustom_elf.h)
+#        python3 fnv.py --header file.h ...      (xxd -i header: vi_radio_elf.h)
 import re, sys
 args = sys.argv[1:]
 hdr = bool(args) and args[0] == '--header'

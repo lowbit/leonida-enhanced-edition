@@ -9,7 +9,7 @@ static void names_site_reset(uint64_t base) { (void)base; }
 static void radio_new_game(void) {}
 static void radio_game_closed(void) {}
 static int radio_label_live(void) { return 0; }
-static void player_restart(void) {}
+static void radio_attach(void) {}
 static void radvol_tick(void) {}
 static void rc_tick(void) {}
 static void rc_pad(void) {}

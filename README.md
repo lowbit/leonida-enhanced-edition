@@ -50,6 +50,9 @@ Updating while GTA VI runs: restart the game, or parts of the old version stay i
 - Weather and Time of Day are not saved: they start at 0 in every game.
 - Custom radio music: `/data/leonida-ee/radio/` (MP3, FLAC, OGG, WAV). Subfolders are playlists, each with an optional
   `cover.png` or `cover.jpg`. A `radio` folder on a USB drive or extended storage works too.
+- Custom radio needs its player, which Leonida only starts on the home screen, a few seconds before it says "ready". It then stays for every
+  start of the game. If you switch Custom radio on in the game, or load Leonida while the game runs, close the game and wait for the
+  message that Custom radio is ready. New songs are found at the next start of the game.
 - Do not run HQ Cash Control together with Cash Steps: both would step the amount.
 - Log: `/data/leonida-ee/payload.log`. The five logs before it are `payload.log.1` to `payload.log.5`.
 

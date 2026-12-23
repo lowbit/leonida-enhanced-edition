@@ -1,10 +1,16 @@
 // Leonida Enhanced radio player (vi-radio.elf). The in-game station plays local MP3, FLAC, WAV and OGG files.
-//   music:    /data/leonida-ee/radio/, /mnt/usb0..7/radio/ and /mnt/ext0/radio/
-//   settings: /data/leonida-ee/radio/radio.txt   (mode=car|always, shuffle=1, volume=70)
-//   control:  UDP 127.0.0.1:9112 (for the LEONIDA Settings rows) or /data/leonida-ee/radio/cmd.txt (fallback):
-//             next | prev | pause | resume | stop | vol N | mode car|always | status (UDP only: reply line)
-//   mode=car|always applies only to the legacy speaker service.
-//   log:      /data/leonida-ee/radio/radio.log   (also the service's lines from UDP 9119)
+//   One process for all starts of GTA VI: src/player.c starts it on the home screen, it waits there without doing anything,
+//   plays for the game "attach" names (load .. unload) and goes back to waiting when that game has closed.
+//   music:    /data/leonida-ee/radio/, /mnt/usb0..7/radio/ and /mnt/ext0/radio/, looked for at every attach
+//   settings: /data/leonida-ee/radio/radio.txt   (shuffle=1, volume=70, loudness=, tags=, autostart=)
+//   control:  UDP 127.0.0.1:9112
+//             hello                              -> answers "leonida-player <protocol> <id> <idle|game>"
+//             attach N PID STATE SONG CLOCK      -> answers "attached N"; N makes a repeated message harmless, the last three
+//                                                   are addresses in the game (hex): ring state, song name, game clock
+//             detach | stop                      the game has closed | end the process
+//             next | prev | pause | resume | vol N | folder N
+//             The last ones also as one line in /data/leonida-ee/radio/cmd.txt.
+//   log:      /data/leonida-ee/radio/radio.log   (from the last attach on)
 #include <dirent.h>
 #include <fcntl.h>
 #include <stdarg.h>
@@ -18,35 +24,24 @@
 #include <unistd.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
-#include <sys/sysctl.h>
-#include <sys/user.h>
+#include <sys/syscall.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include "decoders.h"
+#include "game_mem.h"
 #include "playlist.h"
 #include "resample.h"                           /* band-limited resampler (lowbit, PR #173) */
-#include "../svc/vr_inject.h"
-#include "onion/proc_dmap.h"
-#include "this_build.h"                    /* title IDs and the code check the payload uses */
+#include "player.h"
 
+#ifndef DIR_
 #define DIR_      "/data/leonida-ee/radio"
-#define LOCK_PORT 9118
+#endif
 #define MAXT      4096
 #define CHUNK     2048                         // decoded frames per read
-#define PKT       512                          // stereo frames per UDP packet
-#define HIGH      (48000 * 8 / 10)             // keep at most 0.8 s queued in the service
-
-typedef struct { char pad[45]; char msg[3075]; } notify_t;
-int sceKernelSendNotificationRequest(int, notify_t *, size_t, int);
-int sceKernelGetAppInfo(int pid, void *info);
-
-struct vr_hdr { char magic[4]; uint8_t type, flags; uint16_t reserved; uint32_t seq; };
+#define PKT       512                          // stereo frames per write into the ring
+#define SILENT_S  10                           // nothing heard for so long: the ports are opened again (rest mode)
 
 static FILE *g_log;
-static int g_sock = -1, g_logsock = -1;
-static struct sockaddr_in g_to;
-static uint32_t g_seq;
-
 static void L(const char *fmt, ...) {
     if (!g_log) return;
     struct timespec ts;
@@ -59,75 +54,26 @@ static void L(const char *fmt, ...) {
     fputc('\n', g_log);
     fflush(g_log);
 }
-static void Ls(const char *s) { L("%s", s); }
-static void notify(const char *fmt, ...) {
-    notify_t n;
-    memset(&n, 0, sizeof n);
-    va_list a;
-    va_start(a, fmt);
-    vsnprintf(n.msg, sizeof n.msg, fmt, a);
-    va_end(a);
-    L("NOTE %s", n.msg);                       /* log only: no on-screen notifications (user 2026-12-01) */
-}
 static double now_s(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return ts.tv_sec + ts.tv_nsec / 1e9;
 }
 
-/* radio inject (RADIO-INJECT.md, default; /data/leonida-ee/radio/tv.txt = old TV path): the music goes into the game's own wave player
-   through a ring in game memory instead of the ShellUI TV service. */
-static int g_inject;
-static void ri_pkt(uint8_t type, const void *data, int bytes);
-static void pkt(uint8_t type, const void *data, int bytes) {
-    if (g_inject) { ri_pkt(type, data, bytes); return; }
-    static uint8_t b[sizeof(struct vr_hdr) + PKT * 4];
-    struct vr_hdr h = {{'V', 'R', 'A', 'D'}, type, 0, 0, g_seq++};
-    memcpy(b, &h, sizeof h);
-    if (bytes) memcpy(b + sizeof h, data, bytes);
-    sendto(g_sock, b, sizeof h + bytes, 0, (struct sockaddr *)&g_to, sizeof g_to);
-}
-static void set_volume(int v) { uint32_t u = v < 0 ? 0 : v > 100 ? 100 : (uint32_t)v; pkt(5, &u, 4); }
-
-// frames queued in the service, -1 = no answer
-static long ping(void) {
-    pkt(4, NULL, 0);
-    char r[64];
-    ssize_t n = recv(g_sock, r, sizeof r - 1, 0);
-    if (n <= 4 || memcmp(r, "PONG", 4)) return -1;
-    r[n] = 0;
-    return strtol(r + 5, NULL, 10);
-}
-static void drain_service_log(void) {
-    char b[600];
-    ssize_t n;
-    while (g_logsock >= 0 && (n = recv(g_logsock, b, sizeof b - 1, MSG_DONTWAIT)) > 0) {
-        b[n] = 0;
-        if (n && b[n - 1] == '\n') b[n - 1] = 0;
-        L("%s", b);
-    }
-}
-
 // ---------------- settings + playlist ----------------
-static int g_shuffle = 1, g_volume = 70, g_mode_car = 1;
-static double g_target = -12;                 /* loudness=: LUFS every song is levelled to (0 = off) */
-static int g_user_pause;                      /* defined below (= 1: starts Off); declared here for autostart= */
-static int g_use_tags = 1;                     /* radio.txt tags=0: song names from file names only (issue #146) */
-static void load_settings(void) {
+static int g_shuffle, g_volume;
+static double g_target;                       /* loudness=: LUFS every song is levelled to (0 = off) */
+static int g_paused;                          /* starts Off: plays only after "resume", unless autostart=1 */
+static int g_use_tags;                        /* radio.txt tags=0: song names from file names only (issue #146) */
+static void load_settings(void) {             /* the payload writes the file before every attach */
+    g_shuffle = 1; g_volume = 70; g_target = -12; g_paused = 1; g_use_tags = 1;
     FILE *f = fopen(DIR_ "/radio.txt", "r");
-    if (!f) {
-        if ((f = fopen(DIR_ "/radio.txt", "w"))) {
-            fprintf(f, "# Leonida Enhanced radio. Put music (mp3 / flac / wav / ogg) in /data/leonida-ee/radio/ or USB:/radio/\n# mode=car: only in vehicles (pauses on foot), mode=always: everywhere\nmode=car\nshuffle=1\nvolume=70\n# autostart=1: play right away; 0: wait for Radio -> On in the LEONIDA tab\nautostart=0\n");
-            fclose(f);
-        }
-        return;
-    }
+    if (!f) return;
     char l[128];
     while (fgets(l, sizeof l, f)) {
         if (!strncmp(l, "shuffle=", 8)) g_shuffle = atoi(l + 8) != 0;
         else if (!strncmp(l, "volume=", 7)) g_volume = atoi(l + 7);
-        else if (!strncmp(l, "mode=", 5)) g_mode_car = strncmp(l + 5, "always", 6) != 0;
-        else if (!strncmp(l, "autostart=", 10)) g_user_pause = atoi(l + 10) == 0;
+        else if (!strncmp(l, "autostart=", 10)) g_paused = atoi(l + 10) == 0;
         else if (!strncmp(l, "loudness=", 9)) g_target = atof(l + 9);
         else if (!strncmp(l, "tags=", 5)) g_use_tags = atoi(l + 5) != 0;
     }
@@ -402,56 +348,121 @@ static void tg_flac(FILE *f, char *ti, char *ar, size_t n) {
     }
 }
 static char g_song_ti[160], g_song_ar[160];   /* the song's title and artist (artist "" = none) for the wheel label */
-static const char *title_of(const char *p, char *out, size_t n) {
-    g_song_ti[0] = g_song_ar[0] = 0;
-    if (g_use_tags) {
-        char ti[160] = "", ar[160] = "";
-        FILE *f = fopen(p, "rb");
-        if (f) {
-            const char *e = strrchr(p, '.');
-            if (e && !strcasecmp(e, ".flac")) tg_flac(f, ti, ar, sizeof ti);
-            else if (e && !strcasecmp(e, ".mp3")) tg_id3(f, ti, ar, sizeof ti);
-            fclose(f);
-        }
-        if (ti[0]) {
-            snprintf(g_song_ti, sizeof g_song_ti, "%s", ti); snprintf(g_song_ar, sizeof g_song_ar, "%s", ar);
-            if (ar[0]) snprintf(out, n, "%s - %s", ar, ti); else snprintf(out, n, "%s", ti);
-            return out;
-        }
+static void read_title(const char *p) {
+    char ti[160] = "", ar[160] = "";
+    FILE *f = g_use_tags ? fopen(p, "rb") : NULL;
+    if (f) {
+        const char *e = strrchr(p, '.');
+        if (e && !strcasecmp(e, ".flac")) tg_flac(f, ti, ar, sizeof ti);
+        else if (e && !strcasecmp(e, ".mp3")) tg_id3(f, ti, ar, sizeof ti);
+        fclose(f);
     }
-    const char *b = strrchr(p, '/');
-    snprintf(out, n, "%s", b ? b + 1 : p);
-    char *dot = strrchr(out, '.');
-    if (dot) *dot = 0;
-    snprintf(g_song_ti, sizeof g_song_ti, "%s", out);
-    return out;
+    if (!ti[0]) {                              /* no tags: the file's name */
+        const char *b = strrchr(p, '/');
+        snprintf(ti, sizeof ti, "%s", b ? b + 1 : p);
+        char *dot = strrchr(ti, '.');
+        if (dot) *dot = 0;
+        ar[0] = 0;
+    }
+    snprintf(g_song_ti, sizeof g_song_ti, "%s", ti); snprintf(g_song_ar, sizeof g_song_ar, "%s", ar);
+}
+
+// ---------------- radio ring and shared player state ----------------
+#define RI_MAGIC  0x44415249u                  /* "IRAD", written by the payload */
+#define RI_NFR    65536u                       /* ring frames */
+#define RI_BLK    0xC00u                       /* the cave's block before the ring data */
+#define RI_HIGH   (48000 * 3 / 10)             /* keep 0.3 s queued in the game */
+struct ri_st { uint64_t mallocfn, ring; uint32_t wpos, rpos, target, clock; float gain; uint32_t hr, lock, ver; };
+/* The game we play for, from the payload: it has checked the game's code, the player only follows the addresses. Nothing is
+   written before the payload's own mark (RI_MAGIC) is there and the game has made the ring. */
+static struct { int pid; uint64_t state, song, clock; } g_game;
+static int grd(uint64_t va, void *dst, size_t n) { return !game_mem(g_game.pid, va, dst, n, 0); }
+static int gwr(uint64_t va, const void *src, size_t n) { return !game_mem(g_game.pid, va, (void *)src, n, 1); }
+static uint64_t g_ri_ring;                     /* ring we are writing to (0 = not ready) */
+static uint32_t g_ri_w;                        /* our write position (frames) */
+static uint32_t g_ri_flush;
+static double g_ri_log;
+static char g_ri_title[RADIO_SONG_SIZE];
+static void ri_title(void) {                   /* the current song name into the game (also after the game cleared it) */
+    if (g_ri_ring) gwr(g_game.song, g_ri_title, strlen(g_ri_title) + 1);
+}
+static int ri_state(struct ri_st *st) {
+    return grd(g_game.state, st, sizeof *st) && st->ver == RI_MAGIC;
+}
+static void ri_gain(void) {
+    float gn = (float)(g_volume < 0 ? 0 : g_volume > 100 ? 100 : g_volume) / 100.0f / 32768.0f;
+    if (g_ri_ring) gwr(g_game.state + 0x20, &gn, 4);
+}
+static void ri_flush(void) {                   /* next / previous: drop what is queued */
+    if (!g_ri_ring) return;
+    g_ri_flush++; gwr(g_game.state + 0x40, &g_ri_flush, 4);
+}
+/* frames queued in the game, -1 = no ring yet (payload not installed / game not running) */
+static void lb_watch(uint32_t rpos, uint32_t queued);
+static long ri_fill(void) {
+    struct ri_st st;
+    if (!ri_state(&st) || !st.ring) { g_ri_ring = 0; return -1; }
+    if (st.ring != g_ri_ring) {                /* new ring (game start): continue where the cave reads */
+        g_ri_ring = st.ring; g_ri_w = st.rpos;
+        grd(g_game.state + 0x40, &g_ri_flush, 4);   /* the cave acts on a change: count on from an earlier player's */
+        gwr(g_game.state + 0x10, &g_ri_w, 4);
+        ri_gain();
+        ri_title();
+        L("inject: ring %llx, read pos %u, target %x", (unsigned long long)st.ring, st.rpos, st.target);
+    }
+    if (now_s() - g_ri_log > 60) {
+        g_ri_log = now_s();
+        ri_title();
+        uint32_t c[4] = {0}; grd(g_game.state + 0x30, c, 16);
+        L("inject: w %u r %u target %x calls %u hits %u under %u allocs %u", g_ri_w, st.rpos, st.target, c[0], c[1], c[2], c[3]);
+    }
+    uint32_t q = g_ri_w - st.rpos;
+    if (q > RI_NFR) {                          /* the cave restarted from our position: start again there */
+        g_ri_w = st.rpos; gwr(g_game.state + 0x10, &g_ri_w, 4); q = 0;
+    }
+    lb_watch(st.rpos, q);
+    return (long)q;
+}
+static void ri_put(const int16_t *pcm, uint32_t n) {   /* n stereo frames */
+    if (!g_ri_ring) return;
+    const uint8_t *p = (const uint8_t *)pcm;
+    while (n) {
+        uint32_t at = g_ri_w & (RI_NFR - 1), k = RI_NFR - at < n ? RI_NFR - at : n;
+        if (!gwr(g_ri_ring + RI_BLK + (uint64_t)at * 4, p, (size_t)k * 4)) { L("inject: ring write failed"); g_ri_ring = 0; return; }
+        g_ri_w += k; p += k * 4; n -= k;
+    }
+    gwr(g_game.state + 0x10, &g_ri_w, 4);
 }
 
 // ---------------- commands ----------------
-enum { C_NONE, C_NEXT, C_PREV, C_STOP, C_JUMP, C_FOLDER };
-static int g_want_folder = -1;
-static int g_paused;                           // what the service was told (user pause OR auto pause)
-static int g_user_pause = 1, g_auto_pause;   /* starts Off: plays only after Radio -> On (LEONIDA tab / resume), unless autostart=1 */
-static void apply_pause(void) {
-    int eff = g_user_pause || g_auto_pause;
-    if (eff == g_paused) return;
-    g_paused = eff;
-    pkt(eff ? 6 : 7, NULL, 0);
-}
+/* C_ATTACH, C_DETACH and C_STOP end the game we play for (and the wait for one). */
+enum { C_NONE, C_NEXT, C_PREV, C_JUMP, C_FOLDER, C_ATTACH, C_DETACH, C_STOP };
+static int g_want_folder;
 static double g_cmd_t;
-static int g_ctl = -1;                         // UDP 127.0.0.1:9112 control port (LEONIDA Settings rows)
 static int g_cur;                              // playlist index now playing
-static char g_title[256];
-static void apply_mode(void);
+static int g_lock = -1, g_ctl = -1;            // the two ports of player.h
+static double g_heard;                         // when the last command came in
+static int g_attach_n;                         // the last attach's number, 0 = none yet
+static int port_open(int port) {
+    int s = socket(AF_INET, SOCK_DGRAM, 0);
+    struct sockaddr_in a;
+    memset(&a, 0, sizeof a);
+    a.sin_family = AF_INET;
+    a.sin_port = htons((uint16_t)port);
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    if (s >= 0 && !bind(s, (struct sockaddr *)&a, sizeof a)) return s;
+    if (s >= 0) close(s);
+    return -1;
+}
+/* Rest mode can leave a socket dead without a sign. The payload says hello every few seconds, so silence means that. */
+static void ports_again(void) {
+    if (g_lock >= 0) close(g_lock);
+    if (g_ctl >= 0) close(g_ctl);
+    g_lock = port_open(PLAYER_LOCK_PORT);
+    g_ctl = port_open(PLAYER_CTL_PORT);
+    g_heard = now_s();
+}
 static int do_cmd(const char *c) {
-    if (!strncmp(c, "mode", 4)) {
-        const char *m = c + 4;
-        while (*m == ' ') m++;
-        g_mode_car = strncmp(m, "always", 6) != 0;
-        apply_mode();
-        notify("📻 mode: %s", g_mode_car ? "in vehicles" : "everywhere");
-        return C_NONE;
-    }
     if (!strncmp(c, "folder", 6)) {             /* the payload: the player tuned folder station N */
         int k = atoi(c + 6);
         if (k < 0 || k >= g_nf || k == g_fcur) return C_NONE;
@@ -459,34 +470,47 @@ static int do_cmd(const char *c) {
     }
     if (!strncmp(c, "next", 4)) return C_NEXT;
     if (!strncmp(c, "prev", 4)) return C_PREV;
-    if (!strncmp(c, "stop", 4)) return C_STOP;
-    if (!strncmp(c, "pause", 5)) { g_user_pause = 1; apply_pause(); notify("📻 paused"); }
-    else if (!strncmp(c, "resume", 6)) { g_user_pause = 0; apply_pause(); notify("📻 playing"); }
-    else if (!strncmp(c, "vol", 3)) { g_volume = atoi(c + 3); set_volume(g_volume); notify("📻 volume %d", g_volume); }
+    if (!strncmp(c, "pause", 5)) { g_paused = 1; L("paused"); }
+    else if (!strncmp(c, "resume", 6)) { g_paused = 0; L("playing"); }
+    else if (!strncmp(c, "vol", 3)) { g_volume = atoi(c + 3); ri_gain(); L("volume %d", g_volume); }
     return C_NONE;
 }
-static int poll_cmd(void) {
-    int r = C_NONE;
-    char c[128];
+/* The next message, if there is one (flags 0: waits for it, at most SILENT_S). */
+static int take_msg(char *c, size_t size, int flags) {
     struct sockaddr_in from;
     socklen_t fl = sizeof from;
-    ssize_t n;
-    while (r == C_NONE && g_ctl >= 0 && (n = recvfrom(g_ctl, c, sizeof c - 1, MSG_DONTWAIT, (struct sockaddr *)&from, &fl)) > 0) {
-        c[n] = 0;
-        while (n && (c[n - 1] == '\n' || c[n - 1] == '\r')) c[--n] = 0;
+    char a[96] = "";
+    int r = C_NONE, n, pid;
+    unsigned long long state, song, clock;
+    ssize_t got = g_ctl < 0 ? -1 : recvfrom(g_ctl, c, size - 1, flags, (struct sockaddr *)&from, &fl);
+    if (got <= 0) return -1;
+    g_heard = now_s();
+    c[got] = 0;
+    c[strcspn(c, "\r\n")] = 0;
+    if (!strcmp(c, "hello")) snprintf(a, sizeof a, PLAYER_HELLO " %d " PLAYER_ID " %s", PLAYER_PROTO, g_game.pid ? "game" : "idle");
+    else {
         L("ctl: %s", c);
-        if (!strncmp(c, "status", 6)) {
-            char a[400];
-            int m = snprintf(a, sizeof a, "%s %d/%d vol %d mode %s %s", g_paused ? "paused" : "playing", g_cur + 1, g_nt,
-                             g_volume, g_mode_car ? "car" : "always", g_title);
-            sendto(g_ctl, a, m, 0, (struct sockaddr *)&from, fl);
-            continue;
-        }
-        r = do_cmd(c);
+        if (sscanf(c, "attach %d %d %llx %llx %llx", &n, &pid, &state, &song, &clock) == 5) {
+            snprintf(a, sizeof a, "attached %d", n);
+            if (n != g_attach_n) {
+                g_attach_n = n;
+                g_game.pid = pid; g_game.state = state; g_game.song = song; g_game.clock = clock;
+                r = C_ATTACH;
+            }
+        } else if (!strcmp(c, "detach")) r = C_DETACH;
+        else if (!strcmp(c, "stop")) r = C_STOP;
     }
-    if (r != C_NONE || now_s() - g_cmd_t < 0.5) return r;
-    g_cmd_t = now_s();
-    drain_service_log();
+    if (a[0]) sendto(g_ctl, a, strlen(a), 0, (struct sockaddr *)&from, fl);
+    if (a[0] || r) c[0] = 0;                   /* done here */
+    return r;
+}
+static int poll_cmd(void) {
+    char c[128];
+    for (int r; (r = take_msg(c, sizeof c, MSG_DONTWAIT)) >= 0;) if (r || (r = do_cmd(c))) return r;
+    double t = now_s();
+    if (t - g_heard > SILENT_S) ports_again();
+    if (t - g_cmd_t < 0.5) return C_NONE;
+    g_cmd_t = t;
     FILE *f = fopen(DIR_ "/cmd.txt", "r");
     if (!f) return C_NONE;
     if (!fgets(c, sizeof c, f)) c[0] = 0;
@@ -495,132 +519,17 @@ static int poll_cmd(void) {
     return do_cmd(c);
 }
 
-// ---------------- the game: "in a vehicle" (GTA VI PPSA38500 v01.003.001) ----------------
-// The vehicle lookup at 0x6A10D4A calls 0x106D0. Live field validation is pending.
-#define RVA_ECS_WRD  (ENTITY_POOL + 0x0Cu)   // u16 component index per (entity, slot)
-#define RVA_ECS_TBL  (ENTITY_POOL + 0x1Cu)   // {base +0, stride +8} at +0x470/+0x478 for slot 0x47
-#define ECS_SLOT_VEH 0x47
-#define VEH_FLAG_IN  0x20         // component +0x10, vehicle at +0x8A8
-static pid_t g_gpid = -1;
-static uint64_t g_gbase;
-static double g_gchk, g_gpoll, g_vpoll;
-static int g_inveh = -1;                       // -1 unknown / no game, 0 on foot, 1 in a vehicle
-static int title_of_pid(pid_t pid, char out[16]) {
-    uint8_t info[0x100];
-    memset(info, 0, sizeof info);
-    if (sceKernelGetAppInfo(pid, info)) return -1;
-    for (size_t i = 0; i + 9 <= sizeof info; i++) {
-        size_t k;
-        for (k = 0; k < 9; k++) {
-            uint8_t c = info[i + k];
-            if (k < 4 ? (c < 'A' || c > 'Z') : (c < '0' || c > '9')) break;
-        }
-        if (k == 9) { memcpy(out, info + i, 9); out[9] = 0; return 0; }
-    }
-    return -1;
-}
-static char g_gtid[16];                        // find_gta: the title ID of the game it found
-static pid_t find_gta(void) {
-    int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PROC, 0};
-    size_t sz = 0;
-    uint8_t *buf, *p;
-    pid_t found = -1;
-    char tid[16];
-    if (sysctl(mib, 4, NULL, &sz, NULL, 0) || !(buf = malloc(sz))) return -1;
-    if (sysctl(mib, 4, buf, &sz, NULL, 0)) { free(buf); return -1; }
-    for (p = buf; p < buf + sz;) {
-        struct kinfo_proc *ki = (struct kinfo_proc *)p;
-        if (ki->ki_structsize <= 0) break;
-        p += ki->ki_structsize;
-        if (ki->ki_pid <= 0 || strncmp(ki->ki_comm, "eboot.bin", 9)) continue;
-        if (!title_of_pid(ki->ki_pid, tid) && game_title_known(tid)) { found = ki->ki_pid; memcpy(g_gtid, tid, 10); break; }
-    }
-    free(buf);
-    return found;
-}
-static int grd(uint64_t va, void *dst, size_t n) { return g_gpid >= 0 && onion_proc_copyout(g_gpid, va, dst, n) == 0; }
-/* A game is written to only once its code is the one the payload checks (game_build.h), at the base the player
-   uses: a game of another build or with another layout is left alone, as the payload leaves it. */
-static pid_t g_gcand, g_grej = -1;             // pid being checked; pid refused (its code differs)
-static int gcrd(uint64_t va, void *dst, size_t n) { return onion_proc_copyout(g_gcand, va, dst, n) ? -1 : 0; }
-static int gwr(uint64_t va, const void *src, size_t n) { return g_gpid >= 0 && onion_proc_copyin(g_gpid, va, src, n) == 0; }
-
-// ---------------- radio ring and shared player state ----------------
-#define RI_MAGIC  0x44415249u                  /* "IRAD", written by the payload */
-#define RI_NFR    65536u                       /* ring frames */
-#define RI_BLK    0xC00u                       /* the cave's block before the ring data */
-#define RI_HIGH   (48000 * 3 / 10)             /* keep 0.3 s queued in the game */
-struct ri_st { uint64_t mallocfn, ring; uint32_t wpos, rpos, target, clock; float gain; uint32_t hr, lock, ver; };
-static uint64_t g_ri_ring;                     /* ring we are writing to (0 = not ready) */
-static uint32_t g_ri_w;                        /* our write position (frames) */
-static uint32_t g_ri_flush;
-static double g_ri_log;
-static char g_ri_title[RADIO_SONG_SIZE];
-static void ri_title(void) {                   /* the current song name into the game (also after the game cleared it) */
-    if (g_gpid < 0) return;
-    size_t n = strnlen(g_ri_title, sizeof g_ri_title - 1);
-    char b[RADIO_SONG_SIZE]; memcpy(b, g_ri_title, n); b[n] = 0;
-    gwr(g_gbase + RADIO_SONG, b, n + 1);
-}
-static int ri_state(struct ri_st *st) {
-    return grd(g_gbase + RADIO_STATE, st, sizeof *st) && st->ver == RI_MAGIC;
-}
-static void ri_gain(void) {
-    float gn = (float)(g_volume < 0 ? 0 : g_volume > 100 ? 100 : g_volume) / 100.0f / 32768.0f;
-    gwr(g_gbase + RADIO_STATE + 0x20, &gn, 4);
-}
-/* frames queued in the game, -1 = no ring yet (payload not installed / game not running) */
-static void lb_watch(uint32_t rpos, uint32_t queued);
-static long ri_fill(void) {
-    struct ri_st st;
-    if (g_gpid < 0 || !ri_state(&st) || !st.ring) { g_ri_ring = 0; return -1; }
-    if (st.ring != g_ri_ring) {                /* new ring (game start): continue where the cave reads */
-        g_ri_ring = st.ring; g_ri_w = st.rpos;
-        gwr(g_gbase + RADIO_STATE + 0x10, &g_ri_w, 4);
-        ri_gain();
-        ri_title();
-        L("inject: ring %llx, read pos %u, target %x", (unsigned long long)st.ring, st.rpos, st.target);
-    }
-    if (now_s() - g_ri_log > 60) {
-        g_ri_log = now_s();
-        ri_title();
-        uint32_t c[4] = {0}; grd(g_gbase + RADIO_STATE + 0x30, c, 16);
-        L("inject: w %u r %u target %x calls %u hits %u under %u allocs %u", g_ri_w, st.rpos, st.target, c[0], c[1], c[2], c[3]);
-    }
-    uint32_t q = g_ri_w - st.rpos;
-    if (q > RI_NFR) {                          /* the cave restarted from our position: start again there */
-        g_ri_w = st.rpos; gwr(g_gbase + RADIO_STATE + 0x10, &g_ri_w, 4); q = 0;
-    }
-    lb_watch(st.rpos, q);
-    return (long)q;
-}
-static void ri_pkt(uint8_t type, const void *data, int bytes) {
-    if (type == 5) { ri_gain(); return; }      /* volume: g_volume is already set */
-    if (type == 8) {                           /* next / previous: drop what is queued */
-        g_ri_flush++; gwr(g_gbase + RADIO_STATE + 0x40, &g_ri_flush, 4); return;
-    }
-    if (type != 2 || !g_ri_ring || bytes <= 0) return;
-    const uint8_t *p = data;
-    uint32_t n = (uint32_t)bytes / 4;
-    while (n) {
-        uint32_t at = g_ri_w & (RI_NFR - 1), k = RI_NFR - at < n ? RI_NFR - at : n;
-        if (!gwr(g_ri_ring + RI_BLK + (uint64_t)at * 4, p, (size_t)k * 4)) { L("inject: ring write failed"); g_ri_ring = 0; return; }
-        g_ri_w += k; p += k * 4; n -= k;
-    }
-    gwr(g_gbase + RADIO_STATE + 0x10, &g_ri_w, 4);
-}
-// 1 in a vehicle, 0 on foot, -1 unknown (no player ped yet / loading)
 // ---------------- live broadcast (idea from lowbit's viradio, PR #122) ----------------
 /* Custom runs like a real station: while nobody hears it (the game does not take music from the ring) its time keeps
-   going, so tuning back in lands where the station is now (maybe the next song). Time = the game clock (u32 ms at RVA
-   0xACEF23C, last word of the 16-byte update at 0x4380BE3). Recheck pause and slow time in game.
+   going, so tuning back in lands where the station is now (maybe the next song). Time = the game clock (u32 ms, RVA_GAME_MS
+   of the payload).
    The car with its engine running keeps taking music, so it never counts as away. */
 static uint32_t g_lb_rpos, g_lb_ms;
 static int g_lb_have, g_lb_away;
 static double g_lb_jump;                        /* > 0: seconds the station moved on while away */
 static void lb_watch(uint32_t rpos, uint32_t queued) {
     uint32_t ms;
-    if (!grd(g_gbase + RVA_GAME_MS, &ms, 4)) { g_lb_have = 0; return; }
+    if (!grd(g_game.clock, &ms, 4)) { g_lb_have = 0; return; }
     if (!g_lb_have) { g_lb_have = 1; g_lb_rpos = rpos; g_lb_ms = ms; g_lb_away = 0; return; }
     if (rpos != g_lb_rpos) {
         uint32_t away = ms - g_lb_ms;
@@ -759,97 +668,47 @@ static void load_loudness(void) {
     L("loudness: target %.1f LUFS, %d of %d songs known from loudness.txt", g_target, hit, g_nt);
 }
 
-static int in_vehicle(void) {
-    uint64_t ped = 0, words = 0, tbl = 0, cbase = 0, cstride = 0;
-    uint32_t id = 0, slots = 0, fl = 0;
-    uint16_t w = 0;
-    if (!grd(g_gbase + PLAYER_PED, &ped, 8) || !ped || !grd(ped + 0x9C, &id, 4)) return -1;
-    if ((id & 0x3E0000) != 0x60000) return -1;
-    if (!grd(g_gbase + ENTITY_POOL, &slots, 4) || !grd(g_gbase + RVA_ECS_WRD, &words, 8) || !words) return -1;
-    uint32_t idx = (id & 0x1FFFF) * slots + ECS_SLOT_VEH;
-    if (!grd(words + (uint64_t)idx * 2, &w, 2)) return -1;
-    if (w == 0xFFFF) return 0;                 // no such component: on foot
-    if (!grd(g_gbase + RVA_ECS_TBL, &tbl, 8) || !tbl) return -1;
-    if (!grd(tbl + ECS_SLOT_VEH * 0x10, &cbase, 8) || !grd(tbl + ECS_SLOT_VEH * 0x10 + 8, &cstride, 8)) return -1;
-    if (!grd(w * cstride + cbase + 0x10, &fl, 4)) return -1;
-    return (fl & VEH_FLAG_IN) ? 1 : 0;
-}
-static int poll_game(void) {
+/* The game can go without a word (a crash, Leonida gone): looked at every 3 s. */
+static double g_gchk;
+static int game_left(void) {
     double t = now_s();
-    if (t - g_gpoll < 0.25) return C_NONE;     // 4 reads a second
-    g_gpoll = t;
-    if (g_gpid < 0 || t - g_gchk > 3.0) {     // (re)find GTA VI every 3 s
-        g_gchk = t;
-        pid_t p = find_gta();
-        if (p != g_grej) g_grej = -1;
-        if (p >= 0 && p != g_gpid) {
-            g_gcand = p;
-            enum game_build b = p == g_grej ? GAME_MISMATCH : game_build_check(0x400000, gcrd);
-            if (b == GAME_MISMATCH && p != g_grej) { L("game: pid %d left alone: not the " GAME_VERSION " code at 0x400000", (int)p); g_grej = p; }
-            if (b != GAME_MATCH) p = -1;       // unreadable: checked again at the next poll
-        }
-        if (p != g_gpid) {
-            g_gpid = p;
-            g_inveh = -1;
-            g_gbase = 0x400000;
-            if (p >= 0) L("game: GTA VI %s pid %d (eboot base 0x400000, as in every payload log; code checked)", g_gtid, (int)p);
-            else L("game: GTA VI not running");
-        }
-    }
-    if (g_gpid < 0) { g_auto_pause = g_mode_car && !g_inject; apply_pause(); return C_NONE; }
-    if (t - g_vpoll >= 0.25) {
-        g_vpoll = t;
-        int v = in_vehicle();
-        if (v >= 0 && v != g_inveh) { L("vehicle: %s", v ? "in" : "out"); g_inveh = v; }
-    }
-    g_auto_pause = g_mode_car && g_inveh != 1 && !g_inject;   /* inject: the game decides where it is heard */
-    apply_pause();
-    return C_NONE;
+    if (t - g_gchk < 3) return C_NONE;
+    g_gchk = t;
+    if (game_alive(g_game.pid)) return C_NONE;
+    L("game: pid %d is gone", g_game.pid);
+    return C_DETACH;
 }
 
-static void apply_mode(void) {
-    g_auto_pause = g_mode_car && (g_gpid < 0 || g_inveh != 1) && !g_inject;
-    apply_pause();
-}
-
-// waits until the service has room (or a command arrives)
+// waits until the game's ring has room (or a command arrives)
 static int wait_room(void) {
     for (;;) {
         int c = poll_cmd();
-        if (!c) c = poll_game();
+        if (!c) c = game_left();
         if (c) return c;
         if (g_paused) { g_lb_have = 0; meter_step(); usleep(20000); continue; }
-        if (g_inject) {                        /* no ring yet: wait (the cave allocates it on its first call) */
-            long q = ri_fill();
-            if (g_lb_jump > 0) return C_JUMP;
-            if (q >= 0 && q < RI_HIGH) return C_NONE;
-            double t0 = now_s(), want = q < 0 ? 0.1 : 0.02;
-            meter_step();                      /* idle time: measure loudness */
-            double left = want - (now_s() - t0);
-            usleep(left > 0.001 ? (useconds_t)(left * 1e6) : 1000);
-            continue;
-        }
-        long q = ping();
-        if (q < 0 || q < HIGH) return C_NONE;
-        usleep(20000);
+        long q = ri_fill();                    /* no ring yet: wait (the cave allocates it on its first call) */
+        if (g_lb_jump > 0) return C_JUMP;
+        if (q >= 0 && q < RI_HIGH) return C_NONE;
+        double t0 = now_s(), want = q < 0 ? 0.1 : 0.02;
+        meter_step();                          /* idle time: measure loudness */
+        double left = want - (now_s() - t0);
+        usleep(left > 0.001 ? (useconds_t)(left * 1e6) : 1000);
     }
 }
 
 // plays one track; returns the command that ended it (C_NONE = track finished)
 static double g_pos_s;                         /* seconds of the current song sent so far */
-static float g_lvl, g_lim = 1;                  /* song level gain (glides), limiter gain */
+static float g_lvl, g_lim;                      /* song level gain (glides), limiter gain */
 static int play(const char *path, double start) {
     unsigned rate = 0, ch = 0;
+    g_pos_s = 0;
     vr_dec *d = vr_open(path, &rate, &ch);
     if (!d) { L("cannot open %s", path); return C_NONE; }
-    g_pos_s = 0;
     if (start > 0.5 && !vr_seek(d, (unsigned long long)(start * rate))) g_pos_s = start;
     g_lvl = track_gain(g_cur);
-    notify("📻 %s", title_of(path, g_title, sizeof g_title));
-    if (g_inject) {
-        radio_title(g_ri_title, g_f[g_fcur].shown, g_song_ti, g_song_ar);
-        ri_title();
-    }
+    read_title(path);
+    radio_title(g_ri_title, g_f[g_fcur].shown, g_song_ti, g_song_ar);
+    ri_title();
     L("playing %s (%u Hz, %u ch) at %.0f s, level %.2f", path, rate, ch, g_pos_s, g_lvl);
     static int16_t in[CHUNK * 8];
     static int16_t out[PKT * 2];
@@ -873,7 +732,7 @@ static int play(const char *path, double start) {
                     for (int c = 0; c < 2; c++) { float v = outf[2 * j + c] * g; out[2 * j + c] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v); }
                 }
                 g_lvl = g1; g_lim += (1.0f - g_lim) * 0.002f;
-                pkt(2, out, PKT * 4);
+                ri_put(out, PKT);
                 g_pos_s += (double)PKT / 48000.0;
                 k = 0;
             }
@@ -881,7 +740,7 @@ static int play(const char *path, double start) {
     }
     if (k) {
         for (int j = 0; j < k * 2; j++) { float v = outf[j] * g_lvl * g_lim; out[j] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v); }
-        pkt(2, out, k * 4);
+        ri_put(out, (uint32_t)k);
         g_pos_s += (double)k / 48000.0;
     }
     if (g_dur[g_cur] == 0 && g_pos_s > 0) g_dur[g_cur] = g_pos_s;   /* played to its end: its length, without reading it again */
@@ -891,42 +750,34 @@ done:
     return cmd;
 }
 
-int main(void) {
-    mkdir("/data/leonida-ee", 0777);
-    mkdir(DIR_, 0777);
-    g_log = fopen(DIR_ "/radio.log", "w");
-    L("Leonida Enhanced radio player for GTA VI " GAME_VERSION);
-
-    int lock = socket(AF_INET, SOCK_DGRAM, 0);
-    struct sockaddr_in la;
-    memset(&la, 0, sizeof la);
-    la.sin_family = AF_INET;
-    la.sin_port = htons(LOCK_PORT);
-    la.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    if (lock < 0 || bind(lock, (struct sockaddr *)&la, sizeof la)) { notify("📻 radio already running"); return 1; }
-
-    g_logsock = socket(AF_INET, SOCK_DGRAM, 0);
-    la.sin_port = htons(9119);
-    if (bind(g_logsock, (struct sockaddr *)&la, sizeof la)) { close(g_logsock); g_logsock = -1; }
-
-    g_ctl = socket(AF_INET, SOCK_DGRAM, 0);
-    la.sin_port = htons(9112);
-    if (bind(g_ctl, (struct sockaddr *)&la, sizeof la)) { L("control port 9112 busy: cmd.txt only"); close(g_ctl); g_ctl = -1; }
-
+/* Everything from the last game is dropped, so each one begins as with a new player. */
+static void unload(void) {
+    for (int i = 0; i < g_nt; i++) free(g_tracks[i].path);
+    memset(g_tracks, 0, sizeof g_tracks); memset(g_f, 0, sizeof g_f);
+    g_nt = g_nf = g_fcur = g_cur = g_want_folder = 0;
+    if (g_m.d) vr_close(g_m.d);
+    free(g_m.sub);
+    memset(&g_m, 0, sizeof g_m); g_m.track = -1;
+    memset(g_lufs, 0, sizeof g_lufs); memset(g_dur, 0, sizeof g_dur); memset(g_fsize, 0, sizeof g_fsize);
+    g_ri_ring = 0; g_ri_w = g_ri_flush = 0; g_ri_log = 0; g_ri_title[0] = 0;
+    g_lb_have = g_lb_away = 0; g_lb_jump = 0;
+    g_pos_s = 0; g_lvl = 0; g_lim = 1; g_gchk = 0;
+}
+static int load(void) {                        /* 0 = there is music */
     load_settings();
     scan(DIR_);
     for (int u = 0; u < 8; u++) { char p[32]; snprintf(p, sizeof p, "/mnt/usb%d/radio", u); scan(p); }
     scan("/mnt/ext0/radio");   /* PS5 extended storage (USB) */
-    if (!g_nt) { notify("📻 no music found in %s, USB:/radio or /mnt/ext0/radio", DIR_); return 1; }
+    if (!g_nt) { L("no music found in %s, USB:/radio or /mnt/ext0/radio", DIR_); return -1; }
     qsort(g_tracks, g_nt, sizeof g_tracks[0], radio_track_order);
+    srand((unsigned)time(NULL) ^ (unsigned)getpid());
     if (g_shuffle) {
-        srand((unsigned)time(NULL));
         for (int i = g_nt - 1; i > 0; i--) {
             int j = rand() % (i + 1);
             struct radio_track x = g_tracks[i]; g_tracks[i] = g_tracks[j]; g_tracks[j] = x;
         }
     }
-    L("%d tracks, shuffle %d, volume %d, mode %s", g_nt, g_shuffle, g_volume, g_mode_car ? "car" : "always");
+    L("%d tracks, shuffle %d, volume %d", g_nt, g_shuffle, g_volume);
     {
         static int order[MAXT];
         int sizes[MAXF] = {0};
@@ -953,62 +804,93 @@ int main(void) {
     }
     load_loudness();
 
-    g_inject = access(DIR_ "/tv.txt", F_OK) != 0;   /* default: the game's own radio; tv.txt = old ShellUI TV path */
-    if (g_inject) L("inject: music through the game's own radio (wave player), no TV service");
-    else if (vr_inject_service(Ls) < 0) { notify("📻 speaker service could not start (radio.log)"); return 1; }
-
-    g_sock = socket(AF_INET, SOCK_DGRAM, 0);
-    struct timeval tv = {.tv_sec = 0, .tv_usec = 200 * 1000};
-    setsockopt(g_sock, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
-    memset(&g_to, 0, sizeof g_to);
-    g_to.sin_family = AF_INET;
-    g_to.sin_port = htons(9110);
-    g_to.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    set_volume(g_volume);
-    pkt(1, NULL, 0);
-    apply_pause();                             /* starts Off unless autostart=1 */
-
     /* every folder starts on air at a random song and point (live broadcast) and keeps its place while another plays */
-    srand((unsigned)time(NULL) ^ (unsigned)getpid());
     for (int k = 0; k < g_nf; k++) {
         if (!g_f[k].n) continue;
-        g_f[k].pos = g_inject ? rand() % g_f[k].n : 0;
+        g_f[k].pos = rand() % g_f[k].n;
         double d = track_dur(g_f[k].ord[g_f[k].pos]);
-        g_f[k].start = g_inject && d > 30 ? (rand() % 1000) / 1000.0 * (d - 20) : 0;
+        g_f[k].start = d > 30 ? (rand() % 1000) / 1000.0 * (d - 20) : 0;
     }
     g_fcur = 0;
     while (g_fcur < g_nf - 1 && !g_f[g_fcur].n) g_fcur++;
     L("broadcast starts in folder %d \"%s\" at song %d/%d, %.0f s in", g_fcur, g_f[g_fcur].name, g_f[g_fcur].pos + 1, g_f[g_fcur].n, g_f[g_fcur].start);
+    return 0;
+}
+static int broadcast(void) {                   /* plays until the game goes: C_ATTACH, C_DETACH or C_STOP */
     for (;;) {
         int fn = g_f[g_fcur].n, pos = g_f[g_fcur].pos, i = g_f[g_fcur].ord[pos];
         double start = g_f[g_fcur].start;
         g_f[g_fcur].start = 0;
         g_cur = i;
         int c = play(g_tracks[i].path, start);
-        if (c == C_STOP) break;
+        if (!c) {                              /* a folder of files that cannot be played must not keep us from hearing "detach" */
+            if (g_pos_s < 1) usleep(100000);
+            if (!(c = poll_cmd())) c = game_left();
+        }
+        if (c >= C_ATTACH) return c;
         if (c == C_FOLDER) {                   /* another folder station: this one keeps its place */
             g_f[g_fcur].start = g_pos_s > (double)RI_HIGH / 48000.0 ? g_pos_s - (double)RI_HIGH / 48000.0 : 0;
-            pkt(8, NULL, 0);
-            int k = g_want_folder; g_want_folder = -1;
-            if (k >= 0 && k < g_nf && g_f[k].n) { g_fcur = k; L("folder %d \"%s\": song %d/%d at %.0f s", k, g_f[k].name, g_f[k].pos + 1, g_f[k].n, g_f[k].start); }
+            ri_flush();
+            int k = g_want_folder;
+            if (g_f[k].n) { g_fcur = k; L("folder %d \"%s\": song %d/%d at %.0f s", k, g_f[k].name, g_f[k].pos + 1, g_f[k].n, g_f[k].start); }
             continue;
         }
         if (c == C_JUMP) {                     /* the station moved on while nobody listened */
             double t = g_pos_s - (double)RI_HIGH / 48000.0 + g_lb_jump;
             g_lb_jump = 0;
-            pkt(8, NULL, 0);
+            ri_flush();
             track_dur(g_f[g_fcur].ord[pos]);   /* the song on air only (one file): it resumes in place */
             pos = radio_jump(g_dur, g_f[g_fcur].ord, fn, pos, &t);   /* past it, lengths known so far only */
             g_f[g_fcur].pos = pos; g_f[g_fcur].start = t;
             L("broadcast: on air now song %d/%d at %.0f s", pos + 1, fn, t);
             continue;
         }
-        if (c == C_NEXT || c == C_PREV) pkt(8, NULL, 0);   // drop what is still queued of this track
+        if (c == C_NEXT || c == C_PREV) ri_flush();   // drop what is still queued of this track
         g_f[g_fcur].pos = c == C_PREV ? (pos + fn - 1) % fn : (pos + 1) % fn;
     }
-    pkt(8, NULL, 0);
-    pkt(3, NULL, 0);
-    notify("📻 radio stopped");
-    drain_service_log();
+}
+static int idle(void) {                        /* no game: asleep until a message comes */
+    char c[128];
+    struct timeval most = { .tv_sec = SILENT_S };
+    for (int r;;) {
+        if (g_ctl < 0) { usleep(500000); ports_again(); continue; }
+        setsockopt(g_ctl, SOL_SOCKET, SO_RCVTIMEO, &most, sizeof most);
+        if ((r = take_msg(c, sizeof c, 0)) < 0) ports_again();
+        else if (r == C_ATTACH || r == C_STOP) return r;
+    }
+}
+static void log_begin(void) {
+    if (g_log) fclose(g_log);
+    g_log = fopen(DIR_ "/radio.log", "w");
+    L("Leonida Enhanced radio player " PLAYER_ID);
+}
+
+int main(void) {
+    syscall(SYS_thr_set_name, -1, PLAYER_NAME);
+    mkdir("/data/leonida-ee", 0777);
+    mkdir(DIR_, 0777);
+    for (int i = 0; i < 10 && g_lock < 0; i++) {   /* the payload looks whether the port is taken by taking it for a moment */
+        if (i) usleep(100000);
+        g_lock = port_open(PLAYER_LOCK_PORT);
+    }
+    if (g_lock < 0) return 1;                  /* another player runs: its log is left alone */
+    ports_again();
+    log_begin();
+    L("waiting for a game");
+    for (int c = idle(); c != C_STOP;) {
+        if (c == C_ATTACH) {
+            log_begin();
+            L("game: pid %d, state %llx, song %llx, clock %llx", g_game.pid, (unsigned long long)g_game.state,
+              (unsigned long long)g_game.song, (unsigned long long)g_game.clock);
+            unload();
+            if (!load()) { c = broadcast(); if (c == C_ATTACH) continue; }
+            unload();
+            if (c == C_STOP) break;
+            g_game.pid = 0;
+            L("waiting for the next game");
+        }
+        c = idle();
+    }
+    L("ended");
     return 0;
 }
