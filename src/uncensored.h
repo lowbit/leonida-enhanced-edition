@@ -45,7 +45,8 @@ static void uc_install(pid_t pid, uint64_t base) {
     if (proc_cr3(pid) != g_cr3) return;
     int st = code ? group_state(base, g) : S_FAIL;
     if (st == S_FAIL || phys_rw(base + REGION_WORD, &w, 4, 0)) { g_uc_off = "its place could not be read"; return; }
-    if (st != S_DONE && w && (w & UC_BLOCK) != UC_BLOCK) { g_uc_off = UC_SHOWN; return; }
+    if (st != S_DONE && w && !(w & UC_BLOCK)) { g_uc_off = UC_SHOWN; return; }
+    if (st == S_ORIG && w && (w & UC_BLOCK) != UC_BLOCK) { g_uc_off = "the region word is not the one of this copy"; return; }
     if (st == S_ORIG && g_late) { g_uc_off = HZ_LATE; return; }
     if (st == S_ORIG && apply_group(base, g)) { g_uc_off = "its code could not be written"; return; }
     g_uc_off = st == S_MIXED ? UC_OTHER : NULL;                /* VI-Patch's bytes bring the items back as well: uc_look sees it by the word */

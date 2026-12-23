@@ -130,7 +130,7 @@ int main(void) {
     /* switched on or off by its row in the game: the word and the code stay (a start row writes settings.txt only) */
     start(AU, 0x41210, 300, 3); install(); play(2000); g_on[me] = 0; play(2000); assert(word == 0x1010 && writes == 1);
     /* a word that does not hide the items (seen when the game had already set it) */
-    start(AU, 0x1010, 300, 400); install(); assert(!writes && strstr(g_uc_off, "not hidden") && told(0)); start(AU, 0x41010, 300, 400); install(); assert(!writes && g_uc_off);
+    start(AU, 0x1010, 300, 400); install(); assert(!writes && strstr(g_uc_off, "not hidden") && told(0)); start(AU, 0x41010, 300, 400); install(); assert(!writes && strstr(g_uc_off, "not the one of this copy") && told(1));   /* one of the two bits: nobody knows */
     /* the same found late: the game does not hide them, so nobody is asked to close it */
     start(AU, 0x1010, 300, 20000); g_late = 1; install(); play(2000); assert(!writes && !strcmp(g_uc_off, UC_SHOWN) && told(0));
     /* VI-Patch's bytes at the place: only the word can say that the items are there. Early, late, and with the word already set */
