@@ -30,7 +30,7 @@ bss    | 0xE6E3180 | 0xE6E3200   | Custom radio           |          | name capt
 bss    | 0xE6E3200 | 0xE6E32C0   | Unlock hidden settings |          | list, both pointers target 0xE6E3220
 bss    | 0xE6E3380 | 0xE6E3450   | Unlock hidden settings |          | row blocks 19 and 20
 bss    | 0xE6E3500 | 0xE6E3BE8   | Unlock hidden settings |          | row blocks 0 through 16
-bss    | 0xE6E3D00 | 0xE6E3DD4   | Unlock hidden settings |          | 53 row values (slots 4, 21, 22 and 48 inert)
+bss    | 0xE6E3D00 | 0xE6E3DD8   | Unlock hidden settings |          | 54 row values (slots 4, 21, 22 and 48 inert)
 bss    | 0xE6E3E00 | 0xE6E3E80   | Freecam                |          | state
 bss    | 0xE6E3E80 | 0xE6E3EC0   | 120 Hz                 |          | state
 bss    | 0xE6E3F20 | 0xE6E3F30   | Unlock hidden settings |          | requests

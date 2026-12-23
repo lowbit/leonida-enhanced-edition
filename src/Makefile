@@ -8,6 +8,7 @@
 #                     in-game caves radioinject/ri.c, icon.c (host gcc / ld)  -> ri_cave.h, ri_iconhook.h
 #                   A version whose data_radio.h says HAS_RADIO 0 gets none of them.
 #                   icon/*.rgba (Custom wheel icon)                           -> obj/ri_icon.h, for all
+#                   the update check (update_check.c) with BearSSL, ../third_party/bearssl
 #                   and checks the cave maps (check_caves.py) and the assembly (port/check_asm.py).
 #   make clean   -> removes every build output.
 #
@@ -18,6 +19,8 @@ include $(PS5_PAYLOAD_SDK)/toolchain/prospero.mk
 CFLAGS := -Wall -Wextra -O2
 ICON ?= icon/custom-icon-flat.rgba
 ONIONHEN := $(CURDIR)/../third_party/onionhen/source
+BEARSSL := ../third_party/bearssl
+BEARSSL_O := $(patsubst $(BEARSSL)/src/%.c,obj/bearssl/%.o,$(wildcard $(BEARSSL)/src/*/*.c))
 
 GAMES := $(notdir $(wildcard game/*))
 RADIO_GAMES := $(foreach g,$(GAMES),$(if $(shell grep '^\#define HAS_RADIO 1' game/$(g)/data_radio.h),$(g)))
@@ -27,11 +30,11 @@ SHARED_H := $(wildcard *.h radio/*.h)
 
 # The build's number in the log: the first digits of the SHA-256 over everything it is built from here, the same in any checkout.
 BUILD_ID := $(shell { ls *.[ch] *.py caves.map Makefile; find game asm gyro hz120 icon port radio radioinject undress baggie -type f \
-  -not -path '*/__pycache__/*'; } | LC_ALL=C sort | xargs cat | sha256sum | cut -c1-12)
+  -not -path '*/__pycache__/*'; find $(BEARSSL) -name '*.[ch]'; } | LC_ALL=C sort | xargs cat | sha256sum | cut -c1-12)
 
 all: leonida-ee.elf
 
-leonida-ee.elf: obj/main.o $(GAMES:%=obj/%/core.o) obj/checked
+leonida-ee.elf: obj/main.o obj/update_check.o $(BEARSSL_O) $(GAMES:%=obj/%/core.o) obj/checked
 	$(CC) $(CFLAGS) -o $@ $(filter %.o,$^)
 
 obj/checked: $(SHARED_H) $(wildcard *.c *.py port/*.py caves.map game/*/* game/*/asm/* asm/* hz120/* gyro/* undress/* baggie/* radio/custom/* radioinject/*) $(RADIO_PARTS)
@@ -46,6 +49,14 @@ obj/build_id: FORCE
 
 obj/main.o: main.c $(SHARED_H) obj/build_id
 	$(CC) $(CFLAGS) -DBUILD_ID='"$(BUILD_ID)"' -c -o $@ main.c
+
+obj/update_check.o: update_check.c $(SHARED_H)
+	mkdir -p $(@D)
+	$(CC) $(CFLAGS) -I$(BEARSSL)/inc -c -o $@ update_check.c
+
+obj/bearssl/%.o: $(BEARSSL)/src/%.c $(wildcard $(BEARSSL)/inc/*.h $(BEARSSL)/src/*.h)
+	mkdir -p $(@D)
+	$(CC) $(CFLAGS) -I$(BEARSSL)/inc -I$(BEARSSL)/src -c -o $@ $<
 
 obj/ri_icon.h: $(ICON) mk_icon_h.py
 	mkdir -p $(@D)

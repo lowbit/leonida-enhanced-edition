@@ -73,6 +73,7 @@ static const struct pgroup GROUPS[] = {
   {"Menu music off", 0, LINES(gMM)},
   {"Menu music radio", 0, LINES(gMR)},
   {"Unlock hidden settings", 1, LINES(g_names)},
+  {"Update check", 1, PAYLOAD_DATA(1)},       /* update_check.c, on the home screen: nothing of it is in the game */
   {"Ultrawide 21:9", 0, LINES(gW21)},
   {"Ultrawide 32:9", 0, LINES(gW32)},
   {"FOV", 1, LINES(gV)},

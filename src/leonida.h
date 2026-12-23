@@ -40,6 +40,7 @@ extern const char g_build[];         /* version and build number, for the log */
 extern char g_gta_title[16];         /* find_gta: its title ID (game_titles in game_build.h; identify_game checks the code) */
 extern int g_found_running;          /* the game was already running when this payload started (late load or restart) */
 pid_t find_gta(void);
+int game_open(void);                 /* GTA VI or any other game or app runs */
 int64_t gta_age_ms(void);
 int dropped_key(const char *k);      /* 1 = a feature VI-Patch had and Leonida Enhanced dropped */
 #pragma GCC visibility pop
