@@ -1970,12 +1970,17 @@ static void run_game(pid_t pid, uint64_t base, uint64_t cr3) {
     g_pid = pid;
     g_base = 0;
     g_cr3 = cr3;
-    load_config(ng);
-    memcpy(g_cfg, g_on, sizeof g_cfg);
     uc_new_game();
     g_late = gta_age_ms() >= GTA_STARTED_MS;
-    /* From here on, before the lines of the log: Uncensored has to be in before the game's own start */
+    /* Uncensored has to be in before the game's own start. So the settings are read once without a word and the game is stopped
+       here, before load_config and look_top write their lines: each one takes time. */
+    for (int i = 0; i < ng; i++) g_cfg[i] = GROUPS[i].def;
+    g_cfg_mtime = -1;
+    cfg_follow(ng);
+    memcpy(g_on, g_cfg, sizeof g_on);
     int held = uc_wanted() && !g_late && proc_cr3(pid) == g_cr3 && !kill(pid, SIGSTOP);
+    load_config(ng);
+    memcpy(g_cfg, g_on, sizeof g_cfg);
     look_top();
     g_cfg_mtime = -1;                    /* cfg_follow reads it once more: the lines load_config added */
     for (int i = 0; i < ng; i++) {
