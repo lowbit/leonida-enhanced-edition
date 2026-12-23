@@ -78,6 +78,7 @@ static void effect_end(u32 why) {
  * health_set: there our price goes back into what the script asks for, before the game sees it. So by our doing the player is not even for a moment lower than by
  * the game's rules alone. */
 enum { BATCH_MS = 2000 };                                        /* what the script does for one use comes within this */
+enum { OWED_MS = 60000 };                                        /* its script lets a kept baggie go in this time or never: after 21 s it did, after 65 s and more not (measured) */
 enum { LATE_MS = 500 };                                          /* a use is seen this long after the game gave its effect at most */
 static int recent(u32 at) { return at && TIMER - at < BATCH_MS; }
 static void game_gives(void) {
@@ -101,6 +102,7 @@ static void effect_wanted(void) {
 }
 static void owe(float points) {                                  /* the script may still take the price of this baggie itself */
     S.g.paid[S.g.owing++ % 8] = points;
+    S.owed_at = TIMER;
     S.g.use_at = 0;
 }
 void health_set(void *script_lock, struct call *c) {             /* a script, or we, set the health of an entity: {handle, points, ..} */
@@ -111,15 +113,16 @@ void health_set(void *script_lock, struct call *c) {             /* a script, or
     u8 *ped = args[0] ? entity_of(args) : 0;
     if (!ped || ped != PLAYER || AT(ped, 0x9C, u32) != S.ped || !effect_read()) return;
     u8 *inventory = inventory_of(S.ped), *health = health_points(S.ped);
-    if (!health) return;
+    if (!health || !(u32)args[2]) return;                        /* 0: a script wants him dead. That goes through whatever is owed */
     float now = AT(health, 0x50, float), price = 0 - health_meant(S.e.health, health), asked = (float)(i32)args[2], to = asked, back = 0;
-    if (!(price > 1)) return;
+    if (!(price > 1) || !(asked < now)) return;                  /* a heal is no price, however big */
+    if (TIMER - S.owed_at > OWED_MS) g->owing = 0;
     if (!recent(g->took_at)) g->took = g->given_back = g->fresh = 0;
     if (S.e.waits || recent(g->use_at) || (inventory && baggies(inventory) < S.n.count)) g->fresh = 1;   /* one price is for the baggie used just now: not paid yet */
     if (g->fresh && asked <= 1 && now - asked < price) to = now - price;   /* the script stops at the last point */
     i32 many = (i32)((now - to) / price + 0.5f);                 /* prices, each cut to whole points: 42 or 43 for 42.5. A draw of a cigarette is 4 */
     float rest = (now - to) / (float)many - price;
-    if (!many || rest * rest > 1.5f * 1.5f) return;
+    if (many < 1 || (u32)many > g->owing + (g->fresh || g->took) || rest * rest > 1.5f * 1.5f) return;   /* more prices than baggies: something else */
     if (!g->took) { g->was = now; g->back = 0; }
     g->took_at = TIMER;
     g->took += (u32)many;

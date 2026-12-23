@@ -258,6 +258,23 @@ int main(void) {
     game(); game_use(1, 4, 0); assert(S.e.by_game == 1); FACTOR(JASON) = 1; seconds(5); used(); game_use(2, 4, 0); assert(S.e.by_game == 2 && S.e.given == 1);
     game(); FACTOR(LUCIA) = 0.5f; PLAYER = P[LUCIA].ped; seconds(1); assert(!S.g.at);
     game(); used(); seconds(40); takes(1); assert(HP(JASON) == 65 && !S.g.took_at); game(); takes(1); assert(HP(JASON) == 98 && !S.g.took_at);
+    /* a script that wants him dead gets it, with every health and full health, whatever is owed: nothing used since, a wheel open, a use not paid yet, right after
+       the game's own two prices. A little more than 0 is no price either when it would be more prices than baggies; and a heal is none, however big */
+    for (int full = 130; full <= 170; full += 40) for (int hp = 1; hp <= full; hp++) for (int when = 0; when < 5; when++) {
+        game(); AT(P[JASON].health, 0x48, float) = HP(JASON) = full; if (when) used();
+        if (when == 2) UI_FLAGS = 4;
+        if (when == 3) wheel_use(JASON);
+        if (when == 4) { seconds(5); game_use(2, 0, 0); }
+        frames(3, 5); HP(JASON) = hp; int owing = (int)S.g.owing; u32 by_game = S.e.by_game, took_at = S.g.took_at;
+        assert(owing == (when > 0 && when < 4)); script(JASON, 0); assert(HP(JASON) == 0 && (int)S.g.owing == owing && S.g.took_at == took_at && S.e.by_game == by_game);
+        HP(JASON) = hp; script(JASON, 9999); assert(HP(JASON) == full && S.g.took_at == took_at); HP(JASON) = hp; script(JASON, hp); assert(HP(JASON) == hp && S.g.took_at == took_at);
+        if (when < 3 && 2 * (hp - 1) > 3 * full / 4) { script(JASON, 1); assert(HP(JASON) == 1 && (int)S.g.owing == owing); }   /* two prices or more, one owed */
+    }
+    game(); wheel_use(JASON); for (int to = 131; to < 40000; to += 7) script(JASON, to); assert(!S.g.took_at && S.e.waits); seconds(2); assert(S.e.given == 1 && !S.e.by_game);
+    /* what is owed is forgotten after a minute: another item with the same price is paid in full then */
+    game(); used(); seconds(55); UI_FLAGS = 4; frames(20, 5); takes(1); assert(HP(JASON) == 98 && !S.g.owing);
+    game(); used(); seconds(61); said(""); assert(S.g.owing == 1); UI_FLAGS = 4; frames(20, 5); takes(1); assert(HP(JASON) == 65 && !S.g.took_at && silent());
+    game(); used(); seconds(45); used(); seconds(45); UI_FLAGS = 4; frames(20, 5); takes(1); assert(HP(JASON) == 65 && S.g.owing == 1);   /* counted from the last one */
     /* another ped, a load, a death: nothing is owed any more */
     game(); used(); PLAYER = P[LUCIA].ped; seconds(1); PLAYER = P[JASON].ped; seconds(1); assert(!S.g.owing); game_use(2, 0, 0); assert(HP(JASON) == 97 - 64);
     game(); used(); HP(JASON) = 0; frames(2, 20); assert(!S.g.owing && !S.e.until && S.e.by_game == 0);
