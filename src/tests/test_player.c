@@ -108,6 +108,7 @@ static int f_stat(const char *p, struct stat *st) {
     if (strcmp(p, "/data/leonida-ee/settings.txt")) return -1;
     st->st_mtime = 5 + setting; st->st_size = 9; return 0;
 }
+static size_t f_fread(void *b, size_t s, size_t n, FILE *f) { memset(b, '"', s * n); return fread(b, s, n, f); }   /* what lay in the buffer before */
 static const char *param_json;                               /* of any title, NULL = not there */
 static FILE *f_fopen(const char *p, const char *m) {
     (void)m; if (strstr(p, "param.json")) return param_json ? fmemopen((void *)(uintptr_t)param_json, strlen(param_json), "r") : NULL;
@@ -129,10 +130,12 @@ static FILE *f_fopen(const char *p, const char *m) {
 #define gettimeofday f_tod
 #define stat(p, s) f_stat(p, s)
 #define fopen f_fopen
+#define fread f_fread
 #include "quiet.c"
 #include "player.c"
 #undef stat
 #undef fopen
+#undef fread
 void lg(const char *f, ...) { va_list a; if (!verbose) return; va_start(a, f); printf("%9.2f ", T / 1000.0); vprintf(f, a); puts(""); va_end(a); }
 void notify(const char *f, ...) { va_list a; va_start(a, f); vsnprintf(last_note, sizeof last_note, f, a); va_end(a); lg("NOTE %s", last_note); }
 
