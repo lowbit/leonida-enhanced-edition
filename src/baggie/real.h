@@ -25,7 +25,6 @@ void answered(void *script_lock) {                               /* instead of t
     struct trial *t = &S.t;
     if (t->open) {
         u32 yes = *t->open->ret != 0;
-        t->open = 0;
         if (t->start) { t->started = yes; if (yes) began(); }
         else t->can = yes;
     }
@@ -64,7 +63,6 @@ static void game_look(u32 ped) {
         t->was[0] = (struct vitals){ hp, factor };
         t->was_at = TIMER;
     }
-    if (!t->at) return;
     if (hp < t->hp_low) t->hp_low = hp;
     if (factor < t->factor_low) t->factor_low = factor;
 }

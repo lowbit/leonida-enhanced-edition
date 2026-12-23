@@ -58,10 +58,10 @@ static void bg_script_tick(int want) {
 }
 static void bg_real(const struct bg_state *s, const struct bg_state *was) {
     int way = bg_way();
-    if (way != g_br.way || s->key != BG_WAYS[way].key) {
+    if (way != g_br.way) {
         uint32_t key = BG_WAYS[way].key;
         if (phys_rw(BG_AT(key), &key, 4, 1)) return;
-        if (way != g_br.way) lg("Coke Baggie: the way is now \"%s\": %s", BG_WAYS[way].word, BG_WAYS[way].what);
+        lg("Coke Baggie: the way is now \"%s\": %s", BG_WAYS[way].word, BG_WAYS[way].what);
         g_br.way = way;
     }
     bg_script_tick(BG_WAYS[way].script);

@@ -79,16 +79,17 @@ static int use(void) {                                          /* the item scri
 
 /* ---- the payload's side */
 static char logged[16384], way_checked[256];
-static int g_own = 1, g_own_pending, state_now, stopped, no_stop, slow, writes; static pid_t g_pid = 5; static uint64_t g_base = 0x7f0000000, g_cr3 = 7;
+static int g_own = 1, g_own_pending, state_now, stopped, stops, no_stop, slow, writes, deaf; static pid_t g_pid = 5; static uint64_t g_base = 0x7f0000000, g_cr3 = 7;
 enum { CHECK_WRONG, CHECK_OK, CHECK_WAITS };
 static void lg(const char *f, ...) { size_t k = strlen(logged); va_list a; va_start(a, f); vsnprintf(logged + k, sizeof logged - k, f, a); va_end(a); }
 static void lg_step(const char *w) { lg("%s", w); }
 static void check_value(const char *n, int ok, const char *f, ...) { va_list a; va_start(a, f); if (strstr(n, "way")) { assert(ok == CHECK_OK); vsnprintf(way_checked, sizeof way_checked, f, a); } va_end(a); }
 static void check_ran(const char *n, uint32_t c) { (void)n; (void)c; }
 static int64_t now_ms(void) { return (int64_t)(cpu / 1600000); }
-static uint64_t proc_cr3(pid_t p) { return p == g_pid ? g_cr3 : 0; }
+static int closing;                                             /* the game's page tables are gone, its number is not yet */
+static uint64_t proc_cr3(pid_t p) { return p == g_pid && !closing ? g_cr3 : 0; }
 static int own_gone(pid_t p) { return p != g_pid; }
-static int game_stop(void) { if (no_stop) return -1; stopped = 1; if (slow) S.t.hold = 0; return 0; }
+static int game_stop(void) { if (no_stop) return -1; stopped = 1; stops++; if (slow) S.t.hold = 0; return 0; }
 static void game_cont(void) { assert(stopped); stopped = 0; }
 static int usleep_(unsigned us) { (void)us; if (S.t.hold == 1 && slow < 2) S.t.hold = 2; return 0; }   /* the game's next frame */
 #define usleep usleep_
@@ -102,7 +103,7 @@ static int phys_rw(uint64_t a, void *b, size_t n, int wr) {
         if (far && a >= at_module + far) a -= far;
         if (second && a - second < sizeof script) a = a - second + at_module;
         off = a - at_module; if (off >= sizeof script || off + n > sizeof script) return -1;
-        if (wr) { assert(stopped && S.t.hold == 2 && off == 0x180 + PLACE + 17 && n == 14); writes++; memcpy(script + off, b, n); } else memcpy(b, script + off, n);
+        if (wr) { assert(stopped && S.t.hold == 2 && off == 0x180 + PLACE + 17 && n == 14); writes++; if (!deaf) memcpy(script + off, b, n); } else memcpy(b, script + off, n);
         return 0;
     }
     assert(!wr); memcpy(b, (void *)a, n); return 0;
@@ -131,7 +132,7 @@ int main(void) {
     static const struct { const char *w; u32 key; } KEYS[] = { { "pills", PILLS }, { "vape", 0x731E643F }, { "adrenaline", ADRENALINE }, { "energy", 0x208050A0 } };
     remove("/tmp/baggie.txt");
     /* without the file: Adrenaline. The script's place is looked for and told, nothing is written to it */
-    game(); assert(S.t.key == ADRENALINE && strstr(logged, "the way is now \"adrenaline\"") && strstr(logged, "the player owns 5") && strstr(logged, "in the item script: 1 times in 1 script modules") && !writes);
+    game(); assert(S.t.key == ADRENALINE && strstr(logged, "the way is now \"adrenaline\"") && strstr(logged, "the player owns 5") && strstr(logged, "in the item script: 1 times in 1 script modules") && !strstr(logged, "may he use it") && !writes);
     /* another item's key: the game gets the baggie with it and gives the effect; the script's own struct stays */
     for (int i = 0; i < 4; i++) {
         way(KEYS[i].w); game(); assert(S.t.key == KEYS[i].key && use() && item_seen == BAGGIE && key_seen == KEYS[i].key && uses_seen == 1 && COUNT == 4);
@@ -141,20 +142,24 @@ int main(void) {
     }
     /* its own key, and nothing changed: no event, no effect, and it is told after 15 s; back to pills it works again */
     way("own"); game(); assert(use() && key_seen == OWN && S.t.what[3] == OWN && !uses_seen); seconds(10); assert(!said("RESULT")); seconds(5); assert(said("reported 0 times (0 more kept from the script, kinds 1), health 159.9 to 159.9, drain factor 1.000 to 1.000: no effect"));
-    way("none"); assert(said("the way is now \"none\"") && !S.t.key); memset(S.t.what, 0, sizeof S.t.what); assert(use() && key_seen == OWN && !S.t.what[0] && !uses_seen);
+    way("none"); assert(said("the way is now \"none\"") && !S.t.key); memset(S.t.what, 0, sizeof S.t.what); assert(use() && key_seen == OWN && S.t.put == OWN && !S.t.what[0] && !uses_seen);
     way("pills\n"); baggie_tick(); assert(use() && uses_seen == 1);
     /* half a word, no word: the way stays */
     way("pil"); assert(!said("the way is now") && S.t.key == PILLS); way(""); assert(!said("the way is now") && S.t.key == PILLS);
     /* the game says no: to the question nothing happens, the baggie stays; the other answer is told once */
-    way("pills"); game(); use(); baggie_tick(); busy = 1; assert(!use() && COUNT == 4 && said("The game says no") && !said("The game says")); busy = 0; assert(use() && said("The game says yes") && COUNT == 3);
+    way("pills"); game(); use(); baggie_tick(); busy = 1; assert(!use() && COUNT == 4 && said("The game says no") && !use() && !said("The game says")); busy = 0; assert(use() && said("The game says yes") && COUNT == 3);
+    game(); busy = 1; assert(!use() && said("The game says no")); { u32 b[24] = { BAGGIE, 0, ~0u, OWN }; assert(!native(asked, 1, b) && S.t.starts == 1 && !S.t.started && !S.t.at); }
     /* other items, no item, another ped, another kind of event, a use that was not: not ours */
     game(); { u32 w[24] = { 0xA6D437AF, 0, ~0u, PILLS }, b[24] = { BAGGIE, 0, ~0u, PILLS }; native(asked, 0, w); assert(key_seen == PILLS && !S.t.asks); w[3] = OWN; native(asked, 1, w); assert(key_seen == OWN && item_seen == 0xA6D437AF && !S.t.starts);
         native(asked, 1, b); assert(!S.t.starts && !S.t.what[0]); assert(!native(asked, 1, 0) && !S.t.at); }
     report(other, 2, BAGGIE, 1); report(ped, 2, 0xA6D437AF, 1); assert(!S.t.used && !S.t.phases); report(ped, 2, BAGGIE, 0); report(ped, 3, BAGGIE, 1); assert(!S.t.used && S.t.phases == 0xC); report(ped, 2, BAGGIE, 1); assert(S.t.used == 1);
     /* one use reported again: kept from the script, told, the price is paid once; the next baggie gets its own */
-    way("pills"); game(); use(); baggie_tick(); assert(uses_seen == 1); seconds(1); report(ped, 2, BAGGIE, 1); report(ped, 2, BAGGIE, 1); assert(!had && uses_seen == 1 && S.t.used == 1 && S.t.held == 2);
+    way("pills"); game(); use(); baggie_tick(); assert(uses_seen == 1); seconds(1); report(ped, 2, BAGGIE, 1); report(ped, 2, BAGGIE, 1); assert(!had && uses_seen == 1 && S.t.used == 1 && S.t.held == 2 && S.t.held_at == TIMER);
     assert(said("reports the same use AGAIN, 4") && !strstr(logged, "in 1 draws") && !said("AGAIN")); seconds(6); assert(said("reported 1 times (2 more kept from the script, kinds 5), health 159.9 to 117.9"));
     assert(use() && uses_seen == 2 && had && S.t.used == 1 && !S.t.held);
+    /* two baggies within 3 s: each start is a use of its own. The count that goes down after the first report does not make a second use of it. Kinds are those of this use */
+    { u32 b[24] = { BAGGIE, 0, ~0u, OWN }; game(); report(ped, 3, BAGGIE, 1); native(asked, 1, b); assert(!S.t.phases); report(ped, 2, BAGGIE, 1); assert(had); seconds(1); native(asked, 1, b); assert(!S.t.used); report(ped, 2, BAGGIE, 1); assert(had && uses_seen == 2);
+      game(); UI_FLAGS = 4; frames(20, 5); native(asked, 1, b); report(ped, 2, BAGGIE, 1); COUNT--; frames(2, 5); UI_FLAGS = 0; seconds(1); assert(S.n.uses == 1 && S.t.used == 1); report(ped, 2, BAGGIE, 1); assert(!had && S.t.held == 1); }
     /* another item's second report, and one without a use of ours that is known: as the game sent it */
     game(); report(ped, 2, 0xA6D437AF, 1); assert(had); report(ped, 2, 0xA6D437AF, 1); assert(had); S.t.at = 0; S.t.used = 1; report(ped, 2, BAGGIE, 1); assert(had && !S.t.held);
     /* an action of several draws: every report goes on. No action, no table, not in it: as one of one draw */
@@ -168,6 +173,9 @@ int main(void) {
     /* the item script: changed with the game stopped and its script thread in our code, the effect at once; put back for another way */
     way("script"); game(); assert(writes == 1 && !stopped && !S.t.hold && strstr(logged, "the item script is changed") && strstr(way_checked, "script; asked for a start 0 times, item script changed"));
     assert(!memcmp(script + 0x180 + PLACE, IS_BEFORE IS_OURS IS_AFTER, 45)); assert(!said("item script")); assert(use() && uses_seen == 1 && !S.t.starts && COUNT == 4); seconds(16); assert(said("RESULT with \"script\": use reported 0 times (0 more kept from the script, kinds 1), health 159.9 to 117.9, drain factor 1.000 to 0.500: THE BAGGIE'S OWN EFFECT"));
+    /* a second one later, without a start: a use of its own. Its values are those before it, also when the count is looked at late */
+    assert(use() && uses_seen == 2 && S.t.hp > 117 && S.t.hp < 118 && S.t.hp_low < 76); seconds(6); UI_FLAGS = 4; frames(20, 5); HP = 159; FACTOR = 1; seconds(4); COUNT--; effects(); S.t.was_at = TIMER - 999; frames(4, 5); UI_FLAGS = 0; seconds(1);
+    assert(S.n.uses == 3 && S.t.hp == 159 && S.t.hp_low == 117 && S.e.before == 1 && S.t.factor_low == 0.5f);
     way("pills"); assert(said("the game's again") && writes == 2 && !memcmp(script + 0x180 + PLACE, IS_BEFORE IS_GAMES IS_AFTER, 45) && use() && key_seen == PILLS);
     /* the script loaded again: found again, changed again */
     way("script"); baggie_tick(); assert(writes == 3); at_module += 0x400000; AT(script, 0xE8, u64) = at_module + 0x180; memcpy(script + 0x180 + PLACE, IS_BEFORE IS_GAMES IS_AFTER, 45);
@@ -178,13 +186,25 @@ int main(void) {
     /* a module whose code lies far behind its head, as one of the eight does: looked through as well */
     way("script"); far = 0x21FD70 - 0x180; game(); assert(writes == 1 && strstr(logged, "1 times in 1")); far = 0x2000001; game(); assert(!writes && strstr(logged, "0 times in 0")); far = 0;
     /* there twice, in two modules, not there, or no module: nothing is written */
-    way("script"); copies = 2; game(); assert(!writes && strstr(logged, "2 times in 1")); copies = 0; game(); assert(!writes && strstr(logged, "0 times in 1")); copies = 1;
+    way("script"); copies = 2; game(); assert(!writes && strstr(logged, "2 times in 1")); for (int i = 0; i < 12; i++) baggie_tick(); assert(!writes && !strstr(logged, "could not"));
+    copies = 0; game(); assert(!writes && strstr(logged, "0 times in 1")); for (int i = 0; i < 9; i++) assert(!said("the place in")); assert(said("the place in")); copies = 1;
     game(); writes = 0; g_pid++; second = at_module + 0x1000000; memcpy(script + 0x180 + PLACE, IS_BEFORE IS_GAMES IS_AFTER, 45); baggie_tick(); assert(!writes && strstr(logged, "2 times in 2")); second = 0;
     game(); g_pid++; writes = 0; memcpy(script + 0x180 + PLACE, IS_BEFORE IS_GAMES IS_AFTER, 45); AT(script, 0, u64)++; baggie_tick(); assert(!writes);
     game(); g_pid++; writes = 0; memcpy(script + 0x180 + PLACE, IS_BEFORE IS_GAMES "\x3e", 32); baggie_tick(); assert(!writes);
+    game(); g_pid++; writes = 0; memcpy(script + 0x180 + PLACE, IS_BEFORE "\x3d\x84\x08\x20\xa6\x08\x19\xb7\xc5\x2d\x1a\xcd\xb8\x66" IS_AFTER, 45); baggie_tick(); assert(!writes && strstr(logged, "0 times in 1"));
+    game(); g_pid++; writes = 0; memcpy(script + 0x180 + PLACE, "\xd1\x1c\xb8\x66" IS_BEFORE IS_GAMES IS_AFTER, 45); script[0x180 + PLACE + 4] = 0xEE; baggie_tick(); assert(!writes);
+    game(); g_pid++; writes = 0; memcpy(script + 0x180 + PLACE, IS_BEFORE IS_GAMES IS_AFTER, 45); script[0x180 + PLACE + 3]++; baggie_tick(); assert(!writes && strstr(logged, "0 times in 1"));
+    game(); g_pid++; writes = 0; AT(script, 0xF8, u32) = 0x2000001; baggie_tick(); assert(!writes && strstr(logged, "0 times in 0"));
+    /* wherever it is, first and last byte and the borders of the pieces too */
+    way("none"); { static const u32 where[] = { 0, 1, 0xFFFF, 0x10000, 0x1002C, 0x20000 - 44, sizeof script - 0x180 - 45 };
+        for (int i = 0; i < 7; i++) { copies = 0; game(); memcpy(script + 0x180 + where[i], IS_BEFORE IS_GAMES IS_AFTER, 45); g_pid++; assert(said("1 times in 1") && g_is_at == at_module + 0x180 + where[i] + 17); } } copies = 1;
+    /* the game closes while it is looked for: nothing is known, nothing told */
+    game(); g_pid++; closing = 1; assert(!said("the place in") && !g_is_at); closing = 0;
+    /* written only over the other bytes; what did not arrive counts as not done */
+    way("pills"); game(); stopped = 1; S.t.hold = 2; assert(is_write(0) == -1 && !writes); stopped = S.t.hold = 0; way("script"); deaf = 1; assert(said("could not be changed now")); deaf = 0; assert(said("is changed"));
     /* the script thread does not come, or has gone on when the game is stopped, or the game cannot be stopped: not now, and later it is done */
     for (int i = 0; i < 3; i++) {
-        way("pills"); game(); way("script"); slow = i == 0 ? 2 : i == 1; no_stop = i == 2; assert(said("could not be changed now") && !writes && !S.t.hold && !stopped); slow = no_stop = 0; assert(said("is changed") && writes == 1);
+        way("pills"); game(); way("script"); stops = 0; slow = i == 0 ? 2 : i == 1; no_stop = i == 2; assert(said("could not be changed now") && !writes && !S.t.hold && !stopped && stops == (i == 1)); slow = no_stop = 0; assert(said("is changed") && writes == 1);
     }
     /* the game's side of it: stands until it is let go, or goes on by itself after about 0.1 s; else it does not wait at all */
     game(); S.t.hold = 1; let_go = 3; spins = 0; frames(1, 20); assert(spins == 3 && !S.t.hold); frames(5, 20); assert(spins == 3);
