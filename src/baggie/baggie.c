@@ -1,0 +1,73 @@
+/* Uncensored: a used Coke Baggie works again. In the AU/NZ copy the game's script takes the baggie out of the inventory and
+ * does nothing else. A workaround in parts that know nothing of each other, each to be replaced by the real thing alone:
+ *   notice.h   the player used a baggie
+ *   effect.h   gives what the item's data say, and takes it back
+ * Hooks (stub.asm): the lock call of native IS_PED_DEAD_OR_DYING (tick: script thread), the stamina function (drain).
+ */
+typedef unsigned char u8; typedef unsigned short u16; typedef unsigned int u32; typedef unsigned long long u64;
+typedef int i32; typedef long long i64;
+#define GAME extern __attribute__((visibility("hidden")))
+#define AT(p, off, type) (*(type *)((u8 *)(p) + (off)))
+#define BAGGIE 0x86C4F67Du                                       /* the item */
+
+struct call { const u64 *args; u64 *ret; u32 flags; };           /* how a script calls a native */
+GAME void lock(void *), unlock(void *);
+GAME void handle_of(u8 *ped, u64 handle[2], u32 kind);           /* the handle scripts know a ped by */
+GAME u8 *health_of(u32 ped);
+GAME u8 *PLAYER;                                                 /* the player's ped */
+GAME u8 *DATABASE;                                               /* the game's items and their effects */
+GAME u32 TIMER, UI_FLAGS;                                        /* TIMER: game time in ms */
+#ifndef CLOCK                                                    /* the host test has its own */
+#define CLOCK clock_ticks()
+static u64 clock_ticks(void) { u32 lo, hi; __asm__ volatile("rdtsc" : "=a"(lo), "=d"(hi)); return (u64)hi << 32 | lo; }
+#endif
+
+struct notice {
+    u64 ticks;                                                   /* +00 processor's clock at the last frame */
+    i32 count;                                                   /* +08 baggies at the last look, -1 = not known */
+    u32 wheel, wheel_at;                                         /* +0C a wheel is or was just open; TIMER then */
+    u32 uses, gone;                                              /* +14 for the log; gone = taken out without a wheel */
+};
+struct effect {
+    volatile u32 until;                                          /* +00 TIMER at which it ends, 0 = none */
+    u32 ms;                                                      /* +04 how long it lasts */
+    float drain;                                                 /* +08 our drain factor */
+    u32 due, waits;                                              /* +0C TIMER at which a noticed use gets its effect; 1 = one waits */
+    u32 bar;                                                     /* +14 the bar's look is from here */
+    u32 points, ask;                                             /* +18 natives to call: health to set; 1 + the bar's look; 0 = no */
+    /* for the log */
+    u32 given, by_game, unread, ended, why;                      /* +20 .. +30 by_game, unread: uses we left alone */
+    float before, by_game_to, after;                             /* +34 the game's own drain factor at the use, what it made of it, at the end */
+    float refill, health, stamina, stamina_full, hp, hp_after;   /* +40 the records' first two values, then the player's */
+    float wanted, lost;                                          /* +58 points the game wanted to take, and took */
+};
+struct state { u32 frames, frame, ped, unused; struct notice n; struct effect e; };   /* frame = TIMER at the last one */
+_Static_assert(__builtin_offsetof(struct state, n) == 0x10 && sizeof(struct notice) == 0x20 && sizeof(struct effect) == 0x60 &&
+               sizeof(struct state) == 0x90, "../baggie.h struct bg_state reads this");
+GAME struct state S;
+
+#include "notice.h"
+#include "effect.h"
+
+static u32 step(void) {                                          /* once a frame, script lock held; 1 = effect_natives has work */
+    u8 *ped = PLAYER;
+    u32 id = ped ? AT(ped, 0x9C, u32) : 0;
+    S.frames++;
+    if (id != S.ped) { effect_end(OTHER_PED); notice_forget(); S.ped = id; }   /* a load, a respawn, the other character */
+    u8 *part = id ? health_of(id) : 0, *health = part ? AT(AT(part, 0x20, u8 *), 0x68, u8 *) : 0;
+    if (!health) return 0;
+    if (AT(health, 0x50, float) < 1.0f) { effect_end(DIED); notice_forget(); }
+    else if (noticed(id)) effect_wanted(id);
+    return effect_step(id, health);
+}
+void tick(void *script_lock) {                                   /* instead of the native's lock call */
+    lock(script_lock);
+    if (TIMER == S.frame) return;
+    S.frame = TIMER;
+    if (!step()) return;
+    u64 ped[2];
+    handle_of(PLAYER, ped, 2);
+    unlock(script_lock);                                         /* natives take it themselves */
+    effect_natives(ped);
+    lock(script_lock);
+}

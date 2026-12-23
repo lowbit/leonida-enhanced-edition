@@ -26,7 +26,7 @@ RADIO_PARTS := $(foreach g,$(RADIO_GAMES),$(call radio_parts,$(g)))
 SHARED_H := $(wildcard *.h radio/*.h)
 
 # The build's number in the log: the first digits of the SHA-256 over everything it is built from here, the same in any checkout.
-BUILD_ID := $(shell { ls *.[ch] *.py caves.map Makefile; find game asm gyro hz120 icon port radio radioinject undress -type f \
+BUILD_ID := $(shell { ls *.[ch] *.py caves.map Makefile; find game asm gyro hz120 icon port radio radioinject undress baggie -type f \
   -not -path '*/__pycache__/*'; } | LC_ALL=C sort | xargs cat | sha256sum | cut -c1-12)
 
 all: leonida-ee.elf
@@ -34,7 +34,7 @@ all: leonida-ee.elf
 leonida-ee.elf: obj/main.o $(GAMES:%=obj/%/core.o) obj/checked
 	$(CC) $(CFLAGS) -o $@ $(filter %.o,$^)
 
-obj/checked: $(SHARED_H) $(wildcard *.c *.py port/*.py caves.map game/*/* game/*/asm/* asm/* hz120/* gyro/* undress/* radio/custom/* radioinject/*) $(RADIO_PARTS)
+obj/checked: $(SHARED_H) $(wildcard *.c *.py port/*.py caves.map game/*/* game/*/asm/* asm/* hz120/* gyro/* undress/* baggie/* radio/custom/* radioinject/*) $(RADIO_PARTS)
 	python3 check_caves.py
 	python3 port/check_asm.py
 	$(if $(RADIO_PARTS),python3 fnv.py --header $(filter %_elf.h,$(RADIO_PARTS)))

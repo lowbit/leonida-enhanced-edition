@@ -1,0 +1,197 @@
+/* The Coke Baggie workaround of Uncensored: the shipped game side (baggie/baggie.c) in a small model of the game, and what the
+   payload (baggie.h) reads from it and says. One frame() is one frame of play. */
+#include <assert.h>
+#include <stdarg.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/types.h>
+#include "pline.h"
+static unsigned long long cpu;
+#define CLOCK cpu
+#include "baggie/baggie.c"
+struct state S;
+u8 *PLAYER, *DATABASE, BAR_ON;
+u32 TIMER, UI_FLAGS;
+
+enum { JASON, LUCIA, NEW_JASON, PEDS };
+static struct { _Alignas(16) u8 ped[0x100]; u8 factor[0x40], stamina[0x80], part[0x30], block[0x70], health[0x60], bag[0x20]; i32 baggies; } P[PEDS];
+static const u32 ID[PEDS] = { 0x60001, 0x60002, 0x460001 };
+static int locked, healths, bars;
+static int who(u32 ped) { for (int i = 0; i < PEDS; i++) if (ID[i] == ped) return i; assert(!"a ped of the game"); return -1; }
+void lock(void *l) { (void)l; assert(!locked); locked = 1; }
+void unlock(void *l) { (void)l; assert(locked); locked = 0; }
+u8 *factor_of(u32 p) { return P[who(p)].factor; }
+u8 *stamina_of(u32 p) { return P[who(p)].stamina; }
+u8 *health_of(u32 p) { return P[who(p)].part; }
+u8 *bag_of(u32 p) { return P[who(p)].bag; }
+#define FACTOR(i) AT(P[i].factor, 0x38, float)
+#define STAMINA(i) AT(P[i].stamina, 0x68, float)
+#define HP(i) AT(P[i].health, 0x50, float)
+void stamina_add(float points, u8 *st, u32 told) {              /* the game's function with our jump in it */
+    assert(!told);
+    float now = AT(st, 0x68, float) + drain(points, st), full = AT(st, 0x60, float);
+    AT(st, 0x68, float) = now < 0 ? 0 : now > full ? full : now;
+}
+i64 item_count(u8 *inventory, u32 item, u32 slot) {
+    assert(item == 0x86C4F67D && slot == 0xDFB35A06 && locked);
+    for (int i = 0; i < PEDS; i++) if (inventory == P[i].block) return P[i].baggies;
+    assert(!"an inventory"); return 0;
+}
+void handle_of(u8 *ped, u64 h[2], u32 kind) { assert(kind == 2 && ped == PLAYER); h[0] = AT(ped, 0x9C, u32); h[1] = 7; }
+void set_health(struct call *c) {
+    lock(0); healths++;
+    assert(!(c->flags >> 31) && c->args[1] == 7 && c->args[2] >= 50 && !c->args[3] && !c->args[4] && !c->args[5] && !c->args[6]);
+    HP(who((u32)c->args[0])) = (float)c->args[2]; unlock(0);
+}
+void show_bar(struct call *c) { lock(0); bars++; assert(c->args[0] == 1 && c->args[1] != BAR_ON); BAR_ON = (u8)c->args[1]; unlock(0); }
+
+/* the records as read on the console (items.txt of 2026-12-23), between two other items */
+static u8 database[0x70], items[3 * 0x68];
+static u32 effects[6][7], ids[5] = { 0x4ea13e37, 0xb70b95e3, 0x211952e8, 0x72359f6e, 0x7f11f05f };
+static void record(int i, u32 id, u32 type, float value, u32 units) {
+    memset(effects[i], 0, sizeof effects[i]);
+    effects[i][0] = id; effects[i][1] = type; effects[i][2] = (u32)(i32)value; memcpy(&effects[i][3], &value, 4); effects[i][4] = units;
+}
+static void data(void) {
+    DATABASE = database;
+    AT(database, 0x58, void *) = items; AT(database, 0x60, u16) = 3;
+    AT(database, 0x30, void *) = effects; AT(database, 0x38, u16) = 6;
+    AT(items, 0, u32) = 0x0A7DF80E; AT(items + 0x68, 0, u32) = 0x86C4F67D; AT(items + 0xD0, 0, u32) = 0xD0000000;
+    AT(items + 0x68, 0x58, void *) = ids; AT(items + 0x68, 0x60, u16) = 5;
+    record(0, 0x211952e8, 0x283bf6dd, -25, 0); record(1, 0x4ea13e37, 0x657862a6, 100, 0); record(2, 0x72359f6e, 0x9440db87, 0, 30);
+    record(3, 0x7f11f05f, 0x6791aa85, 50, 30); record(4, 0xb70b95e3, 0x4def589f, 0, 30); record(5, 0xffffffff, 0x6791aa85, 90, 99);
+}
+static void look_at_all(void);
+static void frames(int n, int ms) {
+    for (; n--; TIMER += (u32)ms) { cpu += 26000000; tick(0); assert(locked); unlock(0); tick(0); unlock(0); }   /* many calls in a frame */
+}
+static void seconds(int s) { frames(s * 50, 20); }
+static void sprint(int s) { for (; s--;) for (int i = 0; i < 50; i++) { stamina_add(-0.06f * FACTOR(who(S.ped)), P[who(S.ped)].stamina, 0); frames(1, 20); } }
+static void game(void) {                                        /* a new game, Jason with 3 baggies and half his stamina */
+    memset(&S, 0, sizeof S); memset(P, 0, sizeof P);
+    for (int i = 0; i < PEDS; i++) {
+        AT(P[i].ped, 0x9C, u32) = ID[i]; FACTOR(i) = 1; AT(P[i].stamina, 8, u64) = (u64)P[i].ped | 5;
+        AT(P[i].stamina, 0x60, float) = 48; STAMINA(i) = 20;
+        AT(P[i].part, 0x20, u8 *) = P[i].block; AT(P[i].block, 0x68, u8 *) = P[i].health; AT(P[i].bag, 0x18, u8 *) = P[i].block;
+        AT(P[i].health, 0x44, float) = 100; AT(P[i].health, 0x48, float) = HP(i) = 130; P[i].baggies = 3;
+    }
+    data(); PLAYER = P[JASON].ped; UI_FLAGS = 0; BAR_ON = 0; TIMER = 5000; healths = bars = locked = 0;
+    look_at_all(); seconds(2);
+}
+static void wheel_use(int i) { UI_FLAGS = 4; frames(20, 5); P[i].baggies--; frames(2, 5); UI_FLAGS = 0; frames(4, 20); }
+static void used(void) { wheel_use(JASON); seconds(1); frames(5, 20); }   /* and the second it waits */
+static float sprint_loss(int s) { float a = STAMINA(who(S.ped)); sprint(s); return a - STAMINA(who(S.ped)); }
+static int near(float a, float b) { return a - b < 0.02f && b - a < 0.02f; }
+
+/* ---- the payload's side: it reads S as the game's memory */
+static char logged[16384], checked[256];
+static int g_own = 1, state_now, writes, write_fails; static pid_t g_pid = 5; static uint64_t g_base = 0x400000;
+enum { CHECK_WRONG, CHECK_OK, CHECK_WAITS };
+static void lg(const char *f, ...) { size_t k = strlen(logged); va_list a; va_start(a, f); vsnprintf(logged + k, sizeof logged - k, f, a); va_end(a); }
+static void check_value(const char *n, int ok, const char *f, ...) { va_list a; va_start(a, f); int k = sprintf(checked, "%s %d ", n, ok); vsnprintf(checked + k, sizeof checked - (size_t)k, f, a); va_end(a); }
+static void check_ran(const char *n, uint32_t c) { (void)n; (void)c; }
+static int phys_rw(uint64_t a, void *b, size_t n, int wr) { assert(a == g_base + 0xE817000 && n == sizeof S && !wr); memcpy(b, &S, n); return 0; }
+#define live_state(l, n) state_now
+static int live_write(const struct pline *l, int n, int on);
+#define N_LINES(l) (int)(sizeof l / sizeof l[0])
+#include "baggie.h"
+static int live_write(const struct pline *l, int n, int on) { assert(l == gBG && n >= 3 && on); writes++; if (write_fails) return -1; state_now = 1; return 0; }
+static void look_at_all(void) { logged[0] = 0; g_pid++; state_now = 0; baggie_tick(); assert(state_now == 1); }
+static int said(const char *s) { logged[0] = 0; baggie_tick(); return strstr(logged, s) != NULL; }
+static int silent(void) { return !said("Coke") && !logged[0]; }
+
+int main(void) {
+    /* no item: the game as it is */
+    game(); assert(S.frames == 100 && silent() && near(sprint_loss(4), 12.0f) && !S.e.given);
+    /* a use: a second later full, half the loss, a quarter of the bar's health, the look; after 30 s all of it over */
+    game(); used();
+    assert(S.n.uses == 1 && S.e.given == 1 && near(STAMINA(JASON), 48) && HP(JASON) == 105 && healths == 1 && BAR_ON && bars == 1);
+    assert(FACTOR(JASON) == 1.0f && near(sprint_loss(6), 9.0f));
+    assert(said("use 1 noticed, 2 left; the game's drain factor 1.000") && strstr(logged, "stamina 20.0 to 48.0 of 48.0, drain factor 0.500 instead of 1.000, health 130 to 105"));
+    seconds(22); assert(S.e.until && BAR_ON);
+    seconds(3); assert(!S.e.until && !BAR_ON && bars == 2 && S.e.why == TIME_UP);
+    assert(said("the time is up") && strstr(logged, "lost 9.0 where the game took 18.0, drain factor in it 0.500; now the game's 1.000"));
+    STAMINA(JASON) = 48; assert(near(sprint_loss(4), 12.0f) && silent() && strstr(checked, "Coke Baggie 1 1 used, 1 effects given"));
+    used(); sprint(1); assert(near(S.e.wanted, 3) && near(S.e.lost, 1.5f));
+    game(); used(); BAR_ON = 0; seconds(1); assert(BAR_ON && bars == 2); TIMER += 29000; BAR_ON = 0; seconds(1); assert(!S.e.until && !BAR_ON && bars == 2);
+    /* a refill is never made smaller, and other peds lose what they always lost */
+    game(); used(); STAMINA(JASON) = 5; stamina_add(10, P[JASON].stamina, 0); assert(near(STAMINA(JASON), 15));
+    stamina_add(-3, P[LUCIA].stamina, 0); assert(near(STAMINA(LUCIA), 17));
+    /* a second use while it runs: 30 s from then on; and one at the very end */
+    game(); used(); sprint(2); seconds(18); used(); assert(near(S.e.wanted, 6) && S.e.given == 2 && HP(JASON) == 80 && bars == 1); seconds(20); assert(S.e.until); seconds(12); assert(!S.e.until && S.e.ended == 1);
+    game(); used(); wheel_use(JASON); seconds(2); assert(S.e.given == 2);
+    /* health: never below 50, and never up */
+    game(); HP(JASON) = 60; used(); assert(HP(JASON) == 50); game(); HP(JASON) = 30; used(); assert(HP(JASON) == 30 && !healths && S.e.given == 1);
+    /* not a use: a sale, a drop or a mission without the wheel; a skim; several at once; one sold just before the wheel opens */
+    game(); P[JASON].baggies--; seconds(3); assert(!S.n.uses && S.n.gone == 1 && !S.e.given && said("without a wheel"));
+    game(); UI_FLAGS = 4; frames(20, 5); P[JASON].baggies++; frames(20, 5); UI_FLAGS = 0; seconds(3); assert(!S.n.uses && !S.n.gone && S.n.count == 4);
+    game(); UI_FLAGS = 4; frames(20, 5); P[JASON].baggies = 0; frames(20, 5); assert(!S.n.uses && S.n.gone == 1);
+    game(); while (S.frames % LOOK_IDLE) frames(1, 20);
+    P[JASON].baggies--; UI_FLAGS = 4; seconds(1); assert(!S.n.uses);
+    /* the wheel was closed long before */
+    game(); UI_FLAGS = 4; frames(20, 5); UI_FLAGS = 0; seconds(2); P[JASON].baggies--; seconds(2); assert(!S.n.uses && S.n.gone == 1);
+    /* the last one; one skimmed and used in the same wheel; the use seen after the wheel is closed */
+    game(); P[JASON].baggies = 1; seconds(1); used(); assert(S.e.given == 1 && !S.n.count);
+    game(); UI_FLAGS = 4; frames(20, 5); P[JASON].baggies++; frames(8, 5); P[JASON].baggies--; frames(8, 5); assert(S.n.uses == 1);
+    game(); UI_FLAGS = 4; frames(20, 5); UI_FLAGS = 0; frames(5, 20); P[JASON].baggies--; seconds(2); assert(S.e.given == 1);
+    /* a pause: the time stands still; what changes in it is no use */
+    game(); used(); u32 left = S.e.until - TIMER; UI_FLAGS = 0x10C; frames(500, 0); frames(1, 1); P[JASON].baggies = 2 - 1; frames(5, 0); UI_FLAGS = 0; cpu += 60 * BREAK_TICKS; frames(1, 1);
+    assert(S.e.until - TIMER >= left - 2 && S.n.uses == 1); seconds(2); assert(S.n.uses == 1 && !S.n.gone);
+    game(); UI_FLAGS = 4; frames(20, 5); UI_FLAGS = 0x10C; P[JASON].baggies--; frames(20, 5); UI_FLAGS = 4; frames(20, 5); assert(!S.n.uses && !S.n.gone);
+    /* slow motion: 30 s of game time */
+    game(); used(); frames(3000, 5); assert(S.e.until); frames(3100, 5); assert(!S.e.until);
+    /* a load with the wheel just closed: the same ped and fewer baggies after a break of the clock */
+    game(); UI_FLAGS = 4; frames(20, 5); UI_FLAGS = 0; frames(2, 20); cpu += 5 * BREAK_TICKS; P[JASON].baggies--; seconds(2); assert(!S.n.uses && !S.n.gone);
+    /* a load or a respawn while it runs or waits: a new ped, nothing of it left; the clock may go back */
+    game(); used(); PLAYER = 0; frames(50, 20); assert(!S.e.until && S.e.why == OTHER_PED); PLAYER = P[NEW_JASON].ped; TIMER = 100; seconds(1);
+    assert(!BAR_ON && !S.e.until && near(sprint_loss(2), 6)); assert(said("another character, a respawn or a loaded save"));
+    game(); wheel_use(JASON); PLAYER = P[NEW_JASON].ped; seconds(3); assert(S.n.uses == 1 && !S.e.given && HP(NEW_JASON) == 130);
+    game(); used(); TIMER = 100; assert(near(drain(-1, P[JASON].stamina), -1)); frames(2, 20); assert(!S.e.until);
+    /* the other character has another number of baggies, and none of the effect */
+    game(); used(); P[LUCIA].baggies = 1; PLAYER = P[LUCIA].ped; frames(3, 20); assert(!S.e.until && !BAR_ON && S.n.uses == 1);
+    STAMINA(LUCIA) = 48; assert(near(sprint_loss(4), 12.0f)); PLAYER = P[JASON].ped; seconds(2); assert(!S.e.until && S.n.uses == 1);
+    /* death while it runs, and while it waits */
+    game(); used(); HP(JASON) = 0; frames(3, 20); assert(!S.e.until && S.e.why == DIED && !BAR_ON);
+    game(); wheel_use(JASON); HP(JASON) = 0; seconds(2); assert(!S.e.given && !healths);
+    /* Adrenaline first: its factor is not added to, its look stays when ours ends, ours stays when its ends */
+    game(); FACTOR(JASON) = 0.5f; BAR_ON = 1; used(); assert(S.e.given == 1 && !bars && near(sprint_loss(4), 6.0f));
+    FACTOR(JASON) = 1; BAR_ON = 0; frames(2, 20); assert(S.e.until && BAR_ON && near(sprint_loss(4), 6.0f)); seconds(24); assert(!S.e.until && !BAR_ON);
+    game(); FACTOR(JASON) = 0.5f; BAR_ON = 1; used(); seconds(32); assert(!S.e.until && BAR_ON && !bars);
+    game(); FACTOR(JASON) = 0.8f; used(); assert(near(sprint_loss(4), 6.0f));   /* 4 s x 3 points x 0.5 */
+    /* the game gives the effect itself, at once or later, or an Adrenaline is taken while ours runs: ours stays out */
+    game(); wheel_use(JASON); FACTOR(JASON) = 0.5f; BAR_ON = 1; seconds(3); assert(S.e.by_game == 1 && !S.e.given && !healths && !bars && HP(JASON) == 130);
+    assert(said("the game changed the drain factor itself, 1.000 to 0.500") && silent());
+    game(); used(); FACTOR(JASON) = 0.6f; seconds(1); assert(!S.e.until && S.e.why == BY_GAME && S.e.by_game == 1 && BAR_ON && bars == 1 && near(sprint_loss(4), 7.2f));
+    /* tick is never called again: the drain ends by its time alone */
+    game(); used(); TIMER += 29000; assert(near(drain(-1, P[JASON].stamina), -0.5f)); TIMER += 1000; assert(drain(-1, P[JASON].stamina) == -1.0f);
+    /* the records: other numbers are taken as they are, wrong ones give nothing */
+    game(); record(3, 0x7f11f05f, 0x6791aa85, 20, 60); record(1, 0x4ea13e37, 0x657862a6, 50, 0); record(0, 0x211952e8, 0x283bf6dd, -10, 0); used();
+    assert(near(STAMINA(JASON), 44) && HP(JASON) == 120 && near(sprint_loss(4), 9.6f)); seconds(50); assert(S.e.until); seconds(8); assert(!S.e.until);
+    for (int bad = 0; bad < 11; bad++) {
+        game();
+        if (bad == 0) DATABASE = 0;
+        if (bad == 1) AT(items + 0x68, 0, u32)++;
+        if (bad == 2) AT(database, 0x60, u16) = 0;
+        if (bad == 3) AT(items + 0x68, 0x60, u16) = 4;
+        if (bad == 4) record(3, 0x7f11f05f, 0x6791aa85, 100, 30);
+        if (bad == 5) record(3, 0x7f11f05f, 0x6791aa85, 50, 0);
+        if (bad == 6) record(3, 0x7f11f05f, 0x6791aa85, 50, 100000);
+        if (bad == 7) record(0, 0x211952e8, 0x283bf6dd, 25, 0);
+        if (bad == 8) record(1, 0x4ea13e37, 0x657862a6, __builtin_nanf(""), 0);
+        if (bad == 9) record(3, 0x7f11f05f, 0x6791aa85, 0, 30);
+        if (bad == 10) record(1, 0x4ea13e37, 0x657862a6, -5, 0);
+        used(); assert(S.e.unread == 1 && !S.e.given && !S.e.until && !healths && !bars && near(STAMINA(JASON), 20) && said("NO EFFECT given"));
+    }
+    /* no player yet, a ped without a health part or a bag */
+    memset(&S, 0, sizeof S); PLAYER = 0; seconds(1); assert(!S.n.uses && !S.ped);
+    game(); AT(P[JASON].bag, 0x18, u8 *) = 0; seconds(2); assert(S.n.count == -1); AT(P[JASON].part, 0x20, u8 *) = P[JASON].block;
+    /* the payload: once per game, taken over from an earlier Leonida, another mod's code in the way */
+    int w = writes; assert(silent() && writes == w);
+    game(); used(); memset(&g_bg, 0, sizeof g_bg); assert(said("its code is still in") && !strstr(logged, "noticed"));
+    g_pid++; state_now = -1; assert(said("another mod's in its place") && !strncmp(checked, "Coke Baggie 0", 13)); assert(silent());
+    g_pid++; state_now = 0; write_fails = 1; assert(said("it could not be written") && silent());
+    g_pid++; g_own = 0; assert(silent());
+    puts("the baggie: use, sale, skim, pause, load, switch, death, Adrenaline, the game's own effect, records, log");
+}

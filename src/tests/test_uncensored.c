@@ -19,7 +19,7 @@ static uint8_t code[8];
 static uint32_t word, param;
 static int64_t clock_ms, runs_ms, start_ms, loads_ms, bss_ms;  /* now, how long the game has run, when its start code runs, when its code and the word are there */
 static uint64_t g_base = 0x400000, g_cr3 = 1;
-static int g_on[48], g_cfg[48], g_late, stopped, stops, writes, notes, gone, write_fails, asked;
+static int g_on[48], g_cfg[48], g_late, stopped, stops, writes, notes, gone, write_fails, asked, baggies;
 static char g_gta_title[16], logged[8192], note[512];
 static const char HZ_LATE[] = "late";
 static void lg(const char *f, ...) {
@@ -28,6 +28,7 @@ static void lg(const char *f, ...) {
 }
 static void notify(const char *f, ...) { snprintf(note, sizeof note, "%s", f); notes++; }
 static void safe_asked(void) { asked++; }
+static void baggie_tick(void) { assert(!(word & 0x40200) && word); baggies++; }
 static int64_t now_ms(void) { return clock_ms; }
 static int64_t gta_age_ms(void) { return clock_ms; }
 static uint32_t joaat_l(const char *s) { return (uint32_t)strlen(s); }
@@ -77,7 +78,7 @@ static int fake_kill(pid_t pid, int sig) { (void)pid; stopped = sig == SIGSTOP; 
 /* one start: Leonida finds the game after `found` ms, `start` = when the game's own code runs */
 static void start(const char *title, uint32_t from_param, int start, int found) {
     strcpy(g_gta_title, title); param = from_param; start_ms = start; hexb(gUC[0].orig, code);
-    word = 0; clock_ms = runs_ms = loads_ms = bss_ms = asked = stops = writes = notes = stopped = gone = write_fails = g_late = 0; logged[0] = 0;
+    word = 0; clock_ms = runs_ms = loads_ms = bss_ms = asked = baggies = stops = writes = notes = stopped = gone = write_fails = g_late = 0; logged[0] = 0;
     memset(g_notes, 0, sizeof g_notes);
     g_on[cfg_index("Uncensored")] = g_cfg[cfg_index("Uncensored")] = 1;
     passes(found);
@@ -102,7 +103,7 @@ int main(void) {
     start(AU, 0x41210, 300, 3); install(); assert(!g_uc_off && writes == 1 && has("applied, first of all") && has("title PPSA38500, region word 0x0 (the game has not set it yet)"));
     logged[0] = 0; play(1000); assert(!strstr(logged, "TOO LATE") && word == 0x1010);
     play(500); assert(has("title PPSA38500, region word 0x1010, in time (it was 0x0 when the code went in)") && check(CHECK_OK, "0x1010, in time") && !notes);
-    logged[0] = 0; play(120000); assert(!logged[0] && check(CHECK_OK, "in time") && writes == 1);   /* told once */
+    logged[0] = 0; play(120000); assert(!logged[0] && check(CHECK_OK, "in time") && writes == 1 && baggies > 110);   /* told once; the baggie once a second */
     /* a start that takes long: told after a second that the word is not there, and again when it is */
     start(AU, 0x41210, 5000, 3); install(); logged[0] = 0; play(1100); assert(has("region word 0x0, the game has not set it yet") && check(CHECK_WAITS, "0x0"));
     play(6000); assert(has("0x1010, in time (it was 0x0 when the code went in)") && check(CHECK_OK, "in time"));
@@ -112,7 +113,7 @@ int main(void) {
     /* too late: said in the log, in the CHECK and to the player, and the word stays as it is */
     start(AU, 0x41210, 300, 2000); install(); assert(!g_uc_off && writes == 1); play(2000);
     assert(word == 0x41210 && has("region word 0x41210, TOO LATE") && check(CHECK_WRONG, "0x41210, TOO LATE") && told(1) && has("TOO LATE, the game had run its own code before (it was 0x41210 when the code went in)"));
-    play(60000); assert(told(1));
+    play(60000); assert(told(1) && !baggies);
     /* the payload loaded after GTA: nothing written; loaded again in a patched game: found in place */
     start(AU, 0x41210, 300, 20000); g_late = 1; install(); assert(g_uc_off == HZ_LATE && !writes && told(1)); play(2000); assert(!check_find("Uncensored", 0));
     start(AU, 0x41210, 300, 3); install(); play(20000); g_late = 1; logged[0] = 0; install(); assert(!g_uc_off && writes == 1 && has("already in place") && has("0x1010"));

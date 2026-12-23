@@ -71,7 +71,11 @@ static void uc_look(void) {
     else snprintf(what, sizeof what, "%s (it was 0x%x when %s)", ok == CHECK_OK ? "in time" : "TOO LATE, the game had run its own code before",
                   g_uc.before, g_uc.put ? "the code went in" : "Leonida looked first");
     check_value("Uncensored", ok, "title %s, region word 0x%x, %s", g_gta_title, w, what);
-    if (g_uc.said) { if (w) g_uc.next = t + 1000; return; }
+    if (g_uc.said) {
+        if (w) g_uc.next = t + 1000;
+        if (ok == CHECK_OK) baggie_tick();                     /* baggie.h: the game itself does nothing when a baggie is used */
+        return;
+    }
     if (t - g_uc.in_at < 1000 || t - g_uc.word_at < 1000) return;   /* the game writes it in two steps: told once it stays */
     g_uc.said = 1;
     lg("Uncensored: title %s, region word 0x%x, %s", g_gta_title, w, what);

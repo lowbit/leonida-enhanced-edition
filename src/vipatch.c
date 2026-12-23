@@ -750,6 +750,7 @@ static void late_note(const char *part) {
     size_t k = strlen(g_late_note);
     snprintf(g_late_note + k, sizeof g_late_note - k, "%s%s", k ? ", " : "", part);
 }
+#include "baggie.h"
 #include "uncensored.h"
 static int hz_wanted(void) { int gi = cfg_index("120 Hz"); return gi >= 0 && g_on[gi]; }
 /* called right after the game appeared, with the game stopped (SIGSTOP); resumes it briefly while libs load */

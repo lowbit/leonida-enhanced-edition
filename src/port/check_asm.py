@@ -55,28 +55,27 @@ def check_gyro(tmp, header, link):
     print("gyro: all three sections match gGY")
 
 
-def check_undress(tmp, header, link_options):
-    """No clothing: the linked code and the jumps and calls into it."""
-    src = SRC / "undress"
-    subprocess.run(["nasm", "-f", "elf64", "-o", "undress_stub.o", src / "stub.asm"], cwd=tmp, check=True)
+def check_linked(tmp, header, link_options, name, group, entries):
+    """<name>/<name>.c with its stub.asm and link.ld: the linked code, and the jumps and calls of the group's last lines into it."""
+    src = SRC / name
+    subprocess.run(["nasm", "-f", "elf64", "-o", f"{name}_stub.o", src / "stub.asm"], cwd=tmp, check=True)
     subprocess.run(["gcc", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-Os", "-ffreestanding", "-fpie",
                     "-fvisibility=hidden", "-mno-red-zone", "-fno-asynchronous-unwind-tables", "-fno-stack-protector",
                     "-fno-builtin", "-fno-jump-tables", "-fno-tree-vectorize", "-mno-avx", "-fcf-protection=none",
-                    "-c", src / "undress.c", "-o", "undress.o"], cwd=tmp, check=True)
-    link = tmp / "undress.ld"
-    link.write_text((src / "link.ld").read_text(encoding="utf-8").replace("stub.o", "undress_stub.o"), encoding="utf-8")
-    subprocess.run(["ld", "-T", link, *link_options, "-o", "undress.elf", "undress_stub.o", "undress.o"], cwd=tmp, check=True)
-    subprocess.run(["objcopy", "-O", "binary", "-j", ".text", "undress.elf", "undress.bin"], cwd=tmp, check=True)
-    names = subprocess.run(["nm", "undress.elf"], cwd=tmp, check=True, capture_output=True, text=True).stdout
+                    "-c", src / f"{name}.c", "-o", f"{name}.o"], cwd=tmp, check=True)
+    link = tmp / f"{name}.ld"
+    link.write_text((src / "link.ld").read_text(encoding="utf-8").replace("stub.o", f"{name}_stub.o"), encoding="utf-8")
+    subprocess.run(["ld", "-T", link, *link_options, "-o", f"{name}.elf", f"{name}_stub.o", f"{name}.o"], cwd=tmp, check=True)
+    subprocess.run(["objcopy", "-O", "binary", "-j", ".text", f"{name}.elf", f"{name}.bin"], cwd=tmp, check=True)
+    names = subprocess.run(["nm", f"{name}.elf"], cwd=tmp, check=True, capture_output=True, text=True).stdout
     at = {f[2]: int(f[0], 16) for f in map(str.split, names.splitlines()) if len(f) == 3}
-    rows = ROW.findall(body(header, "gNC"))
-    entries = ("guard_entry", "pad_entry", "tick", "script_capture", "script_capture")
-    if (tmp / "undress.bin").read_bytes() != b"".join(bytes.fromhex(r[2]) for r in rows[:-len(entries)]):
-        raise SystemExit("undress.c differs from gNC")
-    for (site, _, code), name in zip(rows[-len(entries):], entries):
-        if int(site, 16) + 5 + int.from_bytes(bytes.fromhex(code)[1:5], "little", signed=True) != at[name]:
-            raise SystemExit(f"gNC: the site {site} does not lead to {name}")
-    print("undress: code and jumps match gNC")
+    rows = ROW.findall(body(header, group))
+    if (tmp / f"{name}.bin").read_bytes() != b"".join(bytes.fromhex(r[2]) for r in rows[:-len(entries)]):
+        raise SystemExit(f"{name}.c differs from {group}")
+    for (site, _, code), entry in zip(rows[-len(entries):], entries):
+        if int(site, 16) + 5 + int.from_bytes(bytes.fromhex(code)[1:5], "little", signed=True) != at[entry]:
+            raise SystemExit(f"{group}: the site {site} does not lead to {entry}")
+    print(f"{name}: code and jumps match {group}")
 
 
 def check_asm(folder, compiled=False):
@@ -145,13 +144,14 @@ def check_asm(folder, compiled=False):
             if body(header, "gGY") is not None:
                 check_gyro(Path(tmp), header, link)
             if body(header, "gNC") is not None:
-                check_undress(Path(tmp), header, link)
+                check_linked(Path(tmp), header, link, "undress", "gNC", ("guard_entry", "pad_entry", "tick", "script_capture", "script_capture"))
+            check_linked(Path(tmp), header, link, "baggie", "gBG", ("drain_entry", "tick"))
     print(f"assembly {Path(folder).name}: {checked + len(blobs)} outputs match embedded bytes")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--compiled", action="store_true", help="also compare the C parts (gyro, undress), which depend on the compiler")
+    parser.add_argument("--compiled", action="store_true", help="also compare the C parts (gyro, undress, baggie), which depend on the compiler")
     parser.add_argument("folders", nargs="*", type=Path)
     args = parser.parse_args()
     for folder in args.folders or games():
