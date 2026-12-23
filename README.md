@@ -59,10 +59,12 @@ Updating while GTA VI runs: restart the game, or parts of the old version stay i
 ## Update check
 
 Each time Leonida is loaded, it asks GitHub on the home screen for the number of the newest release. If that is newer than yours, a
-notification says so. Without a connection nothing happens. The Update Check row in **Settings > LEONIDA** switches it off, from the
-next time Leonida is loaded.
+notification says so. When GitHub cannot be reached, Leonida asks again later, always on the home screen. The date of the console has to
+be right, or the check finds nothing. The Update Check row in **Settings > LEONIDA** switches it off, from the next time Leonida is
+loaded.
 
 Leonida never sends anything about you, your saves or your game. The only thing it looks up is whether GitHub has a newer version.
+GitHub sees your internet address, as every website does.
 
 ## GTA VI 01.002.001
 
