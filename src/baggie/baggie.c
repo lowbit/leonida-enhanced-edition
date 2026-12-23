@@ -45,6 +45,10 @@ struct effect {
     float stamina_after;                                         /* +60 read a frame after the refill, as hp_after */
     u32 look;                                                    /* +64 1 = read them now */
 };
+struct doubt {                                                   /* of notice.h */
+    i32 before, after;                                           /* +00 baggies before a break, -1 = none; after the last use */
+    u32 unseen, back;                                            /* +08 for the log: gone in a break; uses that were none, the count was up again */
+};
 #if BAGGIE_ACTION
 struct action {
     u32 due, waits, asking;                                      /* +00 TIMER at which to ask; one waits; our own call is on its way */
@@ -58,12 +62,13 @@ struct state {
     struct notice n;
     struct effect e;
     u8 *inventory;                                               /* of the ped at the last frame, 0 = none: the payload counts in it too */
+    struct doubt d;
 #if BAGGIE_ACTION
     struct action a;
 #endif
 };
 _Static_assert(__builtin_offsetof(struct state, n) == 0x10 && sizeof(struct notice) == 0x20 && sizeof(struct effect) == 0x68 &&
-               sizeof(struct state) == (BAGGIE_ACTION ? 0x130 : 0xA0), "../baggie.h struct bg_state reads this");
+               sizeof(struct state) == (BAGGIE_ACTION ? 0x140 : 0xB0), "../baggie.h struct bg_state reads this");
 GAME struct state S;
 
 static const u8 *item_record(void) {                             /* the baggie in it, 0 = not there */
@@ -84,6 +89,7 @@ static const u8 *item_record(void) {                             /* the baggie i
 #else
 static void action_forget(void) {}
 static void action_wanted(void) {}
+static int action_due(void) { return 0; }
 static u32 action_step(u32 ped) { (void)ped; return 0; }
 static int action_busy(void) { return 0; }
 static void action_natives(const u64 ped[2]) { (void)ped; }
@@ -93,11 +99,12 @@ static u32 step(void) {                                          /* once a frame
     u8 *ped = PLAYER;
     u32 id = ped ? AT(ped, 0x9C, u32) : 0;
     S.frames++;
-    if (id != S.ped) { effect_end(OTHER_PED); action_forget(); notice_forget(); S.ped = id; }   /* a load, a respawn, the other character */
+    if (id != S.ped) { effect_end(OTHER_PED); action_forget(); notice_forget(); S.d.before = -1; S.ped = id; }   /* a load, a respawn, the other character */
     u8 *part = id ? health_of(id) : 0, *health = part ? AT(AT(part, 0x20, u8 *), 0x68, u8 *) : 0;
     if (!health) return 0;
-    if (AT(health, 0x50, float) < 1.0f) { effect_end(DIED); action_forget(); notice_forget(); }
+    if (AT(health, 0x50, float) < 1.0f) { effect_end(DIED); action_forget(); notice_forget(); S.d.before = -1; }
     else if (noticed(id)) { effect_wanted(id); action_wanted(); }
+    if ((effect_due() || action_due()) && !use_stands(id)) { S.d.back++; S.e.waits = 0; action_forget(); }
     u32 todo = action_step(id);
     if (action_busy()) effect_later();                           /* the game may give the effect in the middle of it */
     return effect_step(id, health) | todo;

@@ -11,6 +11,7 @@ enum { ACTION_MS = 300, BUSY_MS = 10000, WATCH_MS = 20000 };
 
 static void action_forget(void) { S.a.waits = S.a.runs = 0; }
 static int action_busy(void) { return S.a.runs && S.a.ran < BUSY_MS; }
+static int action_due(void) { return S.a.waits && (i32)(TIMER - S.a.due) >= 0; }
 static void action_wanted(void) {
     S.a.waits = 1;
     S.a.due = TIMER + ACTION_MS;
@@ -30,7 +31,7 @@ static u32 action_step(u32 ped) {
         S.a.ran = TIMER - S.a.since;
         if (!held_item(ped, 0) || S.a.ran > WATCH_MS) S.a.runs = 0;
     }
-    if (!S.a.waits || (i32)(TIMER - S.a.due) < 0) return 0;
+    if (!action_due()) return 0;
     S.a.waits = 0;
     const u8 *item = item_record();
     for (u32 i = 0; item && i < AT(item, 0x40, u16); i++)

@@ -18,15 +18,17 @@ struct bg_state {                                  /* baggie/baggie.c struct sta
     uint32_t given, by_game, unread, ended, why;
     float before, by_game_to, after, refill, health, stamina, stamina_full, hp, hp_after, wanted, lost, stamina_after; uint32_t look;
     uint64_t inventory;
+    int32_t count_before, count_after; uint32_t unseen, back;
 #if BAGGIE_ACTION
     uint32_t action_due, action_waits, asking, tag, since, runs, started, refused, action_by_game, ran, others, last[24];
 #endif
 };
-_Static_assert(offsetof(struct bg_state, until) == 0x30 && offsetof(struct bg_state, given) == 0x50 && sizeof(struct bg_state) == (BAGGIE_ACTION ? 0x130 : 0xA0), "baggie.c struct state");
+_Static_assert(offsetof(struct bg_state, until) == 0x30 && offsetof(struct bg_state, given) == 0x50 && sizeof(struct bg_state) == (BAGGIE_ACTION ? 0x140 : 0xB0), "baggie.c struct state");
 static const char *const BG_WHY[] = { "?", "the time is up", "another character, a respawn or a loaded save", "the player died", "the game gives one itself" };
 static struct {                                    /* the game this belongs to; 1 = in, -1 = not possible (told); as last read */
     pid_t pid; int in; struct bg_state s;
     int owned, told;                               /* baggies in the player's bag, -1 = not known now; the number the log knows */
+    int rest;                                      /* ticks until the next count without a reason */
     uint32_t since; int differs, missed, counted;  /* frames when owned and count began to differ; they do; owned and count once they stayed different */
 } g_bg;
 
@@ -36,7 +38,7 @@ static struct {                                    /* the game this belongs to; 
 #define BG_SLOT 0xDFB35A06u                        /* smokes and drugs */
 #define BG_ITEM 0x86C4F67Du
 #define BG_LOOKS 64                                /* our code looks at the count every 32 frames at least */
-static int bg_owned(uint64_t inventory) {
+static int bg_owned(uint64_t inventory) {          /* some 110 reads */
     static uint64_t stack[512];
     struct { uint8_t a[0x18]; uint64_t many; uint8_t b[0x18]; uint64_t item; uint32_t slot, flags; } s;
     struct { uint64_t stacks; uint16_t n; } bag;
@@ -44,6 +46,7 @@ static int bg_owned(uint64_t inventory) {
     if (phys_rw(inventory + 0x78, &at, sizeof at, 0) || !at || phys_rw(at + 8, &bag, sizeof bag, 0) || bag.n > 512) return -1;
     if (bag.n && phys_rw(bag.stacks, stack, bag.n * 8u, 0)) return -1;
     for (int i = 0; i < bag.n; i++) {
+        if (i % 8 == 0 && proc_cr3(g_pid) != g_cr3) return -1;   /* the game is gone, its page tables with it */
         if (phys_rw(stack[i], &s, sizeof s, 0)) return -1;
         if (s.slot != BG_SLOT || !s.item) continue;
         if (phys_rw(s.item + 8, &id, sizeof id, 0)) return -1;
@@ -51,7 +54,9 @@ static int bg_owned(uint64_t inventory) {
     }
     return (int)all;
 }
-static void bg_count(const struct bg_state *s) {   /* does our code see what the player owns? */
+static void bg_count(const struct bg_state *s) {   /* does our code see what the player owns? Every 10 s, and at once when there is a reason */
+    if (g_bg.owned >= 0 && !g_bg.differs && s->count == g_bg.s.count && g_bg.rest) { g_bg.rest--; return; }
+    g_bg.rest = 9;
     int owned = s->inventory && s->count >= 0 ? bg_owned(s->inventory) : -1, differs = owned >= 0 && owned != s->count;
     if (!differs || !g_bg.differs || owned != g_bg.owned) g_bg.since = s->frames;
     g_bg.differs = differs;
@@ -66,9 +71,12 @@ static void bg_count(const struct bg_state *s) {   /* does our code see what the
 static void bg_log(const struct bg_state *s, const struct bg_state *was) {
     if (s->uses != was->uses) lg("Coke Baggie: use %u noticed, %d left; the game's drain factor %.3f", s->uses, s->count, s->before);
     if (s->gone != was->gone) lg("Coke Baggie: %u taken out without a wheel (sold, dropped or by a mission), no effect", s->gone - was->gone);
+    if (s->unseen != was->unseen) lg("Coke Baggie: %u gone while our code did not look (a break of over 1 s, a pause, or just before the wheel): perhaps a use, no effect", s->unseen - was->unseen);
+    if (s->back != was->back) lg("Coke Baggie: the count is up again a second later, so that was no use: no effect");
     if (s->unread != was->unread) lg("Coke Baggie: NO EFFECT given, its records in the game's data are missing or not as expected");
     if (s->by_game != was->by_game) lg("Coke Baggie: the game changed the drain factor itself, %.3f to %.3f: a boost of its own, ours stays out", s->before, s->by_game_to);
-    if (s->given != was->given) {
+    if (s->given != was->given && s->hp_after < 0) lg("Coke Baggie: effect %u given; its numbers were not read, the player died or changed in that moment", s->given);
+    else if (s->given != was->given) {
         lg("Coke Baggie: effect %u given for %u s: stamina %.1f to %.1f of %.1f, drain factor %.3f instead of %.3f, health %.0f to %.0f (records: "
            "refill %.0f, health %.0f)", s->given, s->ms / 1000, s->stamina, s->stamina_after, s->stamina_full,
            s->drain, s->before, s->hp, s->hp_after, s->refill, s->health);
@@ -122,8 +130,8 @@ static void baggie_tick(void) {
         if (missed) snprintf(n, sizeof n, "our code counted %d while the player owned %d", g_bg.counted, g_bg.missed);
         else if (g_bg.owned < 0) snprintf(n, sizeof n, "the number owned is not known now");
         else snprintf(n, sizeof n, "%d owned, %d counted", g_bg.owned, s.count);
-        check_value("Coke Baggie", s.unread || missed ? CHECK_WRONG : CHECK_OK, "%s, %u used, %u effects given, %u by the game itself, %u without a wheel%s", n,
-                    s.uses, s.given, s.by_game, s.gone, s.unread ? ", its records were missing or not as expected" : "");
+        check_value("Coke Baggie", s.unread || missed ? CHECK_WRONG : CHECK_OK, "%s, %u used, %u effects given, %u by the game itself, %u without a wheel, %u unseen, %u taken back%s", n,
+                    s.uses, s.given, s.by_game, s.gone, s.unseen, s.back, s.unread ? ", its records were missing or not as expected" : "");
     }
     bg_log(&s, &g_bg.s);
 #if BAGGIE_ACTION
