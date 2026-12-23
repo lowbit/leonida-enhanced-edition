@@ -72,6 +72,11 @@ group to its `LIVE` table when a row starts switching it live.
 After a change to the rows in `tabrows.py`, the same command with `--write src/patches.h` instead of `--verify`
 puts the tab data, the row defines and the row list pointer into patches.h and then verifies them.
 
+The tab's data holds pointers into the game, written for the address the game loads at up to firmware 13
+(0x400000). From firmware 14 it loads somewhere else on every start, so [tab_base.h](../tab_base.h) adds the difference
+to exactly those pointers when a line is written. [tab_pointers.py](tab_pointers.py) works out where they are from
+patches.h; `make` checks that `tab_pointers.h` still matches. After a change to the tab's data, run it with `--write`.
+
 The comparison covers 136 candidate rows, six pacing rows and two alternate
 vignette rows. Of those, 134 have original bytes in the target file. The
 remaining 10 expect zero-filled padding at the end of the code segment.
