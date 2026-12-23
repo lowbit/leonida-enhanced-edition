@@ -132,7 +132,7 @@ ROWS = [
      "back on. Hats, glasses, jewellery, bags and gear stay on. Saves keep the clothes.", "world", 0x3DC, 0),
     (52, "vip_au_items", "Uncensored",
      "Only for the AU/NZ copy of the game: brings back the three items it hides, Coke Baggie, Vitality Manifestick and Pure "
-     "Manifestick. Loading a save with this off removes the ones you carry." + NEXT, "world", 0x3D8, 0),
+     "Manifestick. Loading a save with this off removes the ones you have." + NEXT, "world", 0x3D8, 0),
     (43, "vip_gore_bodies", "Gore Dead Bodies",
      "Limbs can still be shot off long after someone died. The game stops that after 10 seconds.", "world", 0x3DB, 0),
     (44, "vip_dismemberment", "Dismemberment",

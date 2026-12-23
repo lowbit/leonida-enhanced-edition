@@ -57,6 +57,7 @@ static void look_pass(uint64_t base, struct look *k, int say) {
     for (int i = 0; i < N_GROUPS + NMORE; i++) {
         const struct pline *g = i < N_GROUPS ? GROUPS[i].l : LOOK_MORE[i - N_GROUPS].l;
         int n = i < N_GROUPS ? GROUPS[i].n : LOOK_MORE[i - N_GROUPS].n, odd = 0;
+        if (g == gUC && !uc_wanted()) continue;                /* off or another title: its place is no reason to leave the others out */
         for (int j = 0; n && IS_HERE(g) && j < n; j++) {
             if (g[j].rva >= OWN_RVA) continue;                 /* not mapped yet */
             int s = line_look(base, g, &g[j], cur);
@@ -98,7 +99,7 @@ static int look_all(pid_t pid, uint64_t base, int held) {      /* held = the gam
         else if (few < 0) few = now_ms();
         else if (now_ms() - few >= LOOK_FEW_MS) break;
         if (held) kill(pid, SIGCONT);
-        usleep(held ? 5000 : 20000);
+        usleep(held && k.odd <= LOOK_ODD ? 5000 : 20000);      /* code still missing: it only comes while the game runs */
         if (held) kill(pid, SIGSTOP);
     }
     if (k.odd || k.taken) look_pass(base, &k, 1);

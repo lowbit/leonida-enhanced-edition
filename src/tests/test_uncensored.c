@@ -19,15 +19,14 @@ static uint8_t code[8];
 static uint32_t word, param;
 static int64_t clock_ms, runs_ms, start_ms, loads_ms;          /* now, how long the game has run, when its start code runs, when its code is there */
 static uint64_t g_base = 0x400000, g_cr3 = 1;
-static int g_on[48], g_late, stopped, stops, writes, notes, taken, gone, write_fails;
-static char g_gta_title[16], logged[8192];
+static int g_on[48], g_cfg[48], g_late, stopped, stops, writes, notes, gone, write_fails;
+static char g_gta_title[16], logged[8192], note[512];
 static const char HZ_LATE[] = "late";
 static void lg(const char *f, ...) {
     size_t k = strlen(logged);
     va_list a; va_start(a, f); vsnprintf(logged + k, sizeof logged - k, f, a); va_end(a);
 }
-static void notify(const char *f, ...) { (void)f; notes++; }
-static void taken_note(const char *name) { (void)name; taken++; }
+static void notify(const char *f, ...) { snprintf(note, sizeof note, "%s", f); notes++; }
 static int64_t now_ms(void) { return clock_ms; }
 static int64_t gta_age_ms(void) { return clock_ms; }
 static uint32_t joaat_l(const char *s) { return (uint32_t)strlen(s); }
@@ -75,15 +74,18 @@ static int fake_kill(pid_t pid, int sig) { (void)pid; stopped = sig == SIGSTOP; 
 /* one start: Leonida finds the game after `found` ms, `start` = when the game's own code runs */
 static void start(const char *title, uint32_t from_param, int start, int found) {
     strcpy(g_gta_title, title); param = from_param; start_ms = start; hexb(gUC[0].orig, code);
-    word = 0; clock_ms = runs_ms = loads_ms = stops = writes = notes = taken = stopped = gone = write_fails = g_late = 0; logged[0] = 0;
+    word = 0; clock_ms = runs_ms = loads_ms = stops = writes = notes = stopped = gone = write_fails = g_late = 0; logged[0] = 0;
     memset(g_notes, 0, sizeof g_notes);
-    g_on[cfg_index("Uncensored")] = 1;
+    g_on[cfg_index("Uncensored")] = g_cfg[cfg_index("Uncensored")] = 1;
     passes(found);
 }
 static void install(void) {                                    /* as run_game */
     uc_new_game();
-    if (!uc_wanted()) return;
-    fake_kill(1, SIGSTOP); uc_install(1, g_base); fake_kill(1, SIGCONT);
+    if (uc_wanted()) { fake_kill(1, SIGSTOP); uc_install(1, g_base); fake_kill(1, SIGCONT); }
+    if (g_uc_off) uc_tell();
+}
+static int told(int times) {                                   /* the one message, so often */
+    return notes == times && (!times || (strstr(note, "a save you load now loses its items") && strstr(note, "Close GTA now and start it again")));
 }
 static void play(int ms) { for (; ms > 0; ms -= 50) { passes(50); uc_look(); } }
 static int has(const char *s) { return strstr(logged, s) != NULL; }
@@ -106,35 +108,42 @@ int main(void) {
     assert(word == 0x1010 && has("in time") && !has("TOO LATE") && !notes);
     /* too late: said in the log, in the CHECK and to the player, and the word stays as it is */
     start(AU, 0x41210, 300, 2000); install(); assert(!g_uc_off && writes == 1); play(2000);
-    assert(word == 0x41210 && has("region word 0x41210, TOO LATE") && check(CHECK_WRONG, "0x41210, TOO LATE") && notes == 1);
-    play(60000); assert(notes == 1);
+    assert(word == 0x41210 && has("region word 0x41210, TOO LATE") && check(CHECK_WRONG, "0x41210, TOO LATE") && told(1) && has("(it was set when Leonida looked first)"));
+    play(60000); assert(told(1));
     /* the payload loaded after GTA: nothing written; loaded again in a patched game: found in place */
-    start(AU, 0x41210, 300, 20000); g_late = 1; install(); assert(g_uc_off == HZ_LATE && !writes); play(2000); assert(!check_find("Uncensored", 0));
+    start(AU, 0x41210, 300, 20000); g_late = 1; install(); assert(g_uc_off == HZ_LATE && !writes && told(1)); play(2000); assert(!check_find("Uncensored", 0));
     start(AU, 0x41210, 300, 3); install(); play(20000); g_late = 1; logged[0] = 0; install(); assert(!g_uc_off && writes == 1 && has("already in place") && has("0x1010"));
-    logged[0] = 0; play(2000); assert(has("0x1010, in time") && !notes);
+    logged[0] = 0; play(2000); assert(has("0x1010, in time (it was set when Leonida looked first)") && !has(" ms after") && !notes);
     /* another copy of the game: not touched, not even stopped, and why */
     static const char *const OTHER[] = { "PPSA01547", "PPSA29660" };
     for (int i = 0; i < 2; i++) {
         start(OTHER[i], 0x41210, 300, 3); install(); play(2000);
-        assert(!writes && !stops && strstr(g_uc_off, "only the AU/NZ copy PPSA38500") && word == 0x41210 && !logged[0] && !check_find("Uncensored", 0));
+        assert(!writes && !stops && !notes && strstr(g_uc_off, "only the AU/NZ copy PPSA38500") && word == 0x41210 && !logged[0] && !check_find("Uncensored", 0));
     }
     /* the row off: nothing at all */
-    start(AU, 0x41210, 300, 3); g_on[me] = 0; assert(!uc_wanted()); install(); play(2000); assert(!writes && !stops && word == 0x41210 && !logged[0]);
+    start(AU, 0x41210, 300, 3); g_on[me] = g_cfg[me] = 0; assert(!uc_wanted()); install(); play(2000); assert(!writes && !stops && !notes && word == 0x41210 && !logged[0]);
+    /* a safe start: off in this game, on in settings.txt */
+    start(AU, 0x41210, 300, 3); g_on[me] = 0; install(); assert(!writes && !stops && told(1));
     /* switched on or off by its row in the game: the word and the code stay (a start row writes settings.txt only) */
     start(AU, 0x41210, 300, 3); install(); play(2000); g_on[me] = 0; play(2000); assert(word == 0x1010 && writes == 1);
     /* a word that does not hide the items (seen when the game had already set it) */
-    start(AU, 0x1010, 300, 400); install(); assert(!writes && strstr(g_uc_off, "does not hide")); start(AU, 0x41010, 300, 400); install(); assert(!writes && g_uc_off);
+    start(AU, 0x1010, 300, 400); install(); assert(!writes && strstr(g_uc_off, "does not hide") && told(0)); start(AU, 0x41010, 300, 400); install(); assert(!writes && g_uc_off);
     /* one byte changed at the place, each in turn; and other bytes that are neither */
     for (int i = 0; i < 8; i++) {
         start(AU, 0x41210, 300, 3); code[i] ^= 0x5A; uint8_t was[8]; memcpy(was, code, 8); start_ms = 0;
         int64_t t = clock_ms; install();
-        assert(!writes && taken == 1 && strstr(g_uc_off, "another mod") && !memcmp(code, was, 8) && clock_ms == t);   /* 120 Hz comes after it: no wait */
+        assert(!writes && told(1) && strstr(g_uc_off, "another mod") && !memcmp(code, was, 8) && clock_ms == t + 10);   /* 120 Hz comes after it: no wait */
     }
     /* the code still loading: the game runs on in 5 ms steps until it is there */
     start(AU, 0x41210, 300, 3); loads_ms = 100; install(); assert(!g_uc_off && writes == 1 && runs_ms < 110 && !stopped); play(2000); assert(word == 0x1010);
-    start(AU, 0x41210, 0, 3); loads_ms = 1 << 30; install(); assert(!writes && strstr(g_uc_off, "could not be read") && !stopped);
-    start(AU, 0x41210, 300, 3); write_fails = 1; install(); assert(strstr(g_uc_off, "could not be written"));
+    start(AU, 0x41210, 0, 3); loads_ms = 1 << 30; install(); assert(!writes && strstr(g_uc_off, "could not be read") && !stopped && told(1));
+    start(AU, 0x41210, 300, 3); write_fails = 1; install(); assert(strstr(g_uc_off, "could not be written") && told(1));
+    start(AU, 0x41210, 300, 3); uc_new_game(); assert(strstr(g_uc_off, "could not be stopped"));
     start(AU, 0x41210, 300, 3); gone = 1; install(); assert(!writes && g_uc_off);
+    /* the game ends at its start: the last word is in the log; not when it was told already, nor without the code */
+    start(AU, 0x41210, 300, 3); install(); play(400); logged[0] = 0; uc_end(); assert(has("last seen 0x1010"));
+    play(2000); logged[0] = 0; uc_end(); assert(!logged[0]);
+    start(AU, 0x41210, 300, 3); g_on[me] = 0; install(); logged[0] = 0; uc_end(); assert(!logged[0]);
     puts("Uncensored: in time, too late, late load, restart, other copies, row off, other bytes, code still loading");
     return 0;
 }

@@ -8,6 +8,7 @@
 #define UC_TITLE "PPSA38500"
 #define UC_BLOCK 0x00040200u            /* bit 9: AU/NZ release, bit 18: the items are hidden */
 static const char *g_uc_off;            /* why its code is not in this game; NULL = it is */
+static const char UC_SHOWN[] = "this copy does not hide the items";
 static struct { int64_t in_at, word_at, next; uint32_t word; int said; } g_uc;   /* the word as last seen, and since when */
 
 static int uc_here(void) { return !strcmp(g_gta_title, UC_TITLE); }
@@ -15,6 +16,14 @@ static int uc_wanted(void) { int i = cfg_index("Uncensored"); return i >= 0 && g
 static void uc_new_game(void) {
     memset(&g_uc, 0, sizeof g_uc);
     g_uc_off = uc_here() ? "the game could not be stopped" : "only the AU/NZ copy " UC_TITLE " hides the items";
+}
+/* The row is on, but this game hides the items, for whatever reason (the log has it): said by itself and early, so that the player
+   can close the game before it loads a save. g_cfg, because a safe start clears g_on. */
+static void uc_tell(void) {
+    int i = cfg_index("Uncensored");
+    if (i >= 0 && g_cfg[i] && uc_here() && g_uc_off != UC_SHOWN)
+        notify("Uncensored is not on this time, and a save you load now loses its items. Close GTA now and start it again. If this "
+               "comes back, see payload.log.");
 }
 /* called right after the game appeared, with the game stopped (SIGSTOP); resumes it briefly while its code loads */
 static void uc_install(pid_t pid, uint64_t base) {
@@ -25,11 +34,13 @@ static void uc_install(pid_t pid, uint64_t base) {
         if (!phys_rw(base + gUC[0].rva, &code, sizeof code, 0) && code) break;
         kill(pid, SIGCONT); usleep(5000); kill(pid, SIGSTOP);
     }
+    usleep(10000);                                             /* a moment for every thread to reach the stop */
+    if (proc_cr3(pid) != g_cr3) return;
     int st = code ? group_state(base, g) : S_FAIL;
     if (st == S_FAIL || phys_rw(base + REGION_WORD, &w, 4, 0)) { g_uc_off = "its place could not be read"; return; }
-    if (st == S_MIXED) { g_uc_off = "another mod's code is in its place"; taken_note(g->name); return; }
+    if (st == S_MIXED) { g_uc_off = "another mod's code is in its place"; return; }
     if (st == S_ORIG && g_late) { g_uc_off = HZ_LATE; return; }
-    if (st == S_ORIG && w && (w & UC_BLOCK) != UC_BLOCK) { g_uc_off = "this copy does not hide the items"; return; }
+    if (st == S_ORIG && w && (w & UC_BLOCK) != UC_BLOCK) { g_uc_off = UC_SHOWN; return; }
     if (st == S_ORIG && apply_group(base, g)) { g_uc_off = "its code could not be written"; return; }
     g_uc_off = NULL;
     g_uc.in_at = g_uc.word_at = now_ms();
@@ -49,8 +60,13 @@ static void uc_look(void) {
     if (g_uc.said) { if (w) g_uc.next = t + 1000; return; }
     if (t - g_uc.in_at < 1000 || t - g_uc.word_at < 1000) return;   /* the game writes it in two steps: told once it stays */
     g_uc.said = 1;
-    lg("Uncensored: title %s, region word 0x%x, %s (%lld ms after the code went in)", g_gta_title, w, what,
-       (long long)((w ? g_uc.word_at : t) - g_uc.in_at));
-    if (ok == CHECK_WRONG) notify("Uncensored came too late this time, the items stay hidden. Restart GTA VI to try again (see payload.log).");
+    if (w && g_uc.word_at == g_uc.in_at) lg("Uncensored: title %s, region word 0x%x, %s (it was set when Leonida looked first)", g_gta_title, w, what);
+    else lg("Uncensored: title %s, region word 0x%x, %s (%lld ms after the code went in)", g_gta_title, w, what,
+            (long long)((w ? g_uc.word_at : t) - g_uc.in_at));
+    if (ok == CHECK_WRONG) uc_tell();
+}
+/* the game is gone */
+static void uc_end(void) {
+    if (g_uc.in_at && !g_uc.said) lg("Uncensored: the game ended before its region word stood for a second; last seen 0x%x", g_uc.word);
 }
 #endif

@@ -31,7 +31,7 @@
 enum { S_ORIG, S_DONE, S_MIXED, S_FAIL };
 static uint8_t *image, heap[HEAP_SIZE], module[0x80000];
 static uint64_t g_base = BASE, g_cr3 = 1;
-static int g_on[48], g_own = 1, g_own_pending, g_40_wait, read_ms, notes, g_found_running, unread;
+static int g_on[48], g_cfg[48], g_own = 1, g_own_pending, g_40_wait, read_ms, notes, g_found_running, unread;
 static const char *g_hz_off, *g_uc_off;
 static int64_t clock_ms = 1000000, age_ms = 1000, runs_ms;
 static int gone, gone_in, dead_reads;                          /* the game closes after gone_in reads */
@@ -97,7 +97,7 @@ static int fake_fsync(int fd) { (void)fd; return -sync_fails; }
 
 static int uc_wanted(void) { return is_on("Uncensored"); }
 static void line_put(const struct pline *l, int on) { hexb(on ? l->new_ : l->orig, image + l->rva, (int)l->n); }
-static void put(int i, int on) { g_on[i] = on; for (int k = 0; k < GROUPS[i].n; k++) line_put(&GROUPS[i].l[k], on); }
+static void put(int i, int on) { g_on[i] = g_cfg[i] = on; for (int k = 0; k < GROUPS[i].n; k++) line_put(&GROUPS[i].l[k], on); }
 static void fresh(void) {
     memset(image, 0, IMAGE); memset(g_on, 0, sizeof g_on); logged[0] = 0; notes = 0;
     for (int i = 0; i < NMORE; i++) for (int k = 0; k < LOOK_MORE[i].n; k++) line_put(&LOOK_MORE[i].l[k], 0);
@@ -147,7 +147,14 @@ int main(void) {
 #endif
     fresh(); unread = 1; assert(look_all(1, BASE, 0) == -1 && has("not readable") && !stops); unread = 0;
     fresh(); stopped = 1; runs_ms = 0; assert(!look_all(1, BASE, 1) && stopped && !runs_ms);   /* the game held for Uncensored: it does not run on */
-    unread = 1; assert(look_all(1, BASE, 1) == -1 && stopped && runs_ms > 2000); unread = stopped = 0;   /* but in the waits, or its code would never come */
+    /* but in the waits, or its code would never come: long ones while much is missing, short ones for another mod's one or two places */
+    unread = 1; stops = 0; assert(look_all(1, BASE, 1) == -1 && stopped && runs_ms > 2000 && stops <= LOOK_WAIT_MS / 20); unread = 0;
+    fresh(); image[gMB[0].rva] ^= 0x5A; runs_ms = stops = 0;
+    assert(!look_all(1, BASE, 1) && stopped && stops >= LOOK_FEW_MS / 5 && runs_ms <= LOOK_FEW_MS + 5); stopped = 0;
+    /* the place of Uncensored counts only with the row on */
+    int uc = idx("Uncensored");
+    fresh(); image[gUC[0].rva] ^= 0x5A; assert(!look_all(1, BASE, 0) && has("; 0 option(s) do not fit"));
+    logged[0] = 0; g_on[uc] = 1; assert(!look_all(1, BASE, 0) && has("; 1 option(s) do not fit"));
 
     /* CHECK, for every option there is */
     for (int i = 0; i < N_GROUPS; i++) {
@@ -180,7 +187,7 @@ int main(void) {
 #define FRESH() (fresh(), look_new_game())
 #define NO_FAULT() (!has("WRONG,") && !has("WRONG:") && has(" 0 of them WRONG"))
     int mm = idx("Menu music off"), mr = idx("Menu music radio");
-    FRESH(); put(mm, 1); put(mr, 1); g_on[mm] = 0; check_all();                /* Menu Music on Radio: the lines of Off are in too */
+    FRESH(); put(mm, 1); put(mr, 1); g_on[mm] = g_cfg[mm] = 0; check_all();     /* Menu Music on Radio: the lines of Off are in too */
     assert(NO_FAULT() && has("CHECK Menu music off: in for Menu music radio, 2/2 ours, ok") && has("CHECK Menu music radio: wanted on, 5/5 ours, ok"));
     logged[0] = 0; line_put(&gMM[0], 0); check_all(); assert(has("CHECK Menu music off: WRONG, 1 the game's"));   /* half of them is a fault */
     logged[0] = 0; line_put(&gMM[1], 0); check_all(); assert(has("CHECK Menu music off: WRONG, 2 the game's"));   /* and all of them */
@@ -282,9 +289,7 @@ int main(void) {
     g_found_running = 1; safe_begin(); assert(!g_only_tab && g_marked && !notes);         /* the payload again, same game */
     g_found_running = 0; safe_begin();                                                    /* that game ended early */
     assert(g_only_tab && notes == 1 && !g_on[0] && g_on[tab] && g_on[closefix] && !g_marked && access(SAFE_FILE, F_OK));
-    assert(strstr(last_note, "a crash, or closed early") && strstr(last_note, "Your options are back at the next start") && !strstr(last_note, "Uncensored"));
-    ALL_ON(); safe_begin(); ALL_ON(); g_on[cfg_index("Uncensored")] = 1; safe_begin();     /* it takes Uncensored out as well, which costs a save its items */
-    assert(g_only_tab && !g_on[cfg_index("Uncensored")] && strstr(last_note, "Uncensored is off too: a save you load now loses its items."));
+    assert(strstr(last_note, "a crash, or closed early") && strstr(last_note, "Your options are back at the next start"));
     for (int early = 0; early < 4; early++) {                                             /* closed early again and again: every other one at worst */
         int was = g_only_tab;
         ALL_ON(); safe_begin(); assert(g_only_tab == !was && g_on[0] == was && g_marked == was);

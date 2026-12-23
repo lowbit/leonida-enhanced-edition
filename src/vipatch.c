@@ -744,7 +744,7 @@ static void store_tick(void) {                           /* once a second while 
    The early screen-open method follows HSgod's research. */
 static int g_hz_state; static int64_t g_hz_t0; static uint32_t g_hz_nre;
 static const char *g_hz_off;   /* why 120 Hz cannot come on in this launch; NULL = it can (or not known yet) */
-static const char HZ_LATE[] = "the payload started after GTA";   /* g_hz_off and g_uc_off when the late load itself is the reason */
+static const char HZ_LATE[] = "the payload started after GTA";   /* g_hz_off when the late load itself is the reason */
 static char g_late_note[256];  /* patch_game: what a load after GTA's start costs this launch (one notification) */
 static void late_note(const char *part) {
     size_t k = strlen(g_late_note);
@@ -1493,7 +1493,8 @@ static void orow_tick(void) {
             int ri = cfg_index("Custom radio");
             notify("LEONIDA tab off from the next game start%s. Unlock hidden settings=1 in settings.txt brings it back.",
                    ri >= 0 && g_cfg[ri] ? " (Custom radio on keeps it)" : "");
-        } else notify("%s %s from the next game start", r->name, or_val(r, (int)v));
+        } else if (!v && !strcmp(r->cfg[0], "Uncensored") && uc_here()) notify("Uncensored off from the next game start. A save you load then loses its items.");
+        else notify("%s %s from the next game start", r->name, or_val(r, (int)v));
     }
 }
 /* ---- LEONIDA > Camera > "Third Person FOV" (uint 0..74): the First Person FOV row's mapping, 0 = Off = 100 %, else
@@ -1910,7 +1911,6 @@ static int patch_game(uint64_t base, int n) {
             uint32_t w = 0;
             phys_rw(base + REGION_WORD, &w, 4, 0);
             lg("%s: not this launch (%s); title %s, region word 0x%x", g->name, g_uc_off, g_gta_title, w);
-            if (g_uc_off == HZ_LATE) late_note("no Uncensored");
             continue;
         }
         if (!g->n) { lg("%s: later, done by the payload once the game has started (data, no code bytes)", g->name); later++; continue; }
@@ -1972,6 +1972,10 @@ static void run_game(pid_t pid, uint64_t base, uint64_t cr3) {
     g_cr3 = cr3;
     load_config(ng);
     memcpy(g_cfg, g_on, sizeof g_cfg);
+    uc_new_game();
+    g_late = gta_age_ms() >= GTA_STARTED_MS;
+    /* From here on, before the lines of the log: Uncensored has to be in before the game's own start */
+    int held = uc_wanted() && !g_late && proc_cr3(pid) == g_cr3 && !kill(pid, SIGSTOP);
     look_top();
     g_cfg_mtime = -1;                    /* cfg_follow reads it once more: the lines load_config added */
     for (int i = 0; i < ng; i++) {
@@ -1989,9 +1993,10 @@ static void run_game(pid_t pid, uint64_t base, uint64_t cr3) {
         lg("Custom radio needs the LEONIDA tab for station labels. Enabling the tab for this launch.");
         g_on[tab] = 1;
     }
-    if (proc_cr3(pid) != g_cr3 || eboot_base(pid) != base) return;
-    g_late = gta_age_ms() >= GTA_STARTED_MS;
-    int held = uc_wanted() && !g_late && !kill(pid, SIGSTOP);   /* from here on: Uncensored has to be in before the game's own start */
+    if (proc_cr3(pid) != g_cr3 || eboot_base(pid) != base) {
+        if (held) kill(pid, SIGCONT);
+        return;
+    }
     if (HAS_DATA_LOOK) {
         int look = look_all(pid, base, held);
         if (look) {
@@ -2000,13 +2005,13 @@ static void run_game(pid_t pid, uint64_t base, uint64_t cr3) {
             if (look == LOOK_OLDER) notify("Leonida 1.2.0 has already changed this GTA VI. Take 1.2.0 out of the autoload list and restart GTA VI.");
             else notify("this GTA VI is not as expected in several places, so nothing was changed. Take other mods and older versions "
                    "of Leonida out, then restart the console (see payload.log).");
+            uc_tell();
             while (find_gta() == pid) usleep(100000);
             return;
         }
         safe_begin();
     }
     g_hz_off = hz_wanted() ? NULL : "120 Hz is off in settings.txt"; g_late_note[0] = g_taken[0] = 0; g_40_wait = 0;
-    uc_new_game();
     if (held || ((uc_wanted() || hz_wanted()) && !kill(pid, SIGSTOP))) {   /* early, before the game opens the screen / sets up memory */
         if (uc_wanted()) uc_install(pid, base);
         if (hz_wanted()) hz_install(pid, base);
@@ -2014,8 +2019,10 @@ static void run_game(pid_t pid, uint64_t base, uint64_t cr3) {
     }
     if (proc_cr3(pid) != g_cr3 || eboot_base(pid) != base) return;
     g_base = base;
+    if (g_uc_off) uc_tell();                                   /* patch_game may wait up to a minute for the game's code */
     if (!g_hz_off && !hz_installed()) g_hz_off = "screen hook unavailable";
     if (!patch_game(base, ng)) game_loop(pid, base, fovg);
+    uc_end();
 }
 static int settings_here(void) {
     int n = 0;
