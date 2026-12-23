@@ -1646,13 +1646,14 @@ static int ri_tick(void) {
     ri_watch_leave();
     ri_watch_stall();
     ri_watch_level();
+    uint32_t calls = 0;
+    if (!phys_rw(g_base + RADIO_STATE + 0x30, &calls, 4, 0)) check_ran("Custom radio", calls);
     {   static int64_t next;
         if (now_ms() >= next) {
             next = now_ms() + 60000;
             uint32_t c[7] = {0}; uint64_t ring = 0; phys_rw(g_base + RADIO_STATE + 0x30, c, 28, 0); phys_rw(g_base + RADIO_STATE + 8, &ring, 8, 0);
             uint32_t pos[2] = {0}, kept = 0; phys_rw(g_base + RADIO_STATE + 0x10, pos, 8, 0);
             if (g_ri_stay == 1) phys_rw(g_base + RI_STAY_CNT, &kept, 4, 0);
-            check_ran("Custom radio", c[0]);
             lg("Radio inject: ring %llx w %u r %u target %u calls %u hits %u under %u allocs %u blocks %u, vehicles kept Custom %u times",
                (unsigned long long)ring, pos[0], pos[1], g_ri_target, c[0], c[1], c[2], c[3], c[6], kept);
         }

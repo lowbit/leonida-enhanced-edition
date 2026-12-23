@@ -40,7 +40,7 @@ workflow stops when the versions with a 1 are not the ones in the README's first
 
 **A test build for a few people needs no tag.** Every `v*` tag makes a release that GitHub shows as the latest one, and Payload
 Manager offers it to everybody who added the source. So build the file with `build/build.sh`, give it a name that says what it is
-(`leonida-ee-2.2.0-test1.elf`) and send it with its SHA-256 directly, for example as a zip in the issue the testers answer in. The
+(`leonida-ee-2.2.0-test2.elf`) and send it with its SHA-256 directly, for example as a zip in the issue the testers answer in. The
 first line of `payload.log` has the build's number, which tells a test file from the release.
 
 An address nobody has looked up is simply not in the folder: whatever needs it does not build. Never put a zero or the

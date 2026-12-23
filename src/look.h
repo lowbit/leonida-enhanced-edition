@@ -198,61 +198,145 @@ static int off_line_stays(const struct pline *g, int k) {      /* a site of ours
     int nb = cfg_index("No Bloom");
     return nb >= 0 && g_on[nb];
 }
-static const char *left_out_why(const struct pline *g) {       /* on in settings.txt, but not in this game on purpose */
-    if (g == gHZ && g_hz_off) return g_hz_off;
-    if (g == g40 && (g_40_wait || g_hz_off)) return "120 Hz is not on";
-    if (g == gV) {
-        int a = cfg_index("Ultrawide 21:9"), b = cfg_index("Ultrawide 32:9");
-        if ((a >= 0 && g_on[a]) || (b >= 0 && g_on[b])) return "Ultrawide is on";
-    }
-    return NULL;
+static int is_on(const char *name) { int i = cfg_index(name); return i >= 0 && g_on[i]; }
+static int ck_wanted(int i) {          /* Menu Music on Radio puts the lines of Off in too */
+    return g_on[i] || (GROUPS[i].l == gMM && is_on("Menu music radio"));
 }
-static void check_group(int i, int *off, int *off_bad) {
-    static uint8_t cur[2048];
+static uint8_t g_was_on[48];           /* on at some time in this game: this payload run put it in */
+static int g_uw_start;                 /* Ultrawide was on when the game was patched, so the FOV lines were left out */
+static void look_on(void) { for (int i = 0; i < N_GROUPS; i++) g_was_on[i] |= ck_wanted(i) != 0; }
+/* On in settings.txt, but not in this game on purpose, or not yet. */
+static const char *left_out_why(const struct pgroup *g, int whole, int in_block) {
+    const struct pline *l = g->l;
+    int uw = is_on("Ultrawide 21:9") || is_on("Ultrawide 32:9");
+    if (l == gHZ && g_hz_off) return g_hz_off;
+    if (l == g40 && (g_40_wait || g_hz_off)) return "120 Hz is not on";
+    if (l == gV && uw) return "Ultrawide is on";
+    if (whole) return NULL;
+    /* two choices of one row, both on in settings.txt: the first one goes in */
+    if (l == g40 && is_on("60 FPS")) return "60 FPS is on";
+    if (l == g720 && is_on("1080p")) return "1080p is on";
+    if (l == gPT && is_on("PS5 preset on PS5 Pro with PSSR")) return "the preset with PSSR is on";
+    if (l == gW32 && is_on("Ultrawide 21:9")) return "Ultrawide 21:9 is on";
+    if (l == gV && g_uw_start) return "Ultrawide was on when the game started: FOV follows at the next start";
+    if (in_block && g_own_pending) return "its memory block is not made yet";
+    const struct check_note *c = check_find(g->name, 0);
+    return c ? c->left : NULL;
+}
+static int vignette_xml(const struct pline *l) {               /* No Vignette the way a patch tool's XML does it */
+    uint8_t cur[16];
+    if (l != g3) return 0;
+    for (int k = 0; k < N_LINES(g3_xml); k++) if (line_look(g_base, g3_xml, &g3_xml[k], cur) != L_OURS) return 0;
+    return 1;
+}
+/* A CHECK reads about 300 places and writes up to 50 lines, 70 to 150 ms on the console. So it runs in slices in game_loop's
+   50 ms rounds. When an option changes in between, the one being read is read again from its first line. */
+#define CHECK_SLICE 10                 /* ms per round */
+static struct {
+    int part;                          /* 0 = none is running, 1 = the options' code, 2 = the notes */
+    int i, k;                          /* the option (or note) and its line */
+    int ours, game, other, in_block; uint32_t at;
+    int off, off_bad, rounds; int64_t longest;
+    int on[48], waits;                 /* the settings when the option's first line was read */
+} g_ck;
+static int ck_waits(void) { return g_own_pending * 2 + g_40_wait; }
+static void ck_option(int i) {
+    g_ck.i = i; g_ck.k = g_ck.ours = g_ck.game = g_ck.other = g_ck.in_block = 0; g_ck.at = 0;
+    memcpy(g_ck.on, g_on, sizeof g_ck.on); g_ck.waits = ck_waits();
+}
+static void ck_line(void) {
+    static uint8_t cur[2048], b[2048];
+    const struct pgroup *g = &GROUPS[g_ck.i];
+    const struct pline *l = &g->l[g_ck.k];
+    int on = ck_wanted(g_ck.i), s = line_look(g_base, g->l, l, cur);
+    if (!on && (s == L_OURS || s == L_SHARED) && (line_is_cave(l) || s == L_SHARED || off_line_stays(g->l, g_ck.k))) s = L_GAME;
+    if (!g_own && l->rva >= OWN_RVA && !on) s = L_GAME;        /* no block, nothing in it */
+    if (on && s == L_OURS && l->rva == UW_CAVE && (hexb(l->new_, b, sizeof b), memcmp(cur, b, l->n))) s = L_OTHER;   /* another aspect */
+    g_ck.in_block |= l->rva >= OWN_RVA;
+    g_ck.ours += s == L_OURS; g_ck.game += s == L_GAME; g_ck.other += s != L_OURS && s != L_GAME;
+    if (!g_ck.at && s != (on ? L_OURS : L_GAME)) g_ck.at = l->rva;
+    g_ck.k++;
+}
+static void ck_say(void) {             /* all lines of an option are read */
+    const int i = g_ck.i, ours = g_ck.ours, game = g_ck.game, other = g_ck.other;
     const struct pgroup *g = &GROUPS[i];
-    int ours = 0, game = 0, other = 0;
-    uint32_t at = 0;
-    for (int k = 0; k < g->n; k++) {
-        int s = line_look(g_base, g->l, &g->l[k], cur);
-        if (!g_on[i] && (s == L_OURS || s == L_SHARED) && (line_is_cave(&g->l[k]) || s == L_SHARED || off_line_stays(g->l, k))) s = L_GAME;
-        if (!g_own && g->l[k].rva >= OWN_RVA && !g_on[i]) s = L_GAME;     /* no block, nothing in it */
-        ours += s == L_OURS; game += s == L_GAME; other += s != L_OURS && s != L_GAME;
-        if (!at && s != (g_on[i] ? L_OURS : L_GAME)) at = g->l[k].rva;
-    }
-    const char *why = g_on[i] ? left_out_why(g->l) : NULL;
+    const char *why = ck_wanted(i) ? left_out_why(g, ours == g->n, g_ck.in_block) : NULL;
     if (why) { lg("CHECK %s: wanted on, left out (%s)", g->name, why); return; }
-    if (g_on[i]) {
-        lg("CHECK %s: wanted on, %d/%d ours%s", g->name, ours, g->n, ours == g->n ? ", ok" : "");
-        if (ours != g->n) lg("CHECK %s: WRONG, %d the game's, %d neither, first at rva %x", g->name, game, other, at);
+    if (ck_wanted(i) && (g_on[i] || game != g->n)) {
+        const char *by = g_on[i] ? "wanted on" : "in for Menu music radio";
+        if (ours != g->n && vignette_xml(g->l)) { lg("CHECK %s: wanted on, in as another tool's patch, ok", g->name); return; }
+        lg("CHECK %s: %s, %d/%d ours%s", g->name, by, ours, g->n, ours == g->n ? ", ok" : "");
+        if (ours != g->n) lg("CHECK %s: WRONG, %d the game's, %d neither, first at rva %x%s", g->name, game, other, g_ck.at,
+                             g_ck.in_block && !g_own ? " (its memory block could not be made)" : "");
         return;
     }
-    ++*off;
+    g_ck.off++;
+    if (g_guard_told >> i & 1) { lg("CHECK %s: off, another mod wrote over its code", g->name); return; }
     if (game == g->n) return;
-    ++*off_bad;
-    lg("CHECK %s: wanted off, WRONG: %d of %d still ours, %d neither, first at rva %x", g->name, ours, g->n, other, at);
+    if (!ours) lg("CHECK %s: wanted off, and %d of %d places hold neither the game's code nor ours, first at rva %x", g->name, other, g->n, g_ck.at);
+    else if (!g_was_on[i]) lg("CHECK %s: wanted off, %d of %d still in from before this start of Leonida or from another patch tool, until "
+                              "the next start of the game", g->name, ours, g->n);
+    else {
+        g_ck.off_bad++;
+        lg("CHECK %s: wanted off, WRONG: %d of %d still ours, %d neither, first at rva %x", g->name, ours, g->n, other, g_ck.at);
+    }
 }
-static void check_all(void) {
-    int off = 0, off_bad = 0;
+static void ck_note(struct check_note *c) {
+    static const char *const VERDICT[] = { ", WRONG", ", ok", "" };
+    int gi = cfg_index(c->name);
+    if (gi >= 0 && !g_on[gi]) return;
+    if (c->text[0]) lg("CHECK %s: %s%s", c->name, c->text, VERDICT[c->ok]);
+    if (c->counts) lg("CHECK %s: its code ran %u times, %u since the last CHECK", c->name, c->ran, c->ran - c->ran_then);
+    c->ran_then = c->ran;
+}
+static void check_start(void) {
+    look_on();
+    memset(&g_ck, 0, sizeof g_ck);
+    g_ck.part = 1; ck_option(0);
     lg("CHECK: %ld s in the game", g_play_s);
-    for (int i = 0; i < N_GROUPS; i++) {
-        if (!supported_setting(&GROUPS[i])) continue;
-        if (proc_cr3(g_pid) != g_cr3) return;          /* it closed meanwhile: never walk its freed page tables */
-        if (GROUPS[i].n) { check_group(i, &off, &off_bad); continue; }
-        if (!g_on[i]) off++;
+}
+static int check_next(void) {          /* one place or one line of the log; 0 = nothing left */
+    if (g_ck.part == 2) {
+        if (g_ck.i == (int)(sizeof g_notes / sizeof g_notes[0]) || !g_notes[g_ck.i].name) return 0;
+        ck_note(&g_notes[g_ck.i++]);
+        return 1;
+    }
+    if (g_ck.i == N_GROUPS) {
+        lg("CHECK: %d option(s) off, %d of them WRONG", g_ck.off, g_ck.off_bad);
+        g_ck.part = 2; g_ck.i = 0;
+        return 1;
+    }
+    const struct pgroup *g = &GROUPS[g_ck.i];
+    if (supported_setting(g)) {
+        if (g_ck.k < g->n) { ck_line(); return 1; }
+        if (g->n) ck_say();
+        else if (!g_on[g_ck.i]) g_ck.off++;
         else {
-            struct check_note *c = check_note(GROUPS[i].name);
-            if (!c || (!c->text[0] && !c->counts)) lg("CHECK %s: wanted on, nothing reported yet", GROUPS[i].name);
+            const struct check_note *c = check_find(g->name, 0);
+            if (!c || (!c->text[0] && !c->counts)) lg("CHECK %s: wanted on, nothing reported yet", g->name);
         }
     }
-    lg("CHECK: %d option(s) off, %d of them WRONG", off, off_bad);
-    for (size_t i = 0; i < sizeof g_notes / sizeof g_notes[0] && g_notes[i].name; i++) {
-        struct check_note *c = &g_notes[i];
-        int gi = cfg_index(c->name);
-        if (gi >= 0 && !g_on[gi]) continue;
-        if (c->text[0]) lg("CHECK %s: %s, %s", c->name, c->text, c->ok ? "ok" : "WRONG");
-        if (c->counts) lg("CHECK %s: its code ran %u times, %u since the last CHECK", c->name, c->ran, c->ran - c->ran_then);
-        c->ran_then = c->ran;
+    ck_option(g_ck.i + 1);
+    return 1;
+}
+static void check_step(void) {
+    if (!g_ck.part) return;
+    int64_t t0 = now_ms(), t = t0;
+    int more = 1, looked = -1;
+    if (g_ck.part == 1 && (memcmp(g_ck.on, g_on, sizeof g_ck.on) || g_ck.waits != ck_waits())) ck_option(g_ck.i);
+    while (more && t - t0 < CHECK_SLICE) {
+        if (g_ck.part == 1 && g_ck.i != looked) {      /* it closed meanwhile: never walk its freed page tables */
+            if (proc_cr3(g_pid) != g_cr3) { g_ck.part = 0; return; }
+            looked = g_ck.i;
+        }
+        more = check_next();
+        t = now_ms();
     }
+    g_ck.rounds++;
+    if (t - t0 > g_ck.longest) g_ck.longest = t - t0;
+    if (more) return;
+    g_ck.part = 0;
+    lg("CHECK end: %d round(s), the longest %lld ms", g_ck.rounds, (long long)g_ck.longest);
 }
 
 /* ---- per game */
@@ -262,16 +346,21 @@ static int g_values_said;
 static void look_new_game(void) {
     memset(g_notes, 0, sizeof g_notes); memset(&g_fps, 0, sizeof g_fps); memset(g_score_known, 0, sizeof g_score_known);
     g_check_at = g_score_at = g_row_at = 0; g_play_s = 0; g_values_said = 0; g_row_last[0] = 0;
+    memset(g_was_on, 0, sizeof g_was_on); g_ck.part = 0;
+    look_on();
+    g_uw_start = is_on("Ultrawide 21:9") || is_on("Ultrawide 32:9");
 }
 static void look_tick(void) {                                  /* once a second, only while a player exists */
     uint64_t ped = 0;
+    look_on();
     if (phys_rw(g_base + PLAYER_PED, &ped, 8, 0) || !ped) { g_fps.have = 0; return; }
     int64_t t = now_ms();
     if (!g_play_s++) { lg("In the game %lld s after GTA VI started", (long long)(gta_age_ms() / 1000)); g_check_at = t + CHECK_FIRST_MS; }
     if (g_play_s >= 10 && !g_values_said) { g_values_said = 1; look_values(); }
     fps_tick();
     if (t >= g_score_at) { g_score_at = t + 5000; score_tick(); }
-    if (t >= g_check_at) { g_check_at = t + CHECK_EVERY_MS; check_all(); }
+    if (t >= g_check_at && !g_ck.part) { g_check_at = t + CHECK_EVERY_MS; check_start(); }
+    check_step();                                               /* and in the 50 ms rounds */
 }
 static void look_end(void) {                                   /* which of the two it was, a crash or a close, the payload cannot see */
     if (g_row_last[0]) lg("GTA VI is gone, after %ld s in the game. Last row changed: %s, %lld s before", g_play_s, g_row_last, (long long)((now_ms() - g_row_at) / 1000));

@@ -1194,7 +1194,7 @@ static void cf_tick(void) {
     struct cf_mem m = { cf_prd, cf_pwr, NULL, g_base };
     int rows = row_here(CFROW_TITLE_0, joaat_l("vip_color_filter")) && row_here(CFROW_TITLE_1, joaat_l("vip_filter_strength"));
     g_cf_miss = rows ? 0 : g_cf_miss + 1;
-    if (g_cf_miss >= 3) { cf_step(&m, &g_cf, -1, 0.0f); if (g_cf_hook > 0) cf_own_sync(-1, 0.0f); return; }
+    if (g_cf_miss >= 3) { check_none("Color filter"); cf_step(&m, &g_cf, -1, 0.0f); if (g_cf_hook > 0) cf_own_sync(-1, 0.0f); return; }
     if (!rows) return;                       /* a missed read: keep the filter as it is */
     int64_t t = now_ms();
     if (t >= g_cf_try) {                     /* once a second: modifier table stable for 1 s, then the presets */
@@ -1255,7 +1255,9 @@ static void cf_tick(void) {
     float want_s = (float)cf_strength(CF_PRESETS, CF_N, p, s) / 10.0f;
     int ev = cf_step(&m, &g_cf, p ? g_cf_idx[p] : -1, want_s);
     cf_own_sync(g_cf.mode == CF_APPLYING ? g_cf.idx : -1, want_s);
-    check_value("Color filter", !p || g_cf.mode == CF_APPLYING, "%s, %s", CF_PRESETS[p].name, !p ? "off" : g_cf.mode == CF_APPLYING ? "in" : "the game uses its slot");
+    check_value("Color filter", !p || g_cf.mode == CF_APPLYING ? CHECK_OK : g_cf.mode == CF_YIELDED ? CHECK_WAITS : CHECK_WRONG, "%s, %s", CF_PRESETS[p].name,
+                !p ? "off" : g_cf_idx[p] < 0 ? "not available in this game" : g_cf.mode == CF_APPLYING ? "in" :
+                g_cf.mode == CF_YIELDED ? "the game uses the filter slot itself now" : "not in");
     if (ev == CF_EV_YIELD) lg("Color filter: the game uses the slot (modifier %d), stepping aside", g_cf.game_idx);
     else if (ev == CF_EV_RESUME) lg("Color filter: slot free again, filter back on");
     else if (ev == CF_EV_ERR) { if (!g_cf_err) lg("Color filter: override slot not readable / writable"); g_cf_err = 1; }
@@ -1528,6 +1530,7 @@ static void tpfov_tick(int pct) {
 #define DM_MAX  100u
 #define DM_FILE DIR_ "/dismemberment.txt"
 static int g_dm = -1, g_dm_row = -1;                   /* percent in this game, value shown in the row; -1 = not yet */
+static uint32_t g_dm_refused;                          /* percent of dismemberment.txt that did not go in, for the log */
 static uint32_t dm_saved(void) {
     FILE *f = fopen(DM_FILE, "r"); int v = 0;
     if (f) { if (fscanf(f, "%d", &v) != 1) v = 0; fclose(f); }
@@ -1552,6 +1555,7 @@ static void dm_tick(void) {
         uint32_t v = dm_saved();
         int r = dm_apply(v);
         g_dm = r ? 0 : (int)v;
+        g_dm_refused = r ? v : 0;
         if (v) lg("Dismemberment: %u%%%s", v, r ? " NOT applied (bytes not as expected)" : "");
         if (r) notify("Dismemberment: not switched on (see payload.log)");
     }
@@ -1559,7 +1563,8 @@ static void dm_tick(void) {
         float c = 0;
         int ok = !phys_rw(g_base + DM_CH, &c, 4, 0) && (int)(c * 100.0f + 0.5f) == g_dm && live_state(gDM, N_LINES(gDM)) == 1;
         check_value("Dismemberment", ok, "%d%% wanted, the game holds %d%%", g_dm, c >= 0 && c <= 1 ? (int)(c * 100.0f + 0.5f) : -1);
-    } else check_value("Dismemberment", live_state(gDM, N_LINES(gDM)) == 0, "off");
+    } else if (g_dm_refused) check_value("Dismemberment", CHECK_WRONG, "%u%% wanted, not in: other code is in its place", g_dm_refused);
+    else check_value("Dismemberment", live_state(gDM, N_LINES(gDM)) != 1, "off");
     if (!g_tab_ready || !row_here(OWNTOG_TITLE_44, joaat_l("vip_dismemberment"))) { g_dm_row = -1; return; }
     uint32_t v = (uint32_t)g_dm;
     if (g_dm_row < 0) { if (!phys_rw(g_base + OWNTOG_VAL_44, &v, 4, 1)) g_dm_row = g_dm; return; }
@@ -1569,6 +1574,7 @@ static void dm_tick(void) {
     if (r) v = (uint32_t)g_dm;                         /* not switched: the row goes back */
     phys_rw(g_base + OWNTOG_VAL_44, &v, 4, 1);
     g_dm = g_dm_row = (int)v;
+    if (!r) g_dm_refused = 0;
     if (r) { lg("Dismemberment row: FAILED (bytes not as expected)"); notify("Dismemberment: not switched (see payload.log)"); return; }
     int w = dm_save(v);
     check_row("Dismemberment", v ? "changed" : "off");
@@ -1662,7 +1668,7 @@ static void own_tick(void) {
         if (g->l == gCA) {
             int r = g_own ? ca_on() : -1;
             if (g_own_gone) return;
-            if (r == 2) { lg("%s: HQ Cash Control has the pad hook in this game: left to it", g->name); continue; }
+            if (r == 2) { lg("%s: HQ Cash Control has the pad hook in this game: left to it", g->name); check_left(g->name, "HQ Cash Control has the pad hook in this game"); continue; }
             if (r < 0) { lg("%s: SKIPPED (own memory block %s)", g->name, g_own ? "there" : "not made"); bad++; continue; }
             lg(r ? "%s: already in place (own memory block)" : "%s: applied (own memory block)", g->name);
             ok += !r;
@@ -1703,10 +1709,13 @@ static void own_tick(void) {
         if (st != S_ORIG || (g->l == gSS ? ss_apply() : g->l == gNC || g->l == gFC || g->l == gCAK ? live_write(g->l, g->n, 1) :
                              g->l == gMR ? mm_set(2) : apply_group(g_base, g))) {
             lg("%s: SKIPPED (own memory block %s, state %d)", g->name, g_own ? "there" : "not made", st);
-            if (g->l == g_names && g_own)
+            if (g->l == g_names && g_own) {
+                int other = st == S_MIXED && tab_other_build(g_base);
                 tab_why = st != S_MIXED ? "its memory could not be read or written"
-                        : tab_other_build(g_base) ? "the tab of another Leonida version is in this game. Restart GTA VI to get this one"
+                        : other ? "the tab of another Leonida version is in this game. Restart GTA VI to get this one"
                         : "another mod changed its memory";
+                if (other) check_left(g->name, "the tab of another Leonida version is in this game, until the next start of the game");
+            }
             bad++; continue;
         }
         if (g->l == g_names) g_tab_ready = 1;
@@ -1736,7 +1745,7 @@ static void fov_tick(void) {
         int r = phys_rw(g_base + FOV_S, &third, 4, 0) | phys_rw(g_base + FOV_SFP, &first_p, 4, 0);
         check_value("FOV", !r && (int)third == g_mem_t && (int)first_p == g_mem_p, "third person %d%%, first person %d%%, the game holds %u and %u",
                     g_mem_t, g_mem_p, third, first_p);
-    }
+    } else check_none("FOV");
     if (!g_game || !g_cave || (t == g_mem_t && p == g_mem_p)) return;
     int first = !g_mem_t, tch = t != g_mem_t;
     if (!fov_write(t, p)) {
@@ -1787,7 +1796,7 @@ static void game_loop(pid_t pid, uint64_t base, const struct pgroup *fovg) {
         fov_tick();
         if (g_stations_ready) rc_tick();
         world_check();
-        if (!g_ca.drive) look_tick();       /* a CHECK takes a moment: not over an open cash screen */
+        if (!g_ca.drive) look_tick();       /* no CHECK over an open cash screen */
         safe_tick();
         um_tick();
         int alive = 1;
@@ -1798,6 +1807,7 @@ static void game_loop(pid_t pid, uint64_t base, const struct pgroup *fovg) {
             if (proc_cr3(g_pid) != g_cr3) { alive = 0; break; }   /* game gone: never walk its freed page tables */
             if (!g_ca.drive) ws_tick();
             if (g_own_gone) { alive = 0; break; }                  /* it closed during the shader search */
+            if (!g_ca.drive) check_step();                         /* a slice of a CHECK that runs */
             if (!g_own) continue;
             if (IS_HERE(gCA)) ca_fast();
             if (g_ca.drive && now_ms() < pad_at) continue;         /* the 50 ms ticks keep their own clock */

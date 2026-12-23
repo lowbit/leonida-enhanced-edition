@@ -46,6 +46,7 @@ struct wf_sample {
 struct wf_state {
     struct wf_sample prev;
     int have, pending, keep, released;
+    int moved;                    /* the active season changed since the load or the last story step; for the log */
     int64_t last_save, saved_at, pin_at, release_at, loaded_at;
 };
 
@@ -95,8 +96,10 @@ static enum wf_action wf_decide(struct wf_state *s, const struct wf_sample *w, i
     if (changed) {
         s->pending = w->step < WF_STEPS;
         s->loaded_at = sec;
+        s->moved = 0;
     } else if (!wf_same(p.active, w->active)) {
         s->pending = 0; /* The game changed season after the story settled. */
+        s->moved = 1;
     }
     s->prev = *w;
     s->have = 1;
