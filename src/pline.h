@@ -9,7 +9,7 @@ struct pline { uint32_t rva; uint32_t n; const char *orig; const char *new_; };
    version's address in instead. The number of lines tells a left-out group from a real one (IN_SHAPE in patches.h), so
    no real group has as many (check_caves.py). */
 #define NO_LINE { 0, 0, "", "" }
-#define LEFT_OUT { NO_LINE, NO_LINE, NO_LINE, NO_LINE, NO_LINE, NO_LINE, NO_LINE, NO_LINE, NO_LINE, NO_LINE, NO_LINE }
+#define LEFT_OUT { NO_LINE, NO_LINE, NO_LINE, NO_LINE, NO_LINE, NO_LINE, NO_LINE, NO_LINE, NO_LINE, NO_LINE, NO_LINE, NO_LINE, NO_LINE }
 #define IS_HERE(lines) ((lines)[0].n != 0)
 /* the bytes of a 32-bit distance, and a 5-byte jump from one RVA to another */
 #define REL32(next, to) (uint8_t)((to) - (next)), (uint8_t)(((to) - (next)) >> 8), (uint8_t)(((to) - (next)) >> 16), (uint8_t)(((to) - (next)) >> 24)
