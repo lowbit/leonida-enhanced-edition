@@ -16,8 +16,9 @@
 
 #pragma GCC visibility push(hidden)
 /* No GTA VI runs: player_home_begin once, then player_home again and again. It never waits. 1 = nothing left to do.
-   first: the caller itself says when all is ready, else player_home says when a player it started is. */
-void player_home_begin(int first);
+   first: the caller itself says when all is ready, else player_home says when the player is there again. after_game: GTA VI has just
+   closed. */
+void player_home_begin(int first, int after_game);
 int player_home(void);
 /* In a game. player_attach: PLAYER_NONE, or who plays; never starts anything. */
 enum { PLAYER_NONE, PLAYER_OURS, PLAYER_OTHER };

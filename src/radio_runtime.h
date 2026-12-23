@@ -89,7 +89,7 @@ static void radvol_tick(void) {
     }
     g_rv_last = (int)v; radvol_save(v); radio_txt_volume((int)v * 10);
     char c[16]; snprintf(c, sizeof c, "vol %u", v * 10);
-    if (g_player) player_cmd(c);                  /* the player shows its own "volume N" notification */
+    if (g_player) player_cmd(c);                  /* no message: the row shows it, and it is heard */
     else notify("Radio volume %u%%", v * 10);
     lg("Radio Volume row: set %u (%u %%)%s", v, v * 10, g_player ? ", sent to the player" : ", no player in this game (radio.txt only)");
 }
@@ -168,18 +168,17 @@ static void rc_tick(void) {
     if (g_own_pending) return;               /* its caves live in the own memory block: made first */
     if (!g_own) { if (g_rc_state >= 0) { lg("Radio: own memory block not in the game: Custom radio off this game"); g_rc_state = -1; } return; }
     if (g_rc_state < 0) return;
-    uint64_t obj = 0; uint32_t count = 0, wheel = 0; uint64_t ped = 0;
-    rc_rd(g_base + RADIO_OBJECT, &obj, 8);
-    if (obj) { rc_rd(obj + 0x840, &count, 4); rc_rd(obj + 0x964, &wheel, 4); }
-    if (g_rc_state == 2) {
-        ri_keep_listed(obj, count, wheel);
-        if (player_gone()) {
-            g_player = PLAYER_NONE;
+    if (g_player && player_gone()) {         /* asked from the attach on: a player that hears nothing opens its port again and again */
+        g_player = PLAYER_NONE;
+        if (g_rc_state == 2) {               /* before that the end of the wait below says it */
             check_value("Custom radio", CHECK_WRONG, "its player has ended");
             notify("Custom radio stopped: its player has ended. It is started again when you close GTA VI.");
         }
-        return;
     }
+    uint64_t obj = 0; uint32_t count = 0, wheel = 0; uint64_t ped = 0;
+    rc_rd(g_base + RADIO_OBJECT, &obj, 8);
+    if (obj) { rc_rd(obj + 0x840, &count, 4); rc_rd(obj + 0x964, &wheel, 4); }
+    if (g_rc_state == 2) { ri_keep_listed(obj, count, wheel); return; }
     rc_rd(g_base + PLAYER_PED, &ped, 8);
     /* any list that stayed the same (count and wheel) for 10 s; ri_unlock finds the hidden station by its hash. An exact
        141 / 22 (or 23 with Custom already unlocked) would never start Custom in a game where the story has unlocked
@@ -195,7 +194,7 @@ static void rc_tick(void) {
         g_rc_state = -1;
         if (music_present()) {
             lg("Radio: no player in this game, Custom station not added");
-            check_value("Custom radio", CHECK_WRONG, "no player: none ran when GTA VI started");
+            check_value("Custom radio", CHECK_WRONG, "no player in this game");
             notify("Custom radio is not in this game: its player only starts on the home screen. Close GTA VI, wait for the "
                    "message that Custom radio is ready, then start it again.");
         } else {

@@ -42,7 +42,6 @@ const char g_build[] = "Leonida Enhanced Edition v" VERSION BUILD_KIND " (" BUIL
 
 typedef struct { char pad[45]; char msg[3075]; } notify_t;
 int sceKernelSendNotificationRequest(int, notify_t *, size_t, int);
-int sceKernelGetAppInfo(pid_t pid, void *info);
 
 static FILE *g_log;
 static long g_log_size;
@@ -98,19 +97,6 @@ void notify(const char *fmt, ...) {
 }
 
 /* ------------------------------------------------------------ game process */
-static int title_of(pid_t pid, char out[16]) {
-    uint8_t info[0x100]; size_t i, k;
-    memset(info, 0, sizeof info);
-    if (sceKernelGetAppInfo(pid, info)) return -1;
-    for (i = 0; i + 9 <= sizeof info; i++) {
-        for (k = 0; k < 9; k++) {
-            uint8_t c = info[i + k];
-            if (k < 4 ? (c < 'A' || c > 'Z') : (c < '0' || c > '9')) break;
-        }
-        if (k == 9) { memcpy(out, info + i, 9); out[9] = 0; return 0; }
-    }
-    return -1;
-}
 static struct timeval g_gta_start;   /* find_gta: the kernel's start time (ki_start, wall clock) of the game it found */
 char g_gta_title[16];       /* find_gta: its title ID (game_titles in game_build.h; identify_game checks the code) */
 static int is_gta(const struct kinfo_proc *ki, void *pid) {
@@ -196,9 +182,9 @@ int dropped_key(const char *k) {
 }
 
 /* game not running: wait for it (checked every 20 ms, as before, so Skip intro logos is in time), and keep the radio
-   player ready meanwhile. ready_told: the player of the game was told to start it */
-static pid_t wait_game(int *ready_told) {
-    player_home_begin(!*ready_told);
+   player ready meanwhile. ready_told: the player of the game was told to start it; after_game: one has just closed */
+static pid_t wait_game(int *ready_told, int after_game) {
+    player_home_begin(!*ready_told, after_game);
     for (;;) {
         pid_t pid = find_gta();
         if (pid > 0) return pid;
@@ -422,13 +408,14 @@ int main(void) {
     /* stays running until the console is turned off or rest mode ends the process: every GTA VI launch is
        patched again, and fov.txt is followed while the game runs */
     pid_t pid = find_gta();
-    int ready_told = pid > 0;
+    int ready_told = pid > 0, after_game = 0;
     if (pid > 0) gta_dated(1);
     for (;;) {
         if (pid < 0) {
-            pid = wait_game(&ready_told);
+            pid = wait_game(&ready_told, after_game);
             gta_dated(0);
         }
+        after_game = 1;
         uint64_t base;
         const struct game_core *core = identify_game(pid, &base);
         if (!core) {

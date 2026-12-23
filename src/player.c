@@ -4,6 +4,9 @@
    whole console on 2026-12-23, both at a moment when much else was going on. So the player is loaded once, on the home screen
    and at a quiet moment, stays for every start of GTA VI, and is told by messages which game to play for. load_player is the
    only place in Leonida that starts anything, and player_home the only one that calls it. */
+#include <errno.h>
+#include <fcntl.h>
+#include <poll.h>
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
@@ -19,9 +22,14 @@
 #include "vi_radio_elf.h"
 
 #define LOADER_PORT  9021
-#define QUIET_MS     5000                    /* no process on the console is younger, and as long since the game closed */
-#define QUIET_MOST   30000                   /* something keeps starting processes: go on after this long */
-#define GAME_MS      30000                   /* but never next to a game (any title) that started this shortly before */
+#define QUIET_MS     5000                    /* no process on the console is younger, and Leonida has run for as long */
+#define CLOSED_MS    20000                   /* so long after GTA VI or another game was last there */
+#define TELL_MS      60000                   /* the wait for such a moment is said after this long. It goes on: nothing is loaded in a busy one */
+/* A process called eboot.bin is a game or an app. The console's own (NPXS...) do not count, nor one without a title ID: that of a game
+   can be read. YouTube is what the jailbreak starts from and can stay open: it counts only until it is this old. All other apps count,
+   because they look like a game from here. */
+#define HOST_TITLE   "PPSA01650"
+#define HOST_MS      30000
 #define ANSWER_MS    15000                   /* the time a new player has to answer */
 #define STOP_MS      10000                   /* the time a player that was told to end has for it */
 
@@ -66,7 +74,7 @@ static void hello(void) {
 }
 
 /* ------------------------------------------------------------ the console's processes */
-static int is_player(const struct kinfo_proc *ki, void *arg) { (void)arg; return !strcmp(ki->ki_tdname, PLAYER_NAME); }
+static int is_player(const struct kinfo_proc *ki, void *arg) { (void)arg; return !strcmp(ki->ki_comm, PLAYER_NAME); }
 static int named(void) { return proc_each(is_player, NULL) == 1; }
 static int lock_held(void) {                 /* also by a player of 2.1.1 or before, or another mod's */
     int s = socket(AF_INET, SOCK_DGRAM, 0); if (s < 0) return 0;
@@ -74,29 +82,45 @@ static int lock_held(void) {                 /* also by a player of 2.1.1 or bef
     int held = bind(s, (struct sockaddr *)&a, sizeof a) != 0;
     close(s); return held;
 }
-struct ages { struct timeval now; int64_t any, game; };   /* the youngest process and the youngest game, in ms */
-static int is_younger(const struct kinfo_proc *ki, void *arg) {
-    struct ages *a = arg;
+struct ages { struct timeval now; int64_t any; int host; char game[16]; };   /* the youngest process in ms; YouTube has just
+                                                started; a game that runs, "" = none */
+static int look_at(const struct kinfo_proc *ki, void *arg) {
+    struct ages *a = arg; char title[16];
     int64_t age = (int64_t)(a->now.tv_sec - ki->ki_start.tv_sec) * 1000 + (a->now.tv_usec - ki->ki_start.tv_usec) / 1000;
-    if (!ki->ki_start.tv_sec || age < 0) return 0;         /* no start time, or the clock was set since */
-    if (age < a->any) a->any = age;
-    if (age < a->game && !strncmp(ki->ki_comm, "eboot.bin", 9)) a->game = age;
+    int known = ki->ki_start.tv_sec && age >= 0;           /* no start time, or the clock was set since */
+    if (known && age < a->any) a->any = age;
+    if (strncmp(ki->ki_comm, "eboot.bin", 9) || title_of(ki->ki_pid, title) || !strncmp(title, "NPXS", 4)) return 0;
+    if (strcmp(title, HOST_TITLE)) memcpy(a->game, title, 10);
+    else if (known && age < HOST_MS) a->host = 1;
     return 0;
 }
 
 /* ------------------------------------------------------------ the home screen */
 static struct {
-    int64_t since, next, loaded, stopped;    /* this stay: its begin, the next look, when the player was loaded, told to stop */
+    int64_t begin, next, loaded, stopped;    /* this stay: its begin, the next look, when the player was loaded, told to stop */
+    int64_t free_at, asked;                  /* no load before this; since when one is wanted and missing */
+    int answered;                            /* the loaded one did, so what it does later is no failed start */
     int first, done, failed;                 /* first: main.c tells the player of the game itself when all is ready */
 } g_home;
 
 static uint32_t fnv32(const unsigned char *b, unsigned n) { uint32_t h = 2166136261u; for (unsigned i = 0; i < n; i++) { h ^= b[i]; h *= 0x01000193u; } return h; }
+static int g_missed;                         /* the last game had no player: say when there is one */
+/* The loader is on this console, so it takes a connection at once or something is wrong with it. */
+static int loader_connect(int s) {
+    struct sockaddr_in a = local(LOADER_PORT);
+    int fl = fcntl(s, F_GETFL, 0), err = 0; socklen_t n = sizeof err;
+    if (fl < 0 || fcntl(s, F_SETFL, fl | O_NONBLOCK) < 0) return -1;
+    if (connect(s, (struct sockaddr *)&a, sizeof a)) {
+        struct pollfd p = { .fd = s, .events = POLLOUT };
+        if (errno != EINPROGRESS || poll(&p, 1, 500) != 1 || getsockopt(s, SOL_SOCKET, SO_ERROR, &err, &n) || err) return -1;
+    }
+    return fcntl(s, F_SETFL, fl) < 0 ? -1 : 0;
+}
 static int load_player(void) {
     int s = socket(AF_INET, SOCK_STREAM, 0);
-    struct sockaddr_in a = local(LOADER_PORT);
     struct timeval most = { .tv_sec = 2 };   /* a loader that hangs must not keep Leonida from seeing the game start */
     if (s >= 0) setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &most, sizeof most);
-    if (s < 0 || connect(s, (struct sockaddr *)&a, sizeof a)) {
+    if (s < 0 || loader_connect(s)) {
         lg("Radio player: the loader on 127.0.0.1:%d is not reachable, not started", LOADER_PORT);
         if (s >= 0) close(s);
         return -1;
@@ -131,23 +155,24 @@ static int setting_on(void) {
     fclose(f);
     return on;
 }
-void player_home_begin(int first) {
-    g_home.since = now_ms(); g_home.next = g_home.loaded = g_home.stopped = 0;
-    g_home.first = first; g_home.done = g_home.failed = 0;
+void player_home_begin(int first, int after_game) {
+    memset(&g_home, 0, sizeof g_home);
+    g_home.begin = now_ms(); g_home.free_at = g_home.begin + (after_game ? CLOSED_MS : QUIET_MS);
+    g_home.first = first;
     g_talk.heard = 0; g_talk.unanswered = 0;
 }
 static int done(void) { g_home.done = 1; return 1; }
-static int fail(const char *why) {
+static int fail(const char *what, const char *why) {   /* what: for the player of the game */
     if (!g_home.failed) {
         lg("Radio player: %s. Not tried again before the next game has closed", why);
-        notify("Custom radio will not play in the next GTA VI: its player did not start. If it happens again, restart the console.");
+        notify("Custom radio will not play in the next GTA VI: its player %s. If it happens again, restart the console.", what);
     }
     g_home.failed = 1;
     return done();
 }
 static void stop_player(const char *why) {
     if (g_home.stopped && now_ms() - g_home.stopped < STOP_MS) return;
-    g_home.stopped = now_ms(); g_home.loaded = 0;
+    g_home.stopped = now_ms(); g_home.loaded = 0; g_home.answered = 0;
     lg("Radio player: told to end: %s", why);
     player_cmd("stop");
 }
@@ -162,11 +187,13 @@ int player_home(void) {
         if (!want) { stop_player("Custom radio is off"); return done(); }
         if (!g_talk.ours) { stop_player("it is from another build of Leonida"); return g_home.done; }
         if (g_talk.in_game) player_cmd("detach");          /* Leonida was not there when its game closed */
-        if (!g_home.done) {
-            if (g_home.loaded) lg("Radio player: ready, %lld ms after it was sent to the loader", (long long)(now - g_home.loaded));
-            else lg("Radio player: still there from before, kept");
-            if (g_home.loaded && !g_home.first) notify("Custom radio is ready. Start GTA VI now.");
+        int new = g_home.loaded && !g_home.answered;
+        if (!g_home.done || g_home.failed) {
+            if (new) lg("Radio player: ready, %lld ms after it was sent to the loader", (long long)(now - g_home.loaded));
+            else lg("Radio player: still there, kept");
+            if (!g_home.first && (new || g_missed || g_home.failed)) notify("Custom radio is ready. Start GTA VI now.");
         }
+        g_home.answered = 1; g_home.failed = 0; g_home.asked = 0; g_missed = 0;
         return done();
     }
     hello();
@@ -175,8 +202,8 @@ int player_home(void) {
         if (!want || g_home.failed) return done();
         g_home.done = 0;
         if (ours) {                          /* it opens its port again when it hears nothing for a while (after rest mode) */
-            if (g_home.loaded ? now - g_home.loaded < ANSWER_MS : g_talk.unanswered <= 30) return 0;
-            return fail("it runs, but does not answer");
+            if (g_home.loaded && !g_home.answered ? now - g_home.loaded < ANSWER_MS : g_talk.unanswered <= 30) return 0;
+            return fail("does not answer", "it runs, but does not answer");
         }
         if (g_talk.unanswered <= 5 || (g_home.loaded && now - g_home.loaded < ANSWER_MS)) return 0;
         if (g_home.stopped && now - g_home.stopped >= STOP_MS) {
@@ -187,22 +214,33 @@ int player_home(void) {
         stop_player("it is from an older Leonida or another mod");
         return 0;
     }
+    if (!want) g_home.asked = 0;
     if (!want || g_home.failed) return done();
-    if (g_home.loaded) return now - g_home.loaded < ANSWER_MS ? 0 : fail("it was sent to the loader, but does not run");
-    struct ages a = { .any = INT64_MAX, .game = INT64_MAX };
-    g_home.done = 0;
+    if (g_home.loaded && g_home.answered) return fail("has ended", "it has ended");
+    if (g_home.loaded) return now - g_home.loaded < ANSWER_MS ? 0 : fail("did not start", "it was sent to the loader, but does not run");
+    if (!g_home.asked) { g_home.asked = now; g_home.done = 0; }
+    struct ages a = { .any = INT64_MAX };
     gettimeofday(&a.now, NULL);
-    if (now - g_home.since < QUIET_MS || proc_each(is_younger, &a) || a.game < GAME_MS) return 0;
-    if (a.any < QUIET_MS && now - g_home.since < QUIET_MOST) return 0;
-    lg("Radio player: started now: Custom radio is on, no player runs, no GTA VI for %lld ms, the youngest process is %lld ms old",
-       (long long)(now - g_home.since), (long long)(a.any == INT64_MAX ? -1 : a.any));
-    g_home.loaded = now;
-    return load_player() ? fail("the loader did not take it") : 0;
+    int blind = proc_each(look_at, &a) < 0;
+    if (a.game[0]) g_home.free_at = now + CLOSED_MS;       /* not while one runs, and not right after it */
+    if (blind || a.host || a.any < QUIET_MS || now < g_home.free_at) {
+        if (now - g_home.asked < TELL_MS || g_home.done) return g_home.done;
+        lg("Radio player: not started yet, no quiet moment for %d s: %s%s, the youngest process is %lld ms old", TELL_MS / 1000,
+           a.game[0] ? "open: " : "no game or app is open", a.game, (long long)a.any);
+        notify(a.game[0] ? "Custom radio waits until the game or app that is open is closed. Close it and wait for the message that Custom radio is ready."
+                         : "Custom radio waits for a quiet moment to start its player. There is a message when it is ready.");
+        g_home.first = 0;
+        return done();
+    }
+    lg("Radio player: started now: Custom radio is on, no player and no game runs, %lld s on the home screen, the youngest process is %lld ms old",
+       (long long)(now - g_home.begin) / 1000, (long long)(a.any == INT64_MAX ? -1 : a.any));
+    g_home.loaded = now; g_home.answered = 0;
+    return load_player() ? fail("did not start", "the loader did not take it") : 0;
 }
 
 /* ------------------------------------------------------------ in a game */
 static int g_with;                           /* who plays for this game (PLAYER_...) */
-int player_attach(pid_t pid, uint64_t state, uint64_t song, uint64_t clock) {
+static int attach(pid_t pid, uint64_t state, uint64_t song, uint64_t clock) {
     char msg[128], want[32], b[128];
     int64_t t = now_ms();
     g_with = PLAYER_NONE;
@@ -229,6 +267,11 @@ int player_attach(pid_t pid, uint64_t state, uint64_t song, uint64_t clock) {
     g_talk.unanswered = 0;
     return g_with;
 }
+int player_attach(pid_t pid, uint64_t state, uint64_t song, uint64_t clock) {
+    int who = attach(pid, state, song, clock);
+    g_missed = who == PLAYER_NONE;
+    return who;
+}
 int player_gone(void) {
     static int64_t next;
     if (g_with != PLAYER_OURS || now_ms() < next) return 0;
@@ -236,7 +279,7 @@ int player_gone(void) {
     hear();
     if (g_talk.unanswered < 3) { hello(); return 0; }      /* it may be reading a slow USB drive */
     if (named() || lock_held()) { hello(); return 0; }
-    g_with = PLAYER_NONE;
+    g_with = PLAYER_NONE; g_missed = 1;
     lg("Radio player: it has ended. Not started again while GTA VI runs");
     return 1;
 }
