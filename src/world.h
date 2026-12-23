@@ -77,13 +77,14 @@ static const char *wf_why(const struct wf_state *s) {
 
 /* What the world options have in the game, for the CHECK lines; once a second, read only. A state of normal play (a script's
    weather, a load, a search) is told as such, and is WRONG only when it lasts. */
-static void season_check(void) {
+static void season_check(int runs) {
     const struct wf_sample *w = &g_wf.prev;
     int late = check_late(&g_wc_late.season_none, wfr_get() == 1 && !g_wf.have, 60);
     if (!g_wf.have) { check_value("Weather fix", late ? CHECK_WRONG : CHECK_WAITS, "no clock, story and season read yet"); return; }
     const char *story = w->step < WF_STEPS ? wf_story[w->step].name : "unknown", *why = wf_why(&g_wf);
     int right = w->step >= WF_STEPS || w->cycle_name == wf_story[w->step].cycle;
-    late = check_late(&g_wc_late.season, !right && !why, 10);  /* wf_tick looks every 3 s: a season just put right shows then */
+    if (right || why || runs) check_late(&g_wc_late.season, !right && !why, 10);   /* wf_tick looks every 3 s: a season just put right shows then */
+    late = g_wc_late.season > 10;
     if (!right && !why && !late) why = "put right in a moment";
     check_value("Weather fix", right ? CHECK_OK : why ? CHECK_WAITS : CHECK_WRONG, "season %u/%u %08x, story %s, day offset %d, pin %d%s%s",
                 w->active.set, w->active.cycle, w->cycle_name, story, w->offset, w->pin, why ? ", not the story's season: " : "", why ? why : "");
@@ -98,10 +99,13 @@ static void rain_check(void) {
         n++;
         held += !phys_rw(g_rf_undo[i].at, &p, 8, 0) && p == g_rf_undo[i].ours;
     }
-    late = check_late(&g_wc_late.rain, held != n, 20);         /* a load puts the game's values back, rain_tick ours within 10 s */
-    if (!n) check_value("Rain fix", CHECK_OK, "no weather type had to be changed by this run");
-    else check_value("Rain fix", held == n ? CHECK_OK : late ? CHECK_WRONG : CHECK_WAITS, "%u of the %u weather types this run changed hold our cloud%s",
-                     held, n, held == n || late ? "" : ", the rest is written again in a moment");
+    int ok = held == n && !g_rf_left;
+    late = check_late(&g_wc_late.rain, !ok, 20);               /* a load puts the game's values back, rain_tick ours within 10 s */
+    char left[48] = "";
+    if (g_rf_left) snprintf(left, sizeof left, ", %d could not be read or written", g_rf_left);
+    if (!n && ok) check_value("Rain fix", CHECK_OK, "no weather type had to be changed by this run");
+    else check_value("Rain fix", ok ? CHECK_OK : late ? CHECK_WRONG : CHECK_WAITS, "%u of the %u weather types this run changed hold our cloud%s%s",
+                     held, n, left, ok || late ? "" : ", the rest is written again in a moment");
 }
 static void water_check(void) {
     if (g_ws_done) check_value("Water sun fix", CHECK_OK, "%d shader place(s), search %d", g_ws_n, g_ws_tries);
@@ -109,28 +113,31 @@ static void water_check(void) {
     else if (g_ws_tries < WS_TELL) check_value("Water sun fix", CHECK_WAITS, "searching for the water shaders, %d search(es) done", g_ws_tries);
     else check_value("Water sun fix", CHECK_WRONG, "the water shaders it knows are not in this game, %d searches", g_ws_tries);
 }
-static void weather_check(void) {
+static void weather_check(int runs) {
     struct wr_box b;
-    struct wf_clock c;
     int32_t pin = -1;
     uint32_t used = g_wr_row.used;
     if (used >= 18 || phys_rw(g_base + WF_PINNED, &pin, 4, 0)) return;
     if (!used) { check_value("Weather", CHECK_OK, "%s, pin %d", WR_NAME[0], pin); return; }
-    if (wr_box_read(&b) || phys_rw(g_base + WF_CLOCK, &c, sizeof c, 0)) return;
+    if (wr_box_read(&b)) return;
     int in = pin >= 0 && pin == (int)b.owned - 1 && !b.req;
-    int64_t clock = wf_seconds(&c);
-    int runs = clock != g_wc_late.clock;                       /* in the pause menu the game takes no request: that time does not count */
-    g_wc_late.clock = clock;
     if (in || g_wr_busy || runs) check_late(&g_wc_late.weather, !in && !g_wr_busy, 10);
     int late = g_wc_late.weather > 10;
     check_value("Weather", g_wr_busy ? CHECK_WAITS : in ? CHECK_OK : late ? CHECK_WRONG : CHECK_WAITS, "%s, pin %d%s", WR_NAME[used], pin,
                 g_wr_busy ? ", the game sets its own now" : in ? "" : b.req ? ", asked, the game has not taken it yet" : ", not in yet");
 }
 static void world_check(void) {
-    season_check();
+    struct wf_clock c;
+    int runs = 0;                      /* the game's clock: in the pause menu nothing is taken or put right, that time does not count */
+    if (!phys_rw(g_base + WF_CLOCK, &c, sizeof c, 0)) {
+        int64_t clock = wf_seconds(&c);
+        runs = clock != g_wc_late.clock;
+        g_wc_late.clock = clock;
+    }
+    season_check(runs);
     rain_check();
     water_check();
-    weather_check();
+    weather_check(runs);
     if (g_wr_row.used != g_wc_row[0] && g_wr_row.used < 18) check_row("Weather", WR_NAME[g_wc_row[0] = g_wr_row.used]);
     if (g_td_row.used != g_wc_row[1]) {
         char b[12];

@@ -178,7 +178,9 @@ int main(void) {
     FRESH(); put(mm, 1); put(mr, 1); g_on[mm] = 0; check_all();                /* Menu Music on Radio: the lines of Off are in too */
     assert(NO_FAULT() && has("CHECK Menu music off: in for Menu music radio, 2/2 ours, ok") && has("CHECK Menu music radio: wanted on, 5/5 ours, ok"));
     logged[0] = 0; line_put(&gMM[0], 0); check_all(); assert(has("CHECK Menu music off: WRONG, 1 the game's"));   /* half of them is a fault */
-    logged[0] = 0; line_put(&gMM[0], 1); put(mr, 0); check_all(); assert(has("CHECK Menu music off: wanted off, WRONG: 2 of 2"));
+    logged[0] = 0; line_put(&gMM[1], 0); check_all(); assert(has("CHECK Menu music off: WRONG, 2 the game's"));   /* and all of them */
+    logged[0] = 0; line_put(&gMR[0], 0); check_all(); assert(!has("CHECK Menu music off") && has("CHECK Menu music radio: WRONG"));   /* the radio's code is not in: its own fault */
+    logged[0] = 0; line_put(&gMR[0], 1); line_put(&gMM[1], 1); line_put(&gMM[0], 1); put(mr, 0); check_all(); assert(has("CHECK Menu music off: wanted off, WRONG: 2 of 2"));
     static const char *const TWO[4][2] = { { "60 FPS", "40 FPS" }, { "1080p", "720p" }, { "Ultrawide 21:9", "Ultrawide 32:9" },
                                            { "PS5 preset on PS5 Pro with PSSR", "PS5 preset on PS5 Pro with TAA" } };
     for (int i = 0; i < 4; i++) {                              /* both choices of one row on in settings.txt: the first is in the game */

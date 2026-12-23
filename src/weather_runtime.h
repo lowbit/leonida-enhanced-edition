@@ -224,10 +224,11 @@ _Static_assert(sizeof(struct rf_type) == 0x38 && offsetof(struct rf_type, cloud)
 static struct rf_key g_rf_key;
 static int64_t g_rf_at, g_rf_review;
 static int g_rf_reported;
+static int g_rf_left;           /* types the last plan could not read or write, for the log */
 static struct rf_type g_rf_seen[RF_MAXT];
 static void rf_reset(void) {
     memset(&g_rf_key, 0, sizeof g_rf_key);
-    g_rf_at = g_rf_review = g_rf_reported = 0;
+    g_rf_at = g_rf_review = g_rf_reported = g_rf_left = 0;
 }
 /* The cloud pointers rain_tick changed in this game, with what they held before, so that the LEONIDA row can switch
    Rain Fix off live (rf_undo). Cleared at each game start (game_loop). */
@@ -394,9 +395,10 @@ static void rain_tick(void) {
            k.nt, k.nc, k.count, k.redirects, rr, ro, planned, changed, missing, failed,
            WEATHER_OBSERVE ? " (observe only)" : "");
     g_rf_reported = 3;
+    g_rf_left = missing + failed;
     memcpy(g_rf_seen, t, len);
     /* A save can refill the same arrays. Also revisit incomplete and empty
        plans, even when the table pointers and counts have not changed. */
-    g_rf_review = now_ms() + ((missing || failed) ? 15000 : 60000);
+    g_rf_review = now_ms() + (g_rf_left ? 15000 : 60000);
 }
 #endif

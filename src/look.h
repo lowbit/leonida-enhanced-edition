@@ -223,10 +223,9 @@ static const char *left_out_why(const struct pgroup *g, int whole, int in_block)
     const struct check_note *c = check_find(g->name, 0);
     return c ? c->left : NULL;
 }
-static int vignette_xml(const struct pline *l) {               /* No Vignette the way a patch tool's XML does it */
-    uint8_t cur[16];
-    if (l != g3) return 0;
-    for (int k = 0; k < N_LINES(g3_xml); k++) if (line_look(g_base, g3_xml, &g3_xml[k], cur) != L_OURS) return 0;
+static int all_ours(const struct pline *l, int n) {
+    static uint8_t cur[2048];
+    for (int k = 0; k < n; k++) if (line_look(g_base, l, &l[k], cur) != L_OURS) return 0;
     return 1;
 }
 /* A CHECK reads about 300 places and writes up to 50 lines, 70 to 150 ms on the console. So it runs in slices in game_loop's
@@ -262,9 +261,13 @@ static void ck_say(void) {             /* all lines of an option are read */
     const struct pgroup *g = &GROUPS[i];
     const char *why = ck_wanted(i) ? left_out_why(g, ours == g->n, g_ck.in_block) : NULL;
     if (why) { lg("CHECK %s: wanted on, left out (%s)", g->name, why); return; }
-    if (ck_wanted(i) && (g_on[i] || game != g->n)) {
+    /* the lines of Menu Music Off for its Radio: all the game's is right only while the radio's own code is not in */
+    if (ck_wanted(i) && (g_on[i] || game != g->n || all_ours(ROW_LINES(gMR)))) {
         const char *by = g_on[i] ? "wanted on" : "in for Menu music radio";
-        if (ours != g->n && vignette_xml(g->l)) { lg("CHECK %s: wanted on, in as another tool's patch, ok", g->name); return; }
+        if (ours != g->n && g->l == g3 && all_ours(ROW_LINES(g3_xml))) {   /* No Vignette the way a patch tool's XML does it */
+            lg("CHECK %s: wanted on, in as another tool's patch, ok", g->name);
+            return;
+        }
         lg("CHECK %s: %s, %d/%d ours%s", g->name, by, ours, g->n, ours == g->n ? ", ok" : "");
         if (ours != g->n) lg("CHECK %s: WRONG, %d the game's, %d neither, first at rva %x%s", g->name, game, other, g_ck.at,
                              g_ck.in_block && !g_own ? " (its memory block could not be made)" : "");

@@ -58,7 +58,10 @@ static int is(const char *name, int verdict, const char *text) {
     fprintf(stderr, "%s: %d \"%s\", not %d \"%s\"\n", name, c ? c->ok : -1, c ? c->text : "", verdict, text);
     return 0;
 }
-static void looks(int n) { while (n--) world_check(); }
+static struct wf_clock clock_now = {0,17,7,2019,16,0,0,0};
+static void tick(void) { clock_now.minute = (clock_now.minute + 1) % 60; memcpy(image + WF_CLOCK, &clock_now, sizeof clock_now); }
+static void looks(int n) { while (n--) { tick(); world_check(); } }
+static void paused(int n) { while (n--) world_check(); }                       /* the game's clock stands still */
 
 static void season(void) {
     struct wf_sample *w = &g_wf.prev;
@@ -70,7 +73,9 @@ static void season(void) {
                            .set_name = wf_story[0].set, .cycle_name = wf_story[0].cycle };
 #define AGAIN() (world_new_game(), wf_decide(&g_wf, &s, 0))
     AGAIN(); assert(is("Weather fix", CHECK_WAITS, "not the story's season: waits for one minute of game time after a load"));
-    w->clock.minute = 30; assert(is("Weather fix", CHECK_WAITS, "put right in a moment")); looks(10);
+    w->clock.minute = 30; assert(is("Weather fix", CHECK_WAITS, "put right in a moment"));
+    paused(500); assert(is("Weather fix", CHECK_WAITS, "put right in a moment"));   /* paused before the correction */
+    looks(11);
     assert(is("Weather fix", CHECK_WRONG, "day offset 0, pin -1"));            /* long after the load and nothing explains it */
     static const struct { int32_t pin, target, hold; const char *why; } HELD[] = {
         { 24, -1, 0, "a script holds the weather" }, { -1, 27, 0, "a script is changing the weather" }, { -1, -1, 99, "holds the weather for a while" } };
@@ -88,7 +93,7 @@ static void season(void) {
     s.clock.minute = 2; wf_decide(&g_wf, &s, 0); looks(500); assert(is("Weather fix", CHECK_WAITS, "the game changed it itself after the load"));
     AGAIN(); s.clock.minute = 4; assert(wf_decide(&g_wf, &s, 0) == WF_SEASON); wf_applied(&g_wf, WF_SEASON);
     assert(is("Weather fix", CHECK_WAITS, "put right in a moment"));           /* just written, not sampled again yet */
-    looks(10); assert(is("Weather fix", CHECK_WRONG, "story Summer"));         /* the game did not take it */
+    looks(11); assert(is("Weather fix", CHECK_WRONG, "story Summer"));         /* the game did not take it */
     s.step = WF_STEPS; AGAIN(); assert(is("Weather fix", CHECK_OK, "story unknown"));
 }
 static void rain(void) {
@@ -100,6 +105,13 @@ static void rain(void) {
     for (int i = 0; i < 24; i++) { uint64_t at = 0x1000 + (uint64_t)i * 0x38 + 0x28; memcpy(table + (at - 0x1000), &ours, 8); rf_undo_note(at, 1, ours); }
     assert(is("Rain fix", CHECK_OK, "24 of the 24"));
     memset(table, 0, 0x38 * 4); assert(is("Rain fix", CHECK_WAITS, "20 of the 24")); looks(20); assert(is("Rain fix", CHECK_WRONG, "20 of the 24"));
+    g_wc_late.rain = 0; memset(table, 0, sizeof table); g_rf_nundo = 0; g_rf_left = 24;   /* none of its writes worked */
+    assert(is("Rain fix", CHECK_WAITS, "0 of the 0 weather types this run changed hold our cloud, 24 could not be read or written, the rest is written again"));
+    looks(20); assert(is("Rain fix", CHECK_WRONG, "24 could not be read or written"));
+    g_rf_left = 0; assert(is("Rain fix", CHECK_OK, "no weather type"));
+    rf_undo_note(0x1028, 1, ours); g_rf_left = 1; memcpy(table + 0x28, &ours, 8);   /* only some */
+    assert(is("Rain fix", CHECK_WAITS, "1 of the 1 weather types this run changed hold our cloud, 1 could not"));
+    g_rf_left = 0; assert(is("Rain fix", CHECK_OK, "1 of the 1"));
     g_rf_key.types = 0x3000; assert(is("Rain fix", CHECK_OK, "no weather type"));   /* the game has new tables, the old places say nothing */
 }
 static void water(void) {
@@ -114,16 +126,15 @@ static void water(void) {
 }
 static void weather(void) {
     struct wr_box b = { .req = 1, .type = 43 };
-    struct wf_clock c = {0,17,7,2019,16,0,0,0};
     world_new_game(); word(WF_PINNED, -1); assert(is("Weather", CHECK_OK, "the game's weather, pin -1"));
     g_wr_row.used = 13;                                        /* picked in the pause menu: the game's clock stands still */
-    memcpy(image + WR_BOX, &b, sizeof b); memcpy(image + WF_CLOCK, &c, sizeof c);
-    looks(500); assert(is("Weather", CHECK_WAITS, "Thunderstorm, pin -1, asked, the game has not taken it yet"));
-    for (int i = 0; i < 12; i++) { c.minute++; memcpy(image + WF_CLOCK, &c, sizeof c); world_check(); }
+    memcpy(image + WR_BOX, &b, sizeof b);
+    paused(500); assert(is("Weather", CHECK_WAITS, "Thunderstorm, pin -1, asked, the game has not taken it yet"));
+    looks(12);
     assert(is("Weather", CHECK_WRONG, "has not taken it"));    /* it runs and does not take it */
     b.req = 0; b.owned = 44; memcpy(image + WR_BOX, &b, sizeof b); word(WF_PINNED, 43); assert(is("Weather", CHECK_OK, "Thunderstorm, pin 43"));
     word(WF_PINNED, 24); g_wr_busy = 1;
-    for (int i = 0; i < 40; i++) { c.minute++; memcpy(image + WF_CLOCK, &c, sizeof c); world_check(); }
+    looks(40);
     assert(is("Weather", CHECK_WAITS, "the game sets its own now"));
     word(WF_PINNED, -1); g_wr_busy = 0; assert(is("Weather", CHECK_WAITS, "not in yet"));   /* the script let go: back in 3 s */
 }
