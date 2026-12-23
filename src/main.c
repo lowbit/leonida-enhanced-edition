@@ -190,7 +190,7 @@ static pid_t wait_game(int *ready_told, int after_game) {
         pid_t pid = find_gta();
         if (pid > 0) { update_away(); return pid; }
         int settled = player_home(update_asking());      /* one thing at a time: no player is loaded while the question is under way, */
-        if (settled && !*ready_told) { notify("ready. Start GTA VI now."); *ready_told = 1; }
+        if (settled && !*ready_told) { if (settled == 1) notify("ready. Start GTA VI now."); *ready_told = 1; }
         update_home(!settled);                           /* and no question while the player is being started */
         usleep(20000);
     }

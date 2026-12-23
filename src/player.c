@@ -142,6 +142,21 @@ void player_home_begin(int first, int after_game) {
     g_talk.heard = 0; g_talk.unanswered = 0;
 }
 static int done(void) { g_home.done = 1; return 1; }
+/* The name of a PS5 game or app, from the file the home screen shows it with; its title ID when that is not to be had. The names of the
+   other languages are in there too: the one behind "en-US" is taken, else the first. */
+static void name_of(const char *title, char *out, size_t sz) {
+    char path[64], b[16384]; const char *p, *e; size_t n;
+    snprintf(out, sz, "%s", title);
+    snprintf(path, sizeof path, "/user/appmeta/%s/param.json", title);
+    FILE *f = fopen(path, "r");
+    if (!f) return;
+    n = fread(b, 1, sizeof b - 1, f); b[n] = 0;
+    fclose(f);
+    if (!(p = strstr(b, "\"en-US\""))) p = b;
+    if (!(p = strstr(p, "\"titleName\"")) || !(p = strchr(p + 11, ':')) || !(p = strchr(p, '"')) || !(e = strchr(++p, '"'))) return;
+    n = (size_t)(e - p);
+    if (n && n < sz && !memchr(p, '\\', n) && !memchr(p, '\n', n)) snprintf(out, sz, "%.*s", (int)n, p);
+}
 static int fail(const char *what, const char *why) {   /* what: for the player of the game */
     if (!g_home.failed) {
         lg("Radio player: %s. Not tried again before the next game has closed", why);
@@ -205,10 +220,13 @@ int player_home(int busy) {
         if (now - g_home.asked < TELL_MS || g_home.done) return g_home.done;
         lg("Radio player: not started yet, no quiet moment for %d s: %s%s, the youngest process is %lld ms old", TELL_MS / 1000,
            l.app[0] ? "open: " : "no game or app is open", l.app, (long long)l.youngest);
-        notify(l.app[0] ? "Custom radio waits until the game or app that is open is closed. Close it and wait for the message that Custom radio is ready."
-                         : "Custom radio waits for a quiet moment to start its player. There is a message when it is ready.");
-        g_home.first = 0;
-        return done();
+        char name[80];
+        if (l.app[0]) {
+            name_of(l.app, name, sizeof name);
+            notify("Custom radio waits until %s is closed. Close it and wait for the message that Custom radio is ready.", name);
+        } else notify("Custom radio waits for a quiet moment to start its player. There is a message when it is ready.");
+        g_home.first = 0; g_home.done = 1;
+        return 2;
     }
     lg("Radio player: started now: Custom radio is on, no player and no game runs, %lld s on the home screen, the youngest process is %lld ms old",
        (long long)(now - g_home.begin) / 1000, (long long)(l.youngest == INT64_MAX ? -1 : l.youngest));

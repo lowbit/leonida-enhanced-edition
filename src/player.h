@@ -15,7 +15,8 @@
 #define PLAYER_LOCK_PORT 9118                /* 127.0.0.1, UDP: held by the one player that runs */
 
 #pragma GCC visibility push(hidden)
-/* No GTA VI runs: player_home_begin once, then player_home again and again. It never waits. 1 = nothing left to do.
+/* No GTA VI runs: player_home_begin once, then player_home again and again. It never waits. 1 = nothing left to do,
+   2 = the same, and it has just told the player of the game to wait for the radio.
    busy: something else of ours is under way, so nothing is loaded now.
    first: the caller itself says when all is ready, else player_home says when the player is there again. after_game: GTA VI has just
    closed. */

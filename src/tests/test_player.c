@@ -108,8 +108,10 @@ static int f_stat(const char *p, struct stat *st) {
     if (strcmp(p, "/data/leonida-ee/settings.txt")) return -1;
     st->st_mtime = 5 + setting; st->st_size = 9; return 0;
 }
+static const char *param_json;                               /* of any title, NULL = not there */
 static FILE *f_fopen(const char *p, const char *m) {
-    (void)p; (void)m; FILE *f = fopen(g_cfg_path, "w+"); assert(f);
+    (void)m; if (strstr(p, "param.json")) return param_json ? fmemopen((void *)(uintptr_t)param_json, strlen(param_json), "r") : NULL;
+    FILE *f = fopen(g_cfg_path, "w+"); assert(f);
     fprintf(f, "# Custom radio=%d\nGore=1\n custom Radio \t= %d\nCustom radio volume=%d\n", !setting, setting, !setting); rewind(f); return f;
 }
 #define socket f_socket
@@ -144,12 +146,16 @@ static int told, with, attached_this, after_game;
 static void leonida_starts(void) {
     memset(&g_home, 0, sizeof g_home); if (g_talk.s >= 0) f_close(g_talk.s);
     memset(&g_talk, 0, sizeof g_talk); g_talk.s = -1; g_with = 0;
-    told = alive(gta.from, gta.to); with = after_game = 0;
+    told = alive(gta.from, gta.to); with = after_game = 0; last_note[0] = 0;
     LEONIDA_LOADED();
 }
 static void home(int64_t ms) {                               /* the game does not run: ms of waiting, or until it starts */
     player_home_begin(!told, after_game);
-    for (int64_t end = T + ms; T < end && !alive(gta.from, gta.to); T += 20) if (HOME_STEP()) told = 1;
+    for (int64_t end = T + ms; T < end && !alive(gta.from, gta.to); T += 20) {
+        int r = HOME_STEP();
+        if (r == 1 && !told) assert(!strstr(last_note, "waits"));   /* never "wait" and "ready" together */
+        if (r) told = 1;
+    }
 }
 static void game(int64_t ms, int on) {                       /* GTA VI starts now and runs so long */
     int l = loads; after_game = 1; GAME_STARTS(); gta.from = T; gta.to = T + ms; with = 0; attached_this = 0;
@@ -167,6 +173,15 @@ static void fresh(void) {
 }
 #define SAY(x) do { if (verbose) puts("-- " x); } while (0)
 
+static void names(void) {
+    static const struct { const char *json, *name; } N[] = { { NULL, "PPSA01317" }, { "", "PPSA01317" }, { "{\"titleName\"", "PPSA01317" },
+        { "{\"localizedParameters\": {\"defaultLanguage\": \"en-US\", \"de-DE\": {\"titleName\": \"Spiel\"}, \"en-US\": {\n \"titleName\": \"Gran Turismo\u2122 7\"}}}", "Spiel" },
+        { "{\"de-DE\": {\"titleName\":\"Spiel\"}, \"en-US\": {\n \"titleName\" : \"Gran Turismo\u2122 7\"}}", "Gran Turismo\u2122 7" },
+        { "{\"ja-JP\": {\"titleName\":\"Only this\"}}", "Only this" }, { "{\"titleName\":\"a \\\"b\\\"\"}", "PPSA01317" }, { "{\"titleName\":\"\"}", "PPSA01317" },
+        { "{\"titleName\":\"no end", "PPSA01317" }, { "{\"titleName\":\"0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890\"}", "PPSA01317" } };
+    for (size_t i = 0; i < sizeof N / sizeof *N; i++) { char b[80]; param_json = N[i].json; name_of("PPSA01317", b, sizeof b); assert(!strcmp(b, N[i].name)); }
+    param_json = NULL;
+}
 static void named_cases(void) {
     fresh(); SAY("three games, one load");
     home(20000); assert(loads == 1 && pl.kind == OURS && told && !last_note[0]);   /* main.c says it */
@@ -196,8 +211,12 @@ static void named_cases(void) {
     for (int64_t odd = 0; odd < 2; odd++) {
         fresh(); SAY("another game has been running: not before 20 s after its end"); other.from = T - 3600000 + odd; other.to = T + 90000; player_home_begin(1, 0); t0 = T;
         for (ready = 0; !loads; T += 20) { ready |= player_home(0); if (T == t0 + 80000) assert(ready && strstr(last_note, "Close it")); } assert(T - other.to >= 18900 && T - other.to < 23000);
-        home(10000); assert(pl.kind == OURS && strstr(last_note, "is ready"));
+        told = 1; home(10000); assert(pl.kind == OURS && strstr(last_note, "is ready"));
     }
+    fresh(); SAY("the message names the app, and main.c does not say ready with it"); other.from = T - 9000; other.to = T + 90000;
+    param_json = "{\"titleName\": \"Some Game\"}"; home(70000); param_json = NULL;
+    assert(told && !loads && !strcmp(last_note, "Custom radio waits until Some Game is closed. Close it and wait for the message that Custom radio is ready."));
+    home(60000); assert(loads == 1 && strstr(last_note, "is ready"));
     fresh(); SAY("off and on again: the wait is counted anew"); other.from = T - 9000; other.to = INT64_MAX; player_home_begin(1, 0); t0 = T;
     while (T < t0 + 200000) { setting = T < t0 + 40000 || T > t0 + 150000; player_home(0); T += 20; } assert(!loads && !last_note[0]);
     while (T < t0 + 215000) { player_home(0); T += 20; } assert(!loads && strstr(last_note, "Close it"));
@@ -281,7 +300,7 @@ static void random_days(int days) {
 int main(int argc, char **argv) {
     (void)argv; verbose = argc > 1;
     snprintf(g_cfg_path, sizeof g_cfg_path, "/tmp/test_player.%d", (int)getpid());
-    named_cases();
+    names(); named_cases();
     if (!verbose) random_days(3000);
     remove(g_cfg_path);
     return 0;
