@@ -44,6 +44,8 @@ own    | 0xE813000 | 0xE813800   | No clothing            |          | state (un
 own    | 0xE814000 | 0xE816000   | No clothing            |          | undress/link.ld .text
 own    | 0xE816000 | 0xE817000   | Coke Baggie            |          | baggie/link.ld .text
 own    | 0xE817000 | 0xE817200   | Coke Baggie            |          | state (baggie.c struct state)
+own    | 0xE819000 | 0xE81A000   | Coke Baggie picture    |          | bagpic/link.ld .text
+own    | 0xE81A000 | 0xE81A800   | Coke Baggie picture    |          | state (bagpic.c struct state)
 own    | 0xE818000 | 0xE8183D0   | Freecam                |          | pad and camera hooks
 own    | 0xE818400 | 0xE818600   | World rows             |          | weather and clock requests
 own    | 0xE818600 | 0xE818640   | World rows             |          | request state

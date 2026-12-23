@@ -146,12 +146,13 @@ def check_asm(folder, compiled=False):
             if body(header, "gNC") is not None:
                 check_linked(Path(tmp), header, link, "undress", "gNC", ("guard_entry", "pad_entry", "tick", "script_capture", "script_capture"))
             check_linked(Path(tmp), header, link, "baggie", "gBG", ("drain_entry", "tick", "health_entry"))
+            check_linked(Path(tmp), header, link, "bagpic", "gBP", ("draw_entry", "measure_entry", "wrap_entry"))
     print(f"assembly {Path(folder).name}: {checked + len(blobs)} outputs match embedded bytes")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--compiled", action="store_true", help="also compare the C parts (gyro, undress, baggie), which depend on the compiler")
+    parser.add_argument("--compiled", action="store_true", help="also compare the C parts (gyro, undress, baggie, bagpic), which depend on the compiler")
     parser.add_argument("folders", nargs="*", type=Path)
     args = parser.parse_args()
     for folder in args.folders or games():

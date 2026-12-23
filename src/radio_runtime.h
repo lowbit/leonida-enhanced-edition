@@ -1131,17 +1131,18 @@ static uint64_t ic_libkernel(const char *name) {
     return (uint64_t)f;
 }
 /* validator: image +0x10 == tex, tex vtable 0xA341D40, [[tex+0x60]] = grcTexture 128x128 */
-static uint64_t ic_check_tex(uint64_t img, uint64_t tex) {
+static uint64_t ic_check_tex_of(const char *who, uint64_t img, uint64_t tex) {
     uint64_t link = 0, vt = 0, p60 = 0, g = 0;
     if (!tex || rc_rd(img + 0x10, &link, 8) || link != tex || rc_rd(tex, &vt, 8) || vt != g_base + RI_TEX_VT ||
         rc_rd(tex + 0x60, &p60, 8) || !p60 || rc_rd(p60, &g, 8) || !tex_dims_ok(g, 1)) {
-        lg("Radio icon: texture check failed (image %llx link %llx tex %llx vt %llx grc %llx): The Vault icon stays",
+        lg("%s: texture check failed (image %llx link %llx tex %llx vt %llx grc %llx)", who,
            (unsigned long long)img, (unsigned long long)link, (unsigned long long)tex, (unsigned long long)(vt ? vt - g_base : 0),
            (unsigned long long)g);
         return 0;
     }
     return g;
 }
+static uint64_t ic_check_tex(uint64_t img, uint64_t tex) { return ic_check_tex_of("Radio icon", img, tex); }
 #define RI_OWN_ICON 1   /* own VI icon ON again, through the image hook (ip_tick, runs/iconfix/ICONFIX.md): the slot swap
                            (ic_follow) crashed when the game unloaded the wheel icons while playing (console 2026-12-03) */
 /* Folders in Custom (issues #131 / #149, design B): the player writes /data/leonida-ee/radio/folders.txt (N, then
@@ -1231,31 +1232,30 @@ static void ic_start(void) {
     lg("Radio icon: asking the game for a 128x128 image (site 0x%x -> 0x%x, texture manager %llx render thread %llx)", CAP_SITE, RI_ICONHOOK,
        (unsigned long long)tm, (unsigned long long)rt);
 }
-/* Step 2: the picture of the folder that plays into the game's image; 0 = done */
-static int ic_fill(uint64_t img) {
+/* Step 2: 128 rows of RGBA into an image the game made; 0 = done */
+static int ic_fill_with(const char *who, uint64_t img, const uint8_t *src) {
     struct { uint32_t w, h; uint64_t pitch, size, data; } d = {0};
     uint64_t dp = 0, link = 0;
-    if (!img || rc_rd(img + 0x38, &dp, 8) || !dp || rc_rd(dp, &d, sizeof d)) { lg("Radio icon: image %llx unreadable: The Vault icon stays", (unsigned long long)img); return -1; }
+    if (!img || rc_rd(img + 0x38, &dp, 8) || !dp || rc_rd(dp, &d, sizeof d)) { lg("%s: image %llx unreadable: not used", who, (unsigned long long)img); return -1; }
     if (d.w != 0x80 || d.h != 0x80 || d.pitch < 0x200 || d.pitch > 0x2000 || d.size < d.pitch * 128 || !d.data) {
-        lg("Radio icon: image %llx is %ux%u pitch %llu size %llu data %llx: not used", (unsigned long long)img, d.w, d.h,
+        lg("%s: image %llx is %ux%u pitch %llu size %llu data %llx: not used", who, (unsigned long long)img, d.w, d.h,
            (unsigned long long)d.pitch, (unsigned long long)d.size, (unsigned long long)d.data); return -1;
     }
-    if (rc_rd(img + 0x10, &link, 8) || link) { lg("Radio icon: image %llx already has a texture %llx: not used", (unsigned long long)img, (unsigned long long)link); return -1; }
+    if (rc_rd(img + 0x10, &link, 8) || link) { lg("%s: image %llx already has a texture %llx: not used", who, (unsigned long long)img, (unsigned long long)link); return -1; }
     int bgra = !access(RADIO_DIR "/icon-bgra.txt", F_OK);
     static uint8_t row[512];
-    const uint8_t *src = fic_pixels(g_fold);
-    g_ip_px = g_fold;
     for (int r = 0; r < 128; r++) {               /* pixels BEFORE the texture is made from them */
         memcpy(row, src + r * 512, 512);
         if (bgra) for (int x = 0; x < 512; x += 4) { uint8_t t = row[x]; row[x] = row[x + 2]; row[x + 2] = t; }
         /* phys_rw, not kernel_proc_copyin: when the last row crosses into a new page, copyin zeroed the heap header
            right after the buffer and the game's allocator crashed later (console 2026-12-09) */
-        if (phys_rw(d.data + (uint64_t)r * d.pitch, row, 512, 1)) { lg("Radio icon: pixel write failed at row %d", r); return -1; }
+        if (phys_rw(d.data + (uint64_t)r * d.pitch, row, 512, 1)) { lg("%s: pixel write failed at row %d", who, r); return -1; }
     }
-    lg("Radio icon: our 128x128 picture in image %llx (data %llx pitch %llu%s)", (unsigned long long)img,
+    lg("%s: our 128x128 picture in image %llx (data %llx pitch %llu%s)", who, (unsigned long long)img,
        (unsigned long long)d.data, (unsigned long long)d.pitch, bgra ? ", BGRA" : "");
     return 0;
 }
+static int ic_fill(uint64_t img) { g_ip_px = g_fold; return ic_fill_with("Radio icon", img, fic_pixels(g_fold)); }   /* the cover of the folder that plays */
 /* every 250 ms (ri_tick) from Custom's set-up on, whether or not the wheel was opened: the picture is made before the
    wheel asks for it (the wheel takes it when it opens, not while it is open) */
 static void ri_icon(void) {

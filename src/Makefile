@@ -29,7 +29,7 @@ SHARED_H := $(wildcard *.h radio/*.h)
 PLAYER := $(sort $(wildcard radio/player/*.[ch] radio/third_party/*)) radio/game_data.h player.h phys_mem.h proc_list.h
 
 # The build's number in the log: the first digits of the SHA-256 over everything it is built from here, the same in any checkout.
-BUILD_ID := $(shell { ls *.[ch] *.py caves.map Makefile; find game asm gyro hz120 icon port radio radioinject undress baggie -type f \
+BUILD_ID := $(shell { ls *.[ch] *.py caves.map Makefile; find game asm gyro hz120 icon port radio radioinject undress baggie bagpic -type f \
   -not -path '*/__pycache__/*'; find $(BEARSSL) -name '*.[ch]'; } | LC_ALL=C sort | xargs cat | sha256sum | cut -c1-12)
 
 # The player's own number: a running player with the same one is kept, another one is replaced on the home screen.
@@ -40,7 +40,7 @@ all: leonida-ee.elf
 leonida-ee.elf: obj/main.o obj/player.o obj/quiet.o obj/update_check.o $(BEARSSL_O) $(GAMES:%=obj/%/core.o) obj/checked
 	$(CC) $(CFLAGS) -o $@ $(filter %.o,$^)
 
-obj/checked: $(SHARED_H) $(wildcard *.c *.py port/*.py caves.map game/*/* game/*/asm/* asm/* hz120/* gyro/* undress/* baggie/* radioinject/*) $(RADIO_PARTS) obj/vi_radio_elf.h
+obj/checked: $(SHARED_H) $(wildcard *.c *.py port/*.py caves.map game/*/* game/*/asm/* asm/* hz120/* gyro/* undress/* baggie/* bagpic/* radioinject/*) $(RADIO_PARTS) obj/vi_radio_elf.h
 	python3 check_caves.py
 	python3 port/check_asm.py
 	python3 fnv.py --header obj/vi_radio_elf.h
@@ -78,10 +78,14 @@ obj/bearssl/%.o: $(BEARSSL)/src/%.c $(wildcard $(BEARSSL)/inc/*.h $(BEARSSL)/src
 
 obj/ri_icon.h: $(ICON) mk_icon_h.py
 	mkdir -p $(@D)
-	python3 mk_icon_h.py $(ICON) $@
+	python3 mk_icon_h.py $(ICON) $@ RI_ICON_RGBA
+
+obj/bagpic_rgba.h: bagpic/baggie.rgba mk_icon_h.py
+	mkdir -p $(@D)
+	python3 mk_icon_h.py $< $@ BAGPIC_RGBA
 
 define game_rules
-obj/$(1)/core.o: vipatch.c $(SHARED_H) $(wildcard game/$(1)/*.h) obj/ri_icon.h $(if $(filter $(1),$(RADIO_GAMES)),$(call radio_parts,$(1)))
+obj/$(1)/core.o: vipatch.c $(SHARED_H) $(wildcard game/$(1)/*.h) obj/ri_icon.h obj/bagpic_rgba.h $(if $(filter $(1),$(RADIO_GAMES)),$(call radio_parts,$(1)))
 	mkdir -p $$(@D)
 	$(CC) $(CFLAGS) -I. -Igame/$(1) -Iobj/$(1) -Iobj -c -o $$@ vipatch.c
 
