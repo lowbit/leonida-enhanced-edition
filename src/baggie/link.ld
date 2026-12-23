@@ -5,6 +5,7 @@ stamina_add = BG_STAMINA_ADD;  item_count = BG_ITEM_COUNT;   handle_of = BG_HAND
 set_health = BG_SET_HEALTH;  show_bar = BG_SHOW_BAR;       BAR_ON = BG_BAR_ON;          entity_of = BG_ENTITY_OF;
 PLAYER = PLAYER_PED;         UI_FLAGS = UI_TIME_FLAGS;     TIMER = BG_TIMER;
 DATABASE = BG_DATABASE;      DRAIN_BACK = BG_DRAIN_BACK;   EVENT_CHECK = BG_EVENT_CHECK;
+TYPES = BG_TYPES;            N_TYPES = BG_TYPES + 8;
 S = 0xE817000;
 ENTRY(tick)
 SECTIONS {

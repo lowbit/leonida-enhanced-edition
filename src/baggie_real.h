@@ -7,10 +7,10 @@
 #include "item_script.h"
 #define BG_WAY_FILE DIR_ "/baggie.txt"
 static const struct { const char *word, *what; uint32_t key; int script; } BG_WAYS[] = {
+    { "adrenaline", "the animation of Adrenaline",                           0x515B8AA4, 0 },   /* first: its use was seen to be reported, three times out of three */
     { "pills",      "the animation of pills",                                0x995F2F8D, 0 },
-    { "vape",       "the animation of a vape",                               0x731E643F, 0 },
-    { "adrenaline", "the animation of Adrenaline",                           0x515B8AA4, 0 },
     { "energy",     "the animation of an Energy Bar",                        0x208050A0, 0 },
+    { "vape",       "the animation of a vape",                               0x731E643F, 0 },   /* several draws: last */
     { "own",        "the baggie's own animation, through our code",          0x51A934CE, 0 },
     { "script",     "no animation, the item script gives the effect at once", 0,          1 },
     { "none",       "nothing changed",                                       0,          0 },
@@ -70,11 +70,13 @@ static void bg_real(const struct bg_state *s, const struct bg_state *was) {
     if (s->starts != was->starts) lg("Coke Baggie: start %u with the key %08x, the game says %s", s->starts, s->put, s->started ? "yes" : "no");
     if (!s->at) return;
     if (s->used && (s->used != was->used || s->at != was->at))
-        lg("Coke Baggie: the game reports the use, %u ms after it began: action %08x, %s in his hand, %u times so far", s->used_at - s->at, s->action, s->prop ? "something" : "nothing", s->used);
+        lg("Coke Baggie: the game reports the use, %u ms after it began: action %08x in %d draws, %s in his hand, %u times so far", s->used_at - s->at, s->action, s->draws, s->prop ? "something" : "nothing", s->used);
+    if (s->held && (s->held != was->held || s->at != was->at))
+        lg("Coke Baggie: the game reports the same use AGAIN, %u ms after it began: kept from the script, or the player pays twice", s->held_at - s->at);
     uint32_t since = s->frame - s->at;
     if ((int)s->at == g_br.closed || since < (s->used ? s->used_at - s->at + 5000 : 15000)) return;
     g_br.closed = (int)s->at;
-    lg("Coke Baggie: RESULT with \"%s\": use reported %u times (kinds %x), health %.1f to %.1f, drain factor %.3f to %.3f: %s", BG_WAYS[way].word, s->used, s->phases,
+    lg("Coke Baggie: RESULT with \"%s\": use reported %u times (%u more kept from the script, kinds %x), health %.1f to %.1f, drain factor %.3f to %.3f: %s", BG_WAYS[way].word, s->used, s->held, s->phases,
        s->hp_was, s->hp_low, s->before, s->factor_low, s->factor_low < s->before ? "THE BAGGIE'S OWN EFFECT" : "no effect");
 }
 #endif

@@ -7,7 +7,7 @@ enum { OTHER_PED = 2, DIED, HOLD_TICKS = 160000000 };            /* HOLD_TICKS: 
 static void began(void) {                                        /* a baggie is being used */
     struct trial *t = &S.t;
     t->at = TIMER ? TIMER : 1;
-    t->used = t->phases = 0;
+    t->used = t->phases = t->held = 0;
     t->hp = t->hp_low = t->was[1].hp;
     S.e.before = t->factor_low = t->was[1].factor;
 }
@@ -31,12 +31,22 @@ void answered(void *script_lock) {                               /* instead of t
     }
     unlock(script_lock);
 }
-void event(const u8 *ped, u32 phase, const u8 *info) {           /* the game tells its scripts something about an item's action: {prop, action, item, .., +18 1 = used} */
+static i32 draws(const u8 *action) {                             /* a cigarette is used in several draws, its script shares the effect out; pills in one */
+    u32 type = action ? AT(action, 0x48, u32) : 0;
+    for (u32 i = 0; TYPES && i < N_TYPES; i++) if (AT(TYPES, i * 0x48, u32) == type) return AT(TYPES, i * 0x48 + 0x24, i32);
+    return 0;
+}
+/* The game tells its scripts something about an item's action: {prop, action, item, .., +18 1 = used}. A mark in the animation reports the use; with nothing in
+ * his hand the action's end reports it once more (it notes the first report in the thing), and the script would take the price twice. It asks for the 1 and
+ * does nothing else without it, so a second report of a use of one draw goes on without it. */
+void event(const u8 *ped, u32 phase, u8 *info) {
     struct trial *t = &S.t;
     if (ped != PLAYER || AT(info, 0x10, u32) != BAGGIE) return;
     const u8 *action = AT(info, 8, const u8 *);
     t->phases |= 1u << (phase & 31);
     if (phase != 2 || AT(info, 0x18, u32) != 1) return;
+    t->draws = draws(action);
+    if (t->at && t->used && t->draws <= 1) { AT(info, 0x18, u32) = 0; t->held++; t->held_at = TIMER; return; }
     t->action = action ? AT(action, 8, u32) : 0;
     t->prop = AT(info, 0, u64) != 0;
     t->used_at = TIMER;

@@ -21,6 +21,9 @@ GAME void handle_of(u8 *ped, u64 handle[2], u32 kind);           /* the handle s
 GAME u8 *health_of(u32 ped), *factor_of(u32 ped);
 GAME u8 *PLAYER;                                                 /* the player's ped */
 GAME u32 TIMER, UI_FLAGS;                                        /* TIMER: game time in ms */
+#if BAGGIE_REAL
+GAME u8 *TYPES; GAME u16 N_TYPES;                                /* the types of the items' actions: 0x48 bytes each, +0 name, +0x24 how often one use is reported */
+#endif
 #ifndef CLOCK                                                    /* the host test has its own */
 #define CLOCK clock_ticks()
 static u64 clock_ticks(void) { u32 lo, hi; __asm__ volatile("rdtsc" : "=a"(lo), "=d"(hi)); return (u64)hi << 32 | lo; }
@@ -70,7 +73,8 @@ struct trial {                                                   /* of real.h */
     u32 at, used_at, used, phases, action, prop;                 /* +28 TIMER at the use and at its event; events with an effect; a bit for each kind of event; of the event: the action, 1 = a thing in his hand */
     float hp, hp_low, factor_low;                                /* +40 health before, the lowest since; the factor before is S.e.before */
     u32 was_at; struct vitals was[2];                            /* +4C both a second ago and two */
-    u32 what[0x18];                                              /* +60 the struct for the native */
+    i32 draws; u32 held, held_at, unused;                        /* +60 how often the game reports one use of this action; reports kept from the script, TIMER at the last */
+    u32 what[0x18];                                              /* +70 the struct for the native */
 };
 #endif
 struct state {
@@ -85,9 +89,9 @@ struct state {
 #endif
 };
 _Static_assert(__builtin_offsetof(struct state, n) == 0x10 && sizeof(struct notice) == 0x20 && sizeof(struct effect) == 0x68 &&
-               sizeof(struct state) == (BAGGIE_REAL ? 0x1D0 : 0x108), "../baggie.h struct bg_state reads this");
+               sizeof(struct state) == (BAGGIE_REAL ? 0x1E0 : 0x108), "../baggie.h struct bg_state reads this");
 #if BAGGIE_REAL
-_Static_assert(__builtin_offsetof(struct state, t) == 0x110 && __builtin_offsetof(struct state, t.what) == 0x170, "the same");
+_Static_assert(__builtin_offsetof(struct state, t) == 0x110 && __builtin_offsetof(struct state, t.what) == 0x180, "the same");
 #endif
 GAME struct state S;
 

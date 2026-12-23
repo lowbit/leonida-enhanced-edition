@@ -24,7 +24,7 @@ static int is_module(uint64_t base, int *found) {  /* counts the places in the c
     static uint8_t b[IS_STEP + IS_ALL - 1];
     uint64_t vt, code; uint32_t size;
     if (phys_rw(base, &vt, 8, 0) || vt != g_base + BG_SCRIPT_VT || phys_rw(base + 0xE8, &code, 8, 0) || phys_rw(base + 0xF8, &size, 4, 0)) return 0;
-    if (code < base || code - base > 0x1000 || size > 0x2000000) return 0;
+    if (code < base || code - base > 0x2000000 || size > 0x2000000) return 0;   /* the largest seen: code 0x21FD70 behind the head */
     for (uint32_t o = 0; o + IS_ALL <= size; o += IS_STEP) {
         uint32_t n = size - o < sizeof b ? size - o : (uint32_t)sizeof b;
         if (proc_cr3(g_pid) != g_cr3) return -1;   /* it closed meanwhile: never walk its freed page tables */
