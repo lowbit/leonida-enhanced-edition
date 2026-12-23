@@ -2,10 +2,8 @@
  * does nothing else. A workaround in parts that know nothing of each other, each to be replaced by the real thing alone:
  *   notice.h   the player used a baggie
  *   effect.h   gives what the item's data say, and takes it back
- *   action.h   the animation: only with BAGGIE_ACTION (../leonida.h), not proven
  * Hooks (stub.asm): the lock call of native IS_PED_DEAD_OR_DYING (tick: script thread), the stamina function (drain),
- * the lock call of the native that sets an entity's health (health_set: scripts);
- * with the animation also that of the native that starts an item's action (started).
+ * the lock call of the native that sets an entity's health (health_set: scripts).
  */
 typedef unsigned char u8; typedef unsigned short u16; typedef unsigned int u32; typedef unsigned long long u64;
 typedef int i32; typedef long long i64;
@@ -60,27 +58,16 @@ struct own {                                                     /* of effect.h:
     u32 asking;                                                  /* +44 the call is our own */
     float was, back, left;                                       /* +48 for the log: health before, points given back, health after */
 };
-#if BAGGIE_ACTION
-struct action {
-    u32 due, waits, asking;                                      /* +00 TIMER at which to ask; one waits; our own call is on its way */
-    u32 tag, since, runs;                                        /* +0C the item's; TIMER at the start; it runs */
-    u32 started, refused, by_game, ran, others;                  /* +18 .. +28 for the log; ran = ms so far; others = calls by scripts */
-    u32 last[24];                                                /* +2C what the last of them asked for */
-};
-#endif
 struct state {
-    u32 frames, frame, ped, unused;                              /* frame = TIMER at the last one */
+    u32 frames, frame, ped, owed_at;                             /* frame = TIMER at the last one; owed_at: of effect.h, when we last took a price */
     struct notice n;
     struct effect e;
     u8 *inventory;                                               /* of the ped at the last frame, 0 = none: the payload counts in it too */
     struct doubt d;
     struct own g;
-#if BAGGIE_ACTION
-    struct action a;
-#endif
 };
 _Static_assert(__builtin_offsetof(struct state, n) == 0x10 && sizeof(struct notice) == 0x20 && sizeof(struct effect) == 0x68 &&
-               sizeof(struct state) == (BAGGIE_ACTION ? 0x190 : 0x108), "../baggie.h struct bg_state reads this");
+               sizeof(struct state) == 0x108, "../baggie.h struct bg_state reads this");
 GAME struct state S;
 
 static const u8 *item_record(void) {                             /* the baggie in it, 0 = not there */
@@ -98,34 +85,21 @@ static u8 *health_points(u32 ped) { u8 *part = health_of(ped); return part ? AT(
 
 #include "notice.h"
 #include "effect.h"
-#if BAGGIE_ACTION
-#include "action.h"
-#else
-static void action_forget(void) {}
-static void action_wanted(void) {}
-static int action_due(void) { return 0; }
-static u32 action_step(u32 ped) { (void)ped; return 0; }
-static int action_busy(void) { return 0; }
-static void action_natives(const u64 ped[2]) { (void)ped; }
-#endif
 
 static u32 step(void) {                                          /* once a frame, script lock held; 1 = natives to call */
     u8 *ped = PLAYER;
     u32 id = ped ? AT(ped, 0x9C, u32) : 0;
     S.frames++;
-    if (id != S.ped) { effect_end(OTHER_PED); game_forget(); action_forget(); notice_forget(); S.d.before = -1; S.ped = id; }   /* a load, a respawn, the other character */
+    if (id != S.ped) { effect_end(OTHER_PED); game_forget(); notice_forget(); S.d.before = -1; S.ped = id; }   /* a load, a respawn, the other character */
     u8 *health = id ? health_points(id) : 0;
     if (!health) return 0;
-    if (AT(health, 0x50, float) < 1.0f) { effect_end(DIED); game_forget(); action_forget(); notice_forget(); S.d.before = -1; }
+    if (AT(health, 0x50, float) < 1.0f) { effect_end(DIED); game_forget(); notice_forget(); S.d.before = -1; }
     else {
         game_look(id);
-        if (noticed(id)) { effect_wanted(); action_wanted(); }
+        if (noticed(id)) effect_wanted();
     }
-    if ((effect_due() || action_due()) && !use_stands(id)) { S.d.back++; S.e.waits = 0; action_forget(); }
-    if (action_due() && !S.e.waits) action_forget();             /* the game gave the effect meanwhile */
-    u32 todo = action_step(id);
-    if (action_busy()) effect_later();                           /* the game may give the effect in the middle of it */
-    return effect_step(id, health) | todo;
+    if (effect_due() && !use_stands(id)) { S.d.back++; S.e.waits = 0; }
+    return effect_step(id, health);
 }
 void tick(void *script_lock) {                                   /* instead of the native's lock call */
     lock(script_lock);
@@ -136,6 +110,5 @@ void tick(void *script_lock) {                                   /* instead of t
     handle_of(PLAYER, ped, 2);
     unlock(script_lock);                                         /* natives take it themselves */
     effect_natives(ped);
-    action_natives(ped);
     lock(script_lock);
 }

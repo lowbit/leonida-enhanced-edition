@@ -1,8 +1,7 @@
 /* Part 2: effect_wanted(ped) = a baggie was used, effect_step(ped, health) every frame (1 = call effect_natives without the
- * script lock), effect_end(why),
- * effect_later() = not yet, begin the wait again. The numbers are those of the baggie's own effect records in the game's memory.
+ * script lock), effect_end(why). The numbers are those of the baggie's own effect records in the game's memory.
  *
- * It waits a second first, or until a second after the animation. When the game gives an effect itself in that time, or later while this one runs, this one stays
+ * It waits a second first. When the game gives an effect itself in that time, or later while this one runs, this one stays
  * out of the way (the game's own, below). The slower drain writes nothing into the game: drain() stands in the game's stamina function and makes a
  * loss smaller while the time runs. It is game time, so it stands still in a pause and ends by itself, also when tick() is
  * not called any more or the payload is gone. A slower drain the game had before
@@ -62,7 +61,6 @@ float drain(float points, u8 *stamina) {                         /* the game cha
     S.e.lost -= less;
     return less;
 }
-static void effect_later(void) { if (S.e.waits) S.e.due = TIMER + WAIT_MS; }
 static int effect_due(void) { return S.e.waits && (i32)(TIMER - S.e.due) >= 0; }
 static void effect_end(u32 why) {
     if (S.e.look) { S.e.look = 0; S.e.hp_after = S.e.stamina_after = -1; S.e.given++; }   /* another ped or dead now: not the effect's numbers */

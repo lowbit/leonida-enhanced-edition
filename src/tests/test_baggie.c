@@ -1,4 +1,4 @@
-/* The Coke Baggie workaround of Uncensored (test_baggie_anim.c: the build with the animation): the shipped game side (baggie/baggie.c) in a small model of the game, and what the
+/* The Coke Baggie workaround of Uncensored: the shipped game side (baggie/baggie.c) in a small model of the game, and what the
    payload (baggie.h) reads from it and says. One frame() is one frame of play. */
 #include <assert.h>
 #include <stdarg.h>
@@ -9,9 +9,6 @@
 #include <sys/types.h>
 #include "pline.h"
 static unsigned long long cpu;
-#ifndef BAGGIE_ACTION
-#define BAGGIE_ACTION 0
-#endif
 #define CLOCK cpu
 #include "baggie/baggie.c"
 struct state S;
@@ -24,7 +21,7 @@ static struct { _Alignas(16) u8 ped[0x100]; u8 factor[0x40], stamina[0x80], part
 static u8 items[3 * 0x68];
 #define BAGGIES(i) AT(P[i].stack[1], 0x18, i64)                 /* between a stack of cigarettes and a baggie in another slot */
 static const u32 ID[PEDS] = { 0x60001, 0x60002, 0x460001 };
-static int locked, healths, bars, task;
+static int locked, healths, bars;
 static int who(u32 ped) { for (int i = 0; i < PEDS; i++) if (ID[i] == ped) return i; assert(!"a ped of the game"); return -1; }
 void lock(void *l) { (void)l; assert(!locked); locked = 1; }
 void unlock(void *l) { (void)l; assert(locked); locked = 0; }
@@ -64,18 +61,6 @@ void set_health(struct call *c) {
 }
 void show_bar(struct call *c) { lock(0); bars++; assert(c->args[0] == 1 && c->args[1] != BAR_ON); BAR_ON = (u8)c->args[1]; unlock(0); }
 
-#if BAGGIE_ACTION
-static int answer, asks; static u32 asked[32];
-void *held_item(u32 ped, u32 slot) { who(ped); assert(!slot && locked); return task ? &task : 0; }
-void start_action(struct call *c) {                             /* the game's native with our call in it */
-    static u32 other[32] = { 0x1234, 0, 5, 6 };
-    if (!c) { started(0, &(struct call){ (u64[]){ 1, 7, (u64)other }, 0, 0 }); unlock(0); return; }
-    started(0, c); assert(c->args[1] == 7); asks++; memcpy(asked, (void *)c->args[2], sizeof asked);
-    if (answer) { task = 1; c->ret[0] = 1; } else c->ret[0] = 0;
-    unlock(0);
-}
-#endif
-
 /* the records as read on the console (items.txt of 2026-12-23), between two other items */
 static u32 tags[4][2] = { { 0x278bd33c, 0x42d03bde }, { 0x51a934ce, 0xc76bc07d }, { 0x9a28520f, 0x42d03bde }, { 0xf7956f22, 0x42d03bde } };
 static u8 database[0x70];
@@ -109,11 +94,11 @@ static void game(void) {                                        /* a new game, J
         for (int k = 0; k < 3; k++) { P[i].stacks[k] = P[i].stack[k]; AT(P[i].stack[k], 0x18, i64) = 40; AT(P[i].stack[k], 0x38, u8 *) = items + 8 + (k ? 0x68 : 0); AT(P[i].stack[k], 0x40, u32) = k < 2 ? 0xDFB35A06 : 0xD140C7B7; }
         AT(P[i].health, 0x44, float) = 70; AT(P[i].health, 0x48, float) = HP(i) = 100 + 30; BAGGIES(i) = 3;
     }
-    data(); PLAYER = P[JASON].ped; UI_FLAGS = 0; BAR_ON = 0; TIMER = 5000; healths = bars = locked = task = blind = cut = 0;
+    data(); PLAYER = P[JASON].ped; UI_FLAGS = 0; BAR_ON = 0; TIMER = 5000; healths = bars = locked = blind = cut = 0;
     look_at_all(); seconds(2);
 }
 static void wheel_use(int i) { UI_FLAGS = 4; frames(20, 5); BAGGIES(i)--; frames(2, 5); UI_FLAGS = 0; frames(4, 20); }
-static void used(void) { wheel_use(JASON); seconds(1); frames(5, 20); }   /* and the second it waits; the animation, refused here, is asked for after 0.3 s */
+static void used(void) { wheel_use(JASON); seconds(1); frames(5, 20); }   /* and the second it waits */
 /* a use at which the game's script lets n baggies go: takes their prices and lowers the factor. order: the count, the prices and the factor one after the other,
    gap frames between them; as measured on 2026-12-23 but for the order, which is not known */
 static void game_use(int n, int order, int gap) {
@@ -152,7 +137,7 @@ static int live_write(const struct pline *l, int n, int on);
 #define N_LINES(l) (int)(sizeof l / sizeof l[0])
 #include "baggie.h"
 static int live_state(const struct pline *l, int n) { (void)n; (void)l; return state_now; }
-static int live_write(const struct pline *l, int n, int on) { assert(l[n - 1].n == 5 && !l->orig[l->n * 2] && l->orig[0] == '0' && n >= 3 + BAGGIE_ACTION && on && strstr(logged, "writing its code now")); writes++; if (write_fails) return -1; state_now = 1; return 0; }
+static int live_write(const struct pline *l, int n, int on) { assert(l[n - 1].n == 5 && !l->orig[l->n * 2] && l->orig[0] == '0' && n > 3 && on && strstr(logged, "writing its code now")); writes++; if (write_fails) return -1; state_now = 1; return 0; }
 static void look_at_all(void) { logged[0] = 0; g_pid++; state_now = 0; baggie_tick(); assert(state_now == 1); seconds(1); baggie_tick(); assert(strstr(logged, "the player owns 3, our code counts 3")); }
 static int said(const char *s) { logged[0] = 0; baggie_tick(); return strstr(logged, s) != NULL; }
 static int silent(void) { return !said("Coke") && !logged[0]; }
@@ -299,26 +284,6 @@ int main(void) {
     /* no player yet, a ped without a health part or a bag */
     memset(&S, 0, sizeof S); PLAYER = 0; seconds(1); assert(!S.n.uses && !S.ped);
     game(); AT(P[JASON].holder, 0x18, u8 *) = 0; seconds(2); assert(S.n.count == -1 && silent() && strstr(checked, "1 the number owned is not known now")); AT(P[JASON].part, 0x20, u8 *) = P[JASON].block;
-#if BAGGIE_ACTION
-    /* the animation: asked for once, by the item's own tag. The effect comes a second after it, with 10 s at most to wait for it */
-    answer = 1; game(); asks = 0; used(); assert(asks == 1 && asked[0] == 0x86C4F67D && !asked[1] && asked[2] == ~0u && asked[3] == 0x51a934ce && !asked[4] && !asked[31]);
-    assert(!S.a.by_game && !S.a.others && !S.e.given && !healths && said("animation started (tag 51a934ce)"));
-    seconds(3); assert(!S.e.given); task = 0; seconds(2); assert(S.e.given == 1 && HP(JASON) == 97 && said("animation over after 3") && asks == 1); baggie_tick(); assert(silent());
-    game(); used(); seconds(25); assert(said("animation STILL RUNNING after 200") && S.e.given == 1 && S.e.until - TIMER > 14000 && S.e.until - TIMER < 16000);
-    game(); used(); task = 0; seconds(2); wheel_use(JASON); seconds(9); assert(S.e.given == 1); seconds(4); assert(S.e.given == 2);   /* the next one waits as long */
-    /* it makes the script apply the baggie's own effect 7 s later: the player pays once */
-    game(); used(); seconds(6); HP(JASON) -= 25; FACTOR(JASON) = 0.5f; seconds(10); assert(HP(JASON) == 105 && !healths && !S.e.given && S.e.by_game == 1);
-    /* refused; without its tag; a death before it and in it */
-    game(); answer = 0; used(); assert(said("refused by the game")); seconds(1); assert(S.e.given == 1); answer = 1;
-    game(); asks = 0; AT(items + 0x68, 0x40, u16) = 1; used(); assert(!asks && S.e.given == 1); game(); wheel_use(JASON); HP(JASON) = 0; seconds(2); assert(!asks);
-    game(); used(); HP(JASON) = 0; seconds(2); HP(JASON) = 130; seconds(12); assert(!S.e.given && !healths);
-    /* scripts start other items, and one day the baggie: then ours stays out and the effect waits for that one */
-    game(); start_action(0); assert(said("started the action of item 00001234, asked with 1234 0 5 6 0") && !S.a.by_game);
-    game(); asks = 0; wheel_use(JASON); { u32 it[32] = { BAGGIE }; started(0, &(struct call){ (u64[]){ 1, 7, (u64)it }, 0, 0 }); unlock(0); } task = 1;
-    seconds(5); assert(!asks && !S.e.given && said("the baggie itself: ours stays out")); task = 0; seconds(2); assert(S.e.given == 1);
-    { struct call q = { 0, 0, 0x80000000 }; started(0, &q); unlock(0); }   /* only asked for its hash */
-    baggie_tick(); answer = 0;
-#endif
     /* the count: the log tells it before anything is used, and a count that is wrong is WRONG for the rest of the game */
     game(); BAGGIES(JASON)++; g_bg.rest = 0; baggie_tick(); assert(strstr(checked, "1 4 owned, 3 counted")); seconds(1); assert(said("the player owns 4, our code counts 4") && silent());
     game(); PLAYER = P[LUCIA].ped; BAGGIES(LUCIA) = 1; seconds(1); assert(said("the player owns 1, our code counts 1"));

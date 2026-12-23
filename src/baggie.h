@@ -4,27 +4,18 @@
 #define LEONIDA_BAGGIE_H
 #include "data_baggie.h"
 
-#if BAGGIE_ACTION
-#include "data_baggie_anim.h"
-#define BG_LINES gBGA, N_LINES(gBGA)
-#else
-#define BG_LINES gBG, N_LINES(gBG)
-#endif
 #define BG_S 0xE817000u
 struct bg_state {                                  /* baggie/baggie.c struct state */
-    uint32_t frames, frame, ped, unused;
-    uint64_t ticks; int32_t count; uint32_t wheel, wheel_at, uses, gone, unused2;
+    uint32_t frames, frame, ped, owed_at;
+    uint64_t ticks; int32_t count; uint32_t wheel, wheel_at, uses, gone, unused;
     uint32_t until, ms; float drain; uint32_t due, waits, bar, points, ask;
     uint32_t given, by_game, unread, ended, why;
     float before, by_game_to, after, refill, health, stamina, stamina_full, hp, hp_after, wanted, lost, stamina_after; uint32_t look;
     uint64_t inventory;
     int32_t count_before, count_after; uint32_t unseen, back;
     float own; uint32_t own_at, untold, use_at, owing; float paid[8]; uint32_t took_at, took, fresh, given_back, paying; float price_was, price_back, price_left;
-#if BAGGIE_ACTION
-    uint32_t action_due, action_waits, asking, tag, since, runs, started, refused, action_by_game, ran, others, last[24];
-#endif
 };
-_Static_assert(offsetof(struct bg_state, until) == 0x30 && offsetof(struct bg_state, given) == 0x50 && sizeof(struct bg_state) == (BAGGIE_ACTION ? 0x190 : 0x108), "baggie.c struct state");
+_Static_assert(offsetof(struct bg_state, until) == 0x30 && offsetof(struct bg_state, given) == 0x50 && sizeof(struct bg_state) == 0x108, "baggie.c struct state");
 static const char *const BG_WHY[] = { "?", "the time is up", "another character, a respawn or a loaded save", "the player died", "the game gives one itself" };
 static struct {                                    /* the game this belongs to; 1 = in, -1 = not possible (told); as last read */
     pid_t pid; int in; struct bg_state s;
@@ -87,19 +78,6 @@ static void bg_log(const struct bg_state *s, const struct bg_state *was) {
         lg("Coke Baggie: effect over (%s): stamina lost %.1f where the game took %.1f, drain factor in it %.3f; now the game's %.3f",
            BG_WHY[s->why < sizeof BG_WHY / sizeof BG_WHY[0] ? s->why : 0], s->lost, s->wanted, s->wanted > 0 ? s->lost / s->wanted : 1.0f, s->after);
 }
-#if BAGGIE_ACTION
-static void bg_action_log(const struct bg_state *s, const struct bg_state *was) {
-    char b[24 * 9 + 1]; int k = 0;
-    if (s->others != was->others) {
-        for (int i = 0; i < 24; i++) k += snprintf(b + k, sizeof b - (size_t)k, " %x", s->last[i]);
-        lg("Coke Baggie: the game's script started the action of item %08x%s, asked with%s", s->last[0], s->action_by_game != was->action_by_game ?
-           ", the baggie itself: ours stays out" : "", b);
-    }
-    if (s->refused != was->refused) lg("Coke Baggie: animation refused by the game (tag %08x)", s->tag);
-    if (s->started != was->started) lg("Coke Baggie: animation started (tag %08x)", s->tag);
-    if (!s->runs && (was->runs || s->started != was->started)) lg("Coke Baggie: animation %s after %u ms", s->ran > 20000 ? "STILL RUNNING" : "over", s->ran);
-}
-#endif
 static void bg_not(const char *why) {
     g_bg.in = -1;
     lg("Coke Baggie: its code is not in: %s. A used baggie does nothing", why);
@@ -115,9 +93,9 @@ static void baggie_tick(void) {
         return;
     }
     if (!g_bg.in) {
-        int was = live_state(BG_LINES);
+        int was = live_state(gBG, N_LINES(gBG));
         if (!was) lg_step("Coke Baggie: writing its code now");
-        if (was < 0 || (!was && live_write(BG_LINES, 1))) { bg_not(was < 0 ? "other code is in its place, another mod's or another Leonida build's" : "it could not be written"); return; }
+        if (was < 0 || (!was && live_write(gBG, N_LINES(gBG), 1))) { bg_not(was < 0 ? "other code is in its place, another mod's or another Leonida build's" : "it could not be written"); return; }
         g_bg.in = 1;
         lg_step(was ? "Coke Baggie: its code is still in" : "Coke Baggie: its code is in");
         if (was) phys_rw(g_base + BG_S, &g_bg.s, sizeof g_bg.s, 0);   /* told by the Leonida before this one */
@@ -136,9 +114,6 @@ static void baggie_tick(void) {
                     s.uses, s.given, s.by_game, s.gone, s.unseen, s.back, s.unread ? ", its records were missing or not as expected" : "");
     }
     bg_log(&s, &g_bg.s);
-#if BAGGIE_ACTION
-    bg_action_log(&s, &g_bg.s);
-#endif
     g_bg.s = s;
 }
 #endif

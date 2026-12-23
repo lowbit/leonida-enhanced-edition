@@ -6,11 +6,6 @@
 #include <sys/types.h>
 
 #define VERSION   "2.2.0-test7"
-/* 1 = also ask the game for the Coke Baggie's animation (baggie/action.h), a build of its own ("-anim" in the log). Not proven on
-   the console: without the animation's files the player may be left standing in it. 0 = nothing of it is in the file. */
-#ifndef BAGGIE_ACTION
-#define BAGGIE_ACTION 0
-#endif
 #define DIR_      "/data/leonida-ee"
 #define CFG       DIR_ "/settings.txt"
 #define ST_FILE   DIR_ "/store.txt"

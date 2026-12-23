@@ -17,11 +17,3 @@ drain_entry:
 health_entry:
     mov rsi, rbx
     jmp health_set
-%if BAGGIE_ACTION
-extern started
-global start_entry
-; instead of the lock call in the native that starts an item's action: rdi = the lock, r15 = how the script called it.
-start_entry:
-    mov rsi, r15
-    jmp started
-%endif
