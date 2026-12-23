@@ -261,6 +261,7 @@ int main(void) {
     game(); used(); seconds(5); UI_FLAGS = 4; frames(20, 5); takes(1); FACTOR(JASON) = 0.5f; frames(3, 5); assert(HP(JASON) == 98 && !S.g.owing && S.e.by_game == 1);
     /* what is no price: a cigarette's draws, a heal, a lot or a little lost by a script, another ped, long after the use */
     game(); used(); UI_FLAGS = 4; frames(3, 5); for (int i = 0; i < 9; i++) script(JASON, (int)HP(JASON) - 4); script(JASON, 100); script(JASON, 50); script(JASON, 40); assert(HP(JASON) == 40 && !S.g.took_at && S.e.until);
+    game(); used(); UI_FLAGS = 4; frames(3, 5); for (int less = 1; less < 60; less++) if (less < 31 || less > 34) { HP(JASON) = 98; script(JASON, 98 - less); assert(HP(JASON) == 98 - less && !S.g.took_at && S.g.owing == 1); }   /* a price is 32.5 */
     game(); used(); HP(LUCIA) = 130; { u64 a[7] = { ID[LUCIA], 9, 65 }; health_native(&(struct call){ a, 0, 0 }); } assert(HP(LUCIA) == 65 && HP(JASON) == 97 && !S.g.took_at);
     { u64 a[7] = { 0, 0, 65 }; health_set(0, &(struct call){ a, 0, 0 }); unlock(0); } assert(!S.g.took_at);
     game(); used(); seconds(3); HP(JASON) = 5; script(JASON, 1); assert(HP(JASON) == 1 && !S.g.took_at);
