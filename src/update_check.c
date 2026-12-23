@@ -32,9 +32,8 @@
 #define REPO     "/lowbit/leonida-enhanced-edition/releases/"
 #define REQUEST  "GET " REPO "latest HTTP/1.1\r\nHost: " HOST "\r\nUser-Agent: leonida-ee\r\nConnection: close\r\n\r\n"
 #define SETTING  "Update check"
-#ifndef HOME_MS                         /* the tests have shorter ones */
-#define HOME_MS  15000                  /* so long on the home screen without a game before it asks */
-#define LOOK_MS  1000                   /* how often it looks whether another game runs, and while it asks */
+#ifndef ASK_MS                          /* the tests have shorter ones */
+#define LOOK_MS  1000                   /* how often it looks what the console is doing, and while it asks */
 #define LOOK_ASK_MS 100
 #define ASK_MS   15000                  /* the whole request, but for the name server */
 #define NAME_US  3000000                /* the name server, per try */
@@ -239,7 +238,7 @@ static struct {
     enum { HOME, ASKING, OVER } step;
     int away;                           /* a game ran since the last call */
     int64_t since;                      /* ASKING: when it began */
-    int64_t next, free_at;              /* the next look at the console's games; no question before this */
+    int64_t next, free_at;              /* the next look at the console; no question before this */
     pthread_t thread;
 } g_up = { .away = 1 };                 /* the start of Leonida counts like the end of a game */
 
@@ -288,11 +287,11 @@ void update_home(int wait) {
     int64_t t = now_ms();
     if (g_up.step == OVER) return;
     if (g_up.step == ASKING && atomic_load(&g_ask.ended)) end();
-    if (g_up.away) { g_up.away = 0; g_up.free_at = t + HOME_MS; }
+    if (g_up.away) { g_up.away = 0; g_up.free_at = t + CLOSED_MS; }
     if (wait && g_up.free_at < t + QUIET_MS) g_up.free_at = t + QUIET_MS;
     if (t < g_up.next) return;
     g_up.next = t + (g_up.step == ASKING ? LOOK_ASK_MS : LOOK_MS);
-    struct look l;
-    if (console_look(&l) == APP_OPEN) { atomic_store(&g_ask.stop, 1); g_up.free_at = t + HOME_MS; }
-    else if (g_up.step == HOME && t >= g_up.free_at) begin();
+    struct look l; int is = console_look(&l);
+    if (is == APP_OPEN) { atomic_store(&g_ask.stop, 1); g_up.free_at = t + CLOSED_MS; }
+    else if (g_up.step == HOME && is == QUIET && t >= g_up.free_at) begin();     /* not next to the start of another payload either */
 }

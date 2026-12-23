@@ -78,8 +78,8 @@ int sceNetResolverStartNtoa(int r, const char *h, in_addr_t *a, int t, int n, in
     *a = htonl(INADDR_LOOPBACK); return net.name == FINE ? 0 : -1;
 }
 static void polled(void) { if (++net.polls == net.stop_after) atomic_store(&g_ask.stop, 1); }
-static int games, looks;
-int console_look(struct look *l) { (void)l; looks++; return games ? APP_OPEN : QUIET; }
+static int games, starts, looks;
+int console_look(struct look *l) { (void)l; looks++; return games ? APP_OPEN : starts ? BUSY : QUIET; }
 static char said[512], logged[512];
 void lg(const char *f, ...) { va_list a; va_start(a, f); vsnprintf(logged, sizeof logged, f, a); va_end(a); }
 void notify(const char *f, ...) { va_list a; va_start(a, f); vsnprintf(said, sizeof said, f, a); va_end(a); }
@@ -190,27 +190,29 @@ static void answered(const char *why, int a, int b, int c) {
     g_ask.why = why; g_ask.newest = (struct version){ { a, b, c }, 0 }; atomic_store(&g_ask.ended, 1);
 }
 static void sides(void) {
-    fresh(NULL); looks = 0; home(HOME_MS - 100); assert(!threads && looks <= HOME_MS / 1000 + 1); home(2000); assert(threads == 1 && thread == ask);   /* once, after its time */
+    fresh(NULL); looks = 0; home(CLOSED_MS - 100); assert(!threads && looks <= CLOSED_MS / 1000 + 1); home(2000); assert(threads == 1 && thread == ask);   /* once, after its time */
     home(60000); assert(threads == 1 && !said[0]);
     answered(NULL, 9, 8, 7); home(100);
     assert(!threads && !strcmp(said, "version 9.8.7 is out, you have " VERSION ". Get it on GitHub."));
     said[0] = 0; looks = 0; update_away(); home(100000); assert(!threads && !said[0] && !looks);              /* and never again */
-    fresh(NULL); home(20000); answered(NULL, 1, 0, 0); home(100); assert(!threads && !said[0] && strstr(logged, "nothing to do"));
-    fresh(NULL); home(20000); answered("no answer in time", 0, 0, 0); home(100000); assert(!threads && !said[0] && strstr(logged, "no answer in time"));
+    fresh(NULL); home(22000); answered(NULL, 1, 0, 0); home(100); assert(!threads && !said[0] && strstr(logged, "nothing to do"));
+    fresh(NULL); home(22000); answered("no answer in time", 0, 0, 0); home(100000); assert(!threads && !said[0] && strstr(logged, "no answer in time"));
     fresh("Update check=0\n"); home(100000); assert(!threads && !said[0] && strstr(logged, "off"));
     fresh(NULL); no_thread = 1; home(100000); no_thread = 0; assert(!threads && !said[0] && strstr(logged, "no thread"));
     /* GTA VI starts before the time is up, and while it asks */
-    fresh(NULL); home(10000); update_away(); ms += 3600000; home(HOME_MS - 100); assert(!threads); home(2000); assert(threads == 1);
+    fresh(NULL); starts = 1; home(100000); assert(!threads && !atomic_load(&g_ask.stop)); starts = 0; home(1000); assert(threads == 1);   /* a payload has just started */
+    starts = 1; home(5000); assert(!atomic_load(&g_ask.stop)); starts = 0;
+    fresh(NULL); home(10000); update_away(); ms += 3600000; home(CLOSED_MS - 100); assert(!threads); home(2000); assert(threads == 1);
     assert(!atomic_load(&g_ask.stop)); update_away(); assert(atomic_load(&g_ask.stop));
-    answered(STOPPED, 0, 0, 0); ms += 3600000; home(HOME_MS - 100); assert(!threads && !said[0]); home(2000); assert(threads == 1 && !atomic_load(&g_ask.stop));
+    answered(STOPPED, 0, 0, 0); ms += 3600000; home(CLOSED_MS - 100); assert(!threads && !said[0]); home(2000); assert(threads == 1 && !atomic_load(&g_ask.stop));
     /* the answer came just before the game: told back on the home screen */
     answered(NULL, 9, 8, 7); update_away(); ms += 3600000; home(100); assert(!threads && said[0]);
     /* the name server never answers: no second thread, whatever happens */
-    fresh(NULL); home(20000); update_away(); ms += 3600000; home(3600000); assert(threads == 1 && !said[0]);
+    fresh(NULL); home(22000); update_away(); ms += 3600000; home(3600000); assert(threads == 1 && !said[0]);
     /* another game: no question while it is open, and one under way ends within a moment */
-    fresh(NULL); games = 1; home(100000); assert(!threads); games = 0; home(HOME_MS - 1100); assert(!threads); home(3000); assert(threads == 1);
+    fresh(NULL); games = 1; home(100000); assert(!threads); games = 0; home(CLOSED_MS - 1100); assert(!threads); home(3000); assert(threads == 1);
     games = 1; home(200); assert(atomic_load(&g_ask.stop));
-    answered(STOPPED, 0, 0, 0); home(100000); assert(!threads); games = 0; home(HOME_MS + 2000); assert(threads == 1);
+    answered(STOPPED, 0, 0, 0); home(100000); assert(!threads); games = 0; home(CLOSED_MS + 2000); assert(threads == 1);
 }
 int main(void) {
     versions(); answers(); lines(); requests(); sides();

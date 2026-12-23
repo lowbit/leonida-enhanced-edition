@@ -1,7 +1,7 @@
 /* with: ../third_party/bearssl */
 /* The home screen as main.c's wait_game runs it: the radio player (player.c) and the update check (update_check.c) in one loop, on
    the console of test_player.c. No player is ever loaded while the question is under way, no question is begun within 5 s after a
-   load or while an app is open, and both still happen. The thread that asks is only a duration here. */
+   load, of the player or of any payload, nor while an app is open, and both still happen. The thread that asks is only a duration here. */
 #define HOME_STEP()      home_step()
 #define GAME_STARTS()    update_away()
 #define LEONIDA_LOADED() question_new()
@@ -13,11 +13,13 @@ void update_away(void);
 #undef main
 #include <pthread.h>
 
-static struct { int on, asks; int64_t from, to, name, all, loaded, last; } q;   /* name: so long the name server takes, all: the whole question */
+static struct { int on, asks; int64_t from, to, name, all, loaded, last, app; int open; } q;   /* app: when another one was last open, open: turns of the loop so far;
+    name: so long the name server takes, all: the whole question */
 static int f_create(pthread_t *t, const pthread_attr_t *a, void *(*f)(void *), void *x) {
     (void)a; (void)f; (void)x; *t = pthread_self();
     assert(!q.on && !alive(gta.from, gta.to) && !alive(other.from, other.to));
-    assert(T - q.loaded >= 5000);
+    assert(T - q.loaded >= 5000 && T - q.app >= 19000);
+    assert(!(alive(misc.from, misc.to) && T - misc.from < 5000) && !(alive(host.from, host.to) && T - host.from < 30000));
     q.on = 1; q.asks++; q.from = q.last = T; q.to = T + q.all;
     return 0;
 }
@@ -33,7 +35,7 @@ int sceNetResolverStartNtoa(int r, const char *h, in_addr_t *a, int t, int n, in
 
 static void question_new(void) {                             /* Leonida is loaded: the old one's thread is gone with it */
     memset(&g_up, 0, sizeof g_up); g_up.away = 1; memset(&g_ask, 0, sizeof g_ask);
-    q.on = q.asks = 0; q.loaded = -1000000;
+    q.on = q.asks = 0; q.loaded = q.app = -1000000;
 }
 static void question_runs(void) {
     if (!q.on) return;
@@ -45,6 +47,8 @@ static void question_runs(void) {
 }
 static int home_step(void) {                                 /* one turn of wait_game */
     question_runs();
+    q.open = alive(other.from, other.to) ? q.open + 1 : 0;
+    if (q.open > 50) q.app = T;                              /* it looks once a second */
     int l = loads, settled = player_home(update_asking());
     if (loads > l) { assert(!q.on || T - q.from >= 30000); q.loaded = T; }
     update_home(!settled);
