@@ -26,18 +26,9 @@ enum { MS_PER_UNIT = 1000 };
 #define HEALTH_KEPT 50.0f                                        /* our own limit: below it the game counts a ped as wounded */
 
 enum { STAMINA_REFILL = 0x657862A6, HEALTH_REFILL = 0x283BF6DD, SLOWER_DRAIN = 0x6791AA85 };   /* the types of an effect */
-static const u8 *item_record(void) {
-    const u8 *at = AT(DATABASE, 0x58, const u8 *);               /* sorted by item, 0x68 bytes each */
-    u32 lo = 0, hi = AT(DATABASE, 0x60, u16);
-    while (lo < hi) {
-        u32 mid = (lo + hi) / 2;
-        if (AT(at + mid * 0x68, 0, u32) < BAGGIE) lo = mid + 1; else hi = mid;
-    }
-    return lo < AT(DATABASE, 0x60, u16) && AT(at + lo * 0x68, 0, u32) == BAGGIE ? at + lo * 0x68 : 0;
-}
 static int effect_read(void) {                                   /* 1 = the records are there and make sense */
     struct effect *e = &S.e;
-    const u8 *item = DATABASE ? item_record() : 0, *all = item ? AT(DATABASE, 0x30, const u8 *) : 0;
+    const u8 *item = item_record(), *all = item ? AT(DATABASE, 0x30, const u8 *) : 0;
     float value = 0, refill = 0, health = 0;
     i32 units = 0;
     for (u32 i = 0; item && i < AT(item, 0x60, u16); i++)

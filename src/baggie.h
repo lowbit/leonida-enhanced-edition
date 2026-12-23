@@ -4,6 +4,11 @@
 #define LEONIDA_BAGGIE_H
 #include "data_baggie.h"
 
+/* 1 = also ask the game for the baggie's animation (baggie/action.h). Not proven on the console: without the animation's files the
+   player may be left standing in it. */
+#ifndef BAGGIE_ACTION
+#define BAGGIE_ACTION 0
+#endif
 #define BG_S 0xE817000u
 struct bg_state {                                  /* baggie/baggie.c struct state */
     uint32_t frames, frame, ped, unused;
@@ -11,8 +16,9 @@ struct bg_state {                                  /* baggie/baggie.c struct sta
     uint32_t until, ms; float drain; uint32_t due, waits, bar, points, ask;
     uint32_t given, by_game, unread, ended, why;
     float before, by_game_to, after, refill, health, stamina, stamina_full, hp, hp_after, wanted, lost;
+    uint32_t on, action_due, action_waits, asking, tag, since, runs, started, refused, action_by_game, ran, others, last[24];
 };
-_Static_assert(offsetof(struct bg_state, until) == 0x30 && offsetof(struct bg_state, given) == 0x50 && sizeof(struct bg_state) == 0x90, "baggie.c struct state");
+_Static_assert(offsetof(struct bg_state, until) == 0x30 && offsetof(struct bg_state, given) == 0x50 && offsetof(struct bg_state, on) == 0x90 && sizeof(struct bg_state) == 0x120, "baggie.c struct state");
 static const char *const BG_WHY[] = { "?", "the time is up", "another character, a respawn or a loaded save", "the player died", "the game gives one itself" };
 static struct { pid_t pid; int in; struct bg_state s; } g_bg;   /* the game this belongs to; 1 = in, -1 = not possible; as last read */
 
@@ -31,6 +37,17 @@ static void bg_log(const struct bg_state *s, const struct bg_state *was) {
         lg("Coke Baggie: effect over (%s): stamina lost %.1f where the game took %.1f, drain factor in it %.3f; now the game's %.3f",
            BG_WHY[s->why < sizeof BG_WHY / sizeof BG_WHY[0] ? s->why : 0], s->lost, s->wanted, s->wanted > 0 ? s->lost / s->wanted : 1.0f, s->after);
 }
+static void bg_action_log(const struct bg_state *s, const struct bg_state *was) {
+    char b[24 * 9 + 1]; int k = 0;
+    if (s->others != was->others) {
+        for (int i = 0; i < 24; i++) k += snprintf(b + k, sizeof b - (size_t)k, " %x", s->last[i]);
+        lg("Coke Baggie: the game's script started the action of item %08x%s, asked with%s", s->last[0], s->action_by_game != was->action_by_game ?
+           ", the baggie itself: ours stays out" : "", b);
+    }
+    if (s->refused != was->refused) lg("Coke Baggie: animation refused by the game (tag %08x)", s->tag);
+    if (s->started != was->started) lg("Coke Baggie: animation started (tag %08x)", s->tag);
+    if (!s->runs && (was->runs || s->started != was->started)) lg("Coke Baggie: animation %s after %u ms", s->ran > 20000 ? "STILL RUNNING" : "over", s->ran);
+}
 static void baggie_tick(void) {
     struct bg_state s;
     if (!g_own) return;
@@ -42,12 +59,17 @@ static void baggie_tick(void) {
         lg("Coke Baggie: %s", g_bg.in < 0 ? "its code is not in: another mod's in its place, or it could not be written. A used baggie does nothing" :
                               was == 1 ? "its code is still in" : "its code is in");
         if (g_bg.in < 0) { check_value("Coke Baggie", CHECK_WRONG, "its code is not in, a used baggie does nothing"); return; }
+        if (BAGGIE_ACTION) {
+            uint32_t on = live_state(gBGA, N_LINES(gBGA)) == 1 || !live_write(gBGA, N_LINES(gBGA), 1);
+            lg("Coke Baggie: animation %s", on && !phys_rw(g_base + BG_S + offsetof(struct bg_state, on), &on, 4, 1) ? "on" : "not possible, another mod's code is in its place");
+        }
         if (was == 1) phys_rw(g_base + BG_S, &g_bg.s, sizeof g_bg.s, 0);   /* told by the Leonida before this one */
     }
     if (phys_rw(g_base + BG_S, &s, sizeof s, 0)) return;
     check_ran("Coke Baggie", s.frames);
     check_value("Coke Baggie", CHECK_OK, "%u used, %u effects given, %u by the game itself, %u without a wheel", s.uses, s.given, s.by_game, s.gone);
     bg_log(&s, &g_bg.s);
+    if (BAGGIE_ACTION) bg_action_log(&s, &g_bg.s);
     g_bg.s = s;
 }
 #endif

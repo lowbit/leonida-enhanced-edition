@@ -2,7 +2,9 @@
  * does nothing else. A workaround in parts that know nothing of each other, each to be replaced by the real thing alone:
  *   notice.h   the player used a baggie
  *   effect.h   gives what the item's data say, and takes it back
- * Hooks (stub.asm): the lock call of native IS_PED_DEAD_OR_DYING (tick: script thread), the stamina function (drain).
+ *   action.h   the animation: off, not proven
+ * Hooks (stub.asm): the lock call of native IS_PED_DEAD_OR_DYING (tick: script thread), the stamina function (drain),
+ * and with the animation that of the native that starts an item's action (started).
  */
 typedef unsigned char u8; typedef unsigned short u16; typedef unsigned int u32; typedef unsigned long long u64;
 typedef int i32; typedef long long i64;
@@ -41,24 +43,43 @@ struct effect {
     float refill, health, stamina, stamina_full, hp, hp_after;   /* +40 the records' first two values, then the player's */
     float wanted, lost;                                          /* +58 points the game wanted to take, and took */
 };
-struct state { u32 frames, frame, ped, unused; struct notice n; struct effect e; };   /* frame = TIMER at the last one */
+struct action {
+    u32 on;                                                      /* +00 set by the payload */
+    u32 due, waits, asking;                                      /* +04 TIMER at which to ask; one waits; our own call is on its way */
+    u32 tag, since, runs;                                        /* +10 the item's; TIMER at the start; it runs */
+    u32 started, refused, by_game, ran, others;                  /* +1C .. +2C for the log; ran = ms so far; others = calls by scripts */
+    u32 last[24];                                                /* +30 what the last of them asked for */
+};
+struct state { u32 frames, frame, ped, unused; struct notice n; struct effect e; struct action a; };   /* frame = TIMER at the last one */
 _Static_assert(__builtin_offsetof(struct state, n) == 0x10 && sizeof(struct notice) == 0x20 && sizeof(struct effect) == 0x60 &&
-               sizeof(struct state) == 0x90, "../baggie.h struct bg_state reads this");
+               sizeof(struct state) == 0x120, "../baggie.h struct bg_state reads this");
 GAME struct state S;
+
+static const u8 *item_record(void) {                             /* the baggie in it, 0 = not there */
+    if (!DATABASE) return 0;
+    const u8 *at = AT(DATABASE, 0x58, const u8 *);               /* sorted by item, 0x68 bytes each */
+    u32 lo = 0, hi = AT(DATABASE, 0x60, u16);
+    while (lo < hi) {
+        u32 mid = (lo + hi) / 2;
+        if (AT(at + mid * 0x68, 0, u32) < BAGGIE) lo = mid + 1; else hi = mid;
+    }
+    return lo < AT(DATABASE, 0x60, u16) && AT(at + lo * 0x68, 0, u32) == BAGGIE ? at + lo * 0x68 : 0;
+}
 
 #include "notice.h"
 #include "effect.h"
+#include "action.h"
 
-static u32 step(void) {                                          /* once a frame, script lock held; 1 = effect_natives has work */
+static u32 step(void) {                                          /* once a frame, script lock held; 1 = natives to call */
     u8 *ped = PLAYER;
     u32 id = ped ? AT(ped, 0x9C, u32) : 0;
     S.frames++;
-    if (id != S.ped) { effect_end(OTHER_PED); notice_forget(); S.ped = id; }   /* a load, a respawn, the other character */
+    if (id != S.ped) { effect_end(OTHER_PED); action_forget(); notice_forget(); S.ped = id; }   /* a load, a respawn, the other character */
     u8 *part = id ? health_of(id) : 0, *health = part ? AT(AT(part, 0x20, u8 *), 0x68, u8 *) : 0;
     if (!health) return 0;
-    if (AT(health, 0x50, float) < 1.0f) { effect_end(DIED); notice_forget(); }
-    else if (noticed(id)) effect_wanted(id);
-    return effect_step(id, health);
+    if (AT(health, 0x50, float) < 1.0f) { effect_end(DIED); action_forget(); notice_forget(); }
+    else if (noticed(id)) { effect_wanted(id); action_wanted(); }
+    return effect_step(id, health) | action_step(id);
 }
 void tick(void *script_lock) {                                   /* instead of the native's lock call */
     lock(script_lock);
@@ -69,5 +90,6 @@ void tick(void *script_lock) {                                   /* instead of t
     handle_of(PLAYER, ped, 2);
     unlock(script_lock);                                         /* natives take it themselves */
     effect_natives(ped);
+    action_natives(ped);
     lock(script_lock);
 }
