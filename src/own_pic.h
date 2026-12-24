@@ -69,7 +69,8 @@ static int pic_make(const struct bp_state *s, int i, const char *name, const uin
     if (s->item[i].texture) return 1;
     if (g_pic.failed >> i & 1) return -1;
     if (!g_pic.step) {
-        if (s->req == 2 ? !s->done : s->req == 4 && s->done != 3) return 0;   /* the game is at it just now, for the Leonida before this one */
+        /* the Leonida before this one asked: the game is at it just now, or has not taken it yet and would make it for picture i */
+        if (s->req == 2 ? !s->done : s->req == 4 ? s->done != 3 : s->req && s->which != (uint32_t)i) return 0;
         g_pic.which = i; g_pic.name = name; g_pic.rgba = rgba;
         if (s->req && s->which == (uint32_t)i) g_pic.step = s->req >= 3 ? 2 : 1;
     }

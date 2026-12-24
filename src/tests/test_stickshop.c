@@ -110,6 +110,7 @@ static uint8_t *at(uint64_t a) {
 static struct list *swaps;                                       /* the game changes this list for one look, when ours has been made */
 static uint64_t pointer_at; static size_t pointer_n; static int pointer_slept;
 static int read_closes;                                        /* the game closes at this read */
+static uint64_t zero_at; static int zeros;                     /* what is read here comes as zeros, so many times */
 static uint64_t spoils;                                        /* what is written here arrives wrong, once */
 static int phys_rw(uint64_t a, void *p, size_t n, int w) {
     assert(!gone || (!w && ++late < 16));
@@ -138,13 +139,15 @@ static int phys_rw(uint64_t a, void *p, size_t n, int w) {
     }
     if (read_closes && !--read_closes) gone = 1;
     if (swaps && a == (uint64_t)swaps && n == 12) { swaps->n--; memcpy(p, swaps, n); swaps->n++; swaps = NULL; return 0; }
-    memcpy(p, at(a), n); return 0;
+    memcpy(p, at(a), n); if (zeros && a == zero_at) { zeros--; memset(p, 0, n); }
+    return 0;
 }
 static int usleep_(unsigned us) { assert(us >= 10000); slept++; pointer_slept = 1; return 0; }
 #define usleep usleep_
-static int proc_rw(pid_t p, uint64_t a, void *b, size_t n, int w) { (void)p; assert(w && a >= (uint64_t)mem && a + n <= (uint64_t)mem + (1088 << 10)); memcpy((void *)a, b, n); return 0; }
+static uint64_t load_gives;
+static int proc_rw(pid_t p, uint64_t a, void *b, size_t n, int w) { (void)p; assert(w && a >= load_gives && a + n <= load_gives + (1088 << 10)); memcpy((void *)a, b, n); return 0; }
 static uint64_t own_mmap(pid_t p) { (void)p; return no_mmap ? 0 : 0x1122334455667788ull; }
-static int loads; static uint64_t load_gives;
+static int loads;
 static int own_load(pid_t p, uint64_t base, uint64_t fn, uint32_t prot, uint64_t *res) {
     (void)p; (void)prot; assert(base == g_base && fn == g_base + 0xE82C300); loads++;
     static const uint8_t code[] = { 0x31, 0xff, 0xbe, 0, 0, 0x11, 0, 0xba, 3, 0, 0, 0, 0xb9, 2, 0x10, 0, 0, 0x49, 0x83, 0xc8, 0xff, 0x45, 0x31, 0xc9, 0x48, 0xb8, 0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11, 0xff, 0xe0 };
@@ -156,7 +159,7 @@ static void fresh(int with_mem) {
     code_in = code_fails = 0;
     if (w2) free(w2);
     if (W) free(W);
-    w2 = NULL; W = make(); shops = &W->s; prices = &W->p; shops_file = prices_file = 0x77; memset(own, 0, sizeof own); memset(&g_sp, 0, sizeof g_sp); gone = late = odd = closes = fails = 0; g_cfg[1] = wanted = 1; logged[0] = 0; pointer_at = 0;
+    w2 = NULL; W = make(); shops = &W->s; prices = &W->p; shops_file = prices_file = 0x77; memset(own, 0, sizeof own); memset(&g_sp, 0, sizeof g_sp); gone = late = odd = closes = fails = zeros = 0; g_cfg[1] = wanted = 1; logged[0] = 0; pointer_at = 0;
     pristine_sum = sum(W); load_gives = with_mem ? (uint64_t)mem : (uint64_t)-1; loads = 0; sp_memory(g_pid, g_base); assert(loads == 1);
 }
 static int all_in(int pure) {
@@ -187,11 +190,11 @@ int main(void) {
     memset(&g_sp, 0, sizeof g_sp); memset(&g_sps, 0xAA, sizeof g_sps); sp_memory(g_pid, g_base); assert(loads == 1); n = writes; sp_tick(); assert(writes == n && all_in(1)); wanted = 0; sp_tick(); assert(sum(W) == pristine_sum);
     fresh(1); for (int i = 0; i < 60; i++) { g_cfg[1] = !(i & 1); sp_tick(); assert(i & 1 ? sum(W) == pristine_sum : all_in(1)); }   /* on and off again and again: our block does not fill up */
     /* never on: not one byte */
-    fresh(1); memset(own, 0, sizeof own); wanted = 0; n = writes; loads = 0; sp_memory(g_pid, g_base); sp_tick(); assert(writes == n && !loads && sum(W) == pristine_sum);
+    fresh(1); memset(own, 0, sizeof own); wanted = 0; n = writes; loads = 0; sp_memory(g_pid, g_base); for (int i = 0; i < 3; i++) sp_tick(); assert(writes == n && !loads && sum(W) == pristine_sum);
     fresh(1); memset(own, 0, sizeof own); gone = 1; late = loads = 0; sp_memory(g_pid, g_base); assert(!late && !loads); gone = 0;   /* the game closed while our block was made: not even a read */
     /* no memory: Vitality alone; and no mmap found */
-    fresh(0); sp_tick(); assert(all_in(0) && strstr(logged, "Pure stays out, the game gave no memory") && strstr(logged, "Pure not sold, 0")); g_cfg[1] = 0; sp_tick(); assert(sum(W) == pristine_sum);
-    fresh(1); memset(own, 0, sizeof own); no_mmap = 1; loads = 0; sp_memory(g_pid, g_base); no_mmap = 0; assert(!loads); sp_tick(); assert(all_in(0));
+    fresh(0); n = writes; sp_tick(); assert(writes == n); sp_tick(); assert(all_in(0) && strstr(logged, "Pure stays out, the game gave no memory") && strstr(logged, "Vitality $5, Pure not sold\n")); g_cfg[1] = 0; sp_tick(); assert(sum(W) == pristine_sum);
+    fresh(1); memset(own, 0, sizeof own); no_mmap = 1; loads = 0; sp_memory(g_pid, g_base); no_mmap = 0; assert(!loads); sp_tick(); sp_tick(); assert(all_in(0));
     /* the data did not come from a file, or is not there yet */
     fresh(1); shops_file = 0; n = writes; sp_tick(); assert(sum(W) == pristine_sum && strstr(checked, "2 the game's shops are not loaded")); shops_file = 1; prices_file = 0; sp_tick(); assert(sum(W) == pristine_sum); prices_file = 1; shops = NULL; sp_tick(); assert(strstr(checked, "are not loaded")); shops = &W->s; prices = NULL; sp_tick(); assert(strstr(checked, "are not loaded"));
     prices = &W->p; assert(writes == n + 0); sp_tick(); assert(all_in(1));
@@ -201,6 +204,7 @@ int main(void) {
         if (k & 1) shops = &W->s; else { free(W); W = w2; w2 = NULL; }
         if (k == 2) { static struct prices p; struct prices *q = &p; *q = (struct prices){ .all = L(W->price, MANY) }; prices = q; }
         else if (k == 3) prices = &W->p;
+        logged[0] = 0; n = writes; sp_tick(); assert(writes == n && !strstr(logged, "loaded its shops"));         /* said once: not believed yet */
         if (k == 1) { sp_tick(); assert(prices->all.at == w2->price && prices->all.n == MANY); }              /* prices stayed: back */
         else { sp_tick(); if (k == 3) assert(sum(w2) == before); else for (int i = 0; i < 4; i++) assert(W->node[2 * i + 1].items.at == W->in[i]); }
         assert(strstr(logged, "loaded its shops again")); sp_tick(); assert(all_in(1)); g_cfg[1] = 0; sp_tick();
@@ -209,6 +213,19 @@ int main(void) {
         if (k == 1) { free(W); W = w2; w2 = NULL; }
         if (k == 2) prices = &W->p;
     }
+    /* one wrong read of our own state or of a pointer: nothing is written, nothing forgotten; the same for a Leonida after this one, which knows nothing yet */
+    for (int k = 0; k < 8; k++) {
+        const uint64_t A[4] = { g_base + SP_S, g_base + SP_SHOPS, g_base + SP_PRICES, g_base + SP_SHOPS - 8 };
+        fresh(1); sp_tick(); assert(all_in(1)); if (k > 3) memset(&g_sp, 0, sizeof g_sp);
+        n = writes; zero_at = A[k & 3]; zeros = 1; sp_tick(); assert(!zeros && writes == n && all_in(1)); sp_tick(); assert(writes == n && all_in(1) && !g_sp.tries);
+        zeros = 1; sp_tick(); sp_tick(); zeros = 1; sp_tick(); assert(writes == n && all_in(1)); sp_tick(); g_cfg[1] = 0; sp_tick(); assert(sum(W) == pristine_sum);
+    }
+    fresh(1); sp_tick(); zero_at = g_base + SP_S; zeros = 9; n = writes; for (int i = 0; i < 9; i++) sp_tick(); assert(!zeros && writes == n && all_in(1));   /* our state was there: however long it is not to be read */
+    /* another Leonida in the same game gets the memory the first one did not: its notes stay, so everything goes back */
+    fresh(0); sp_tick(); sp_tick(); assert(all_in(0)); memset(&g_sp, 0, sizeof g_sp); load_gives = (uint64_t)mem; sp_memory(g_pid, g_base); assert(loads == 2); n = writes; sp_tick(); assert(writes == n && all_in(0));
+    g_cfg[1] = 0; sp_tick(); assert(sum(W) == pristine_sum && strstr(logged, "5 of 5 places")); g_cfg[1] = 1; sp_tick(); assert(all_in(1)); g_cfg[1] = 0; sp_tick(); assert(sum(W) == pristine_sum);
+    /* the same one reads the state wrong at first: it keeps the memory that is noted */
+    fresh(1); sp_tick(); memset(&g_sp, 0, sizeof g_sp); uint8_t *more = aligned_alloc(0x4000, 1088 << 10); load_gives = (uint64_t)more; zero_at = g_base + SP_S; zeros = 1; n = writes; logged[0] = 0; sp_memory(g_pid, g_base); assert(loads == 2 && !strstr(logged, "KB at")); free(more); sp_tick(); assert(all_in(1)); g_cfg[1] = 0; sp_tick(); assert(sum(W) == pristine_sum);
     /* the game closes at any write: nothing after it (phys_rw asserts), going in and going out */
     for (int k = 1; k < 60; k++) { fresh(1); closes = k; checked[0] = 0; sp_tick(); if (gone) assert(!checked[0]); if (!gone) { closes = 0; break; } assert(k < 59); }
     for (int k = 1; k < 60; k++) { fresh(1); sp_tick(); g_cfg[1] = 0; closes = k; checked[0] = 0; sp_tick(); if (gone) assert(!checked[0]); if (!gone) { closes = 0; break; } assert(k < 59); }
@@ -261,7 +278,7 @@ int main(void) {
     }
     /* the next game is looked at anew; a block with something else in it is not believed */
     g_pid = 2; w2 = W; W = make(); shops = &W->s; prices = &W->p; odd = 0; sp_tick(); assert(all_in(1)); g_pid = 1;
-    fresh(0); memset(own, 0x55, 0x300); sp_tick(); assert(all_in(0));
+    fresh(0); memset(own, 0x55, 0x300); sp_tick(); sp_tick(); assert(all_in(0));
     puts("in and out, a second Leonida, loads, a closed game, failed writes, other data: ok");
     return 0;
 }

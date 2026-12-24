@@ -4,8 +4,8 @@
      menu places   the shop types' menus: a node's items, 0x18 each. The new entries are the vape's with another item number
      shops' lists  what one shop has: {item, menu place}, 8 each
      prices        every price of the game, sorted by item, 0x28 each. Vitality is in it ($5), Pure is not
-   The game reads these tables again at each question, pointer first, then the count; so ours has the game's own entries first (lists), the
-   pointer goes in before the longer count, and out after it. The prices are 1 MB: sp_memory asks the game's own mmap for that,
+   The game reads these tables again at each question, mostly the pointer first, but one reader of the prices takes the count first. The order here
+   is right for both: ours has the game's own entries first (lists), the pointer goes in before the longer count, and out after it. The prices are 1 MB: sp_memory asks the game's own mmap for that,
    on the pad thread, right after our block is made. Without it Vitality is sold for the game's price and Pure is not.
    That a stick may be shown and bought at all is said by asm/stick_ask.asm, as long as its price in sp_state is not 0. It is written last and
    taken out first, so whatever fails before that is not seen by anybody. The game's own flags of the sticks stay 0: they go into the save.
@@ -46,7 +46,7 @@ struct sp_action { uint32_t action, many; uint64_t a; struct sp_list costs; uint
 struct sp_own { struct sp_action action[SP_ACTIONS]; uint32_t cost[2]; };       /* ours, behind our price table: the actions and the price of a stick */
 _Static_assert(sizeof(struct sp_state) <= SP_STUB - SP_S && SP_S + offsetof(struct sp_state, price) == SP_PRICE && sizeof(struct sp_node) == 0x38 && sizeof(struct sp_item) == 0x18 && sizeof(struct sp_type) == 0x28 &&
                sizeof(struct sp_shop) == 0x28 && sizeof(struct sp_price) == 0x28 && sizeof(struct sp_action) == 0x30, "the game's shop data");
-static struct { pid_t pid; const char *said; int tries; } g_sp;   /* tries: that failed in this game */
+static struct { pid_t pid; const char *said; int tries, had, none; uint64_t shops, prices; } g_sp;   /* tries: that failed in this game; had: our state was there; none: looks without it; shops, prices: at the last look */
 static struct sp_state g_sps;
 
 static int sp_rd(uint64_t a, void *v, size_t n) { static unsigned k; return (!(++k & 15) && own_gone(g_pid)) || phys_rw(a, v, n, 0); }   /* a closed game is seen soon, and before every write */
@@ -205,7 +205,9 @@ static const char *sp_in(uint64_t shops, uint64_t prices) {
     if (!lists) return "no shop has the Driip Vape";
     memcpy(g_sps.price, price, sizeof price);
     if (sp_keep()) return "the prices could not be noted";
-    lg("Manifesticks in the shops: in, %d menu places and %d shop lists; Vitality $%u, Pure %s%u", places, lists, price[0], price[1] ? "$" : "not sold, ", price[1]);
+    char pure[16] = "not sold";
+    if (price[1]) snprintf(pure, sizeof pure, "$%u", price[1]);
+    lg("Manifesticks in the shops: in, %d menu places and %d shop lists; Vitality $%u, Pure %s", places, lists, price[0], pure);
     return NULL;
 }
 static void sp_tick(void) {
@@ -215,13 +217,17 @@ static void sp_tick(void) {
     if (g_sp.pid != g_pid) { memset(&g_sp, 0, sizeof g_sp); g_sp.pid = g_pid; }
     if (!g_own || g_sp.tries >= SP_TRIES || sp_rd(g_base + SP_S, &g_sps, sizeof g_sps)) return;
     if (g_sps.magic != SP_MAGIC) {
-        if (!on) return;
+        if (!on || g_sp.had || !g_sp.none++) return;          /* one wrong read must not cost us the notes of what was changed */
         memset(&g_sps, 0, sizeof g_sps); g_sps.magic = SP_MAGIC;
         if (sp_keep()) return;
     }
+    g_sp.had = 1;
     /* only data that came from the game's files: the game drops such data as a whole, it never frees a single list of it */
     if (sp_rd(g_base + SP_SHOPS, &shops, 8) || sp_rd(g_base + SP_SHOPS - 8, &file, 8) || sp_rd(g_base + SP_PRICES, &prices, 8) || sp_rd(g_base + SP_PRICES - 8, &price_file, 8)) return;
+    int again = shops == g_sp.shops && prices == g_sp.prices;
+    g_sp.shops = shops; g_sp.prices = prices;
     if (g_sps.n && (shops != g_sps.shops || prices != g_sps.prices)) {
+        if (!again) return;                                   /* only what two looks in a row say */
         lg("Manifesticks in the shops: the game loaded its shops again");
         /* the list that did not change place still has ours in it, and gets the game's back like the rest; the other's place is gone */
         uint32_t k = 0;
@@ -264,7 +270,11 @@ static void sp_memory(pid_t pid, uint64_t base) {
     if (!r || r & 0x3FFF || r >> 47) { lg("Manifesticks in the shops: the game gave no memory (%llx)", (unsigned long long)r); return; }
     for (uint32_t o = 0; o < SP_MEM && !bad; o += sizeof page) bad = own_gone(pid) || proc_rw(pid, r + o, page, sizeof page, 1) || phys_rw(r + o, page, 1, 0);
     if (bad) { lg("Manifesticks in the shops: the memory at %llx could not be used", (unsigned long long)r); return; }
-    memset(&s, 0, sizeof s); s.magic = SP_MAGIC; s.mem = r;
+    /* looked at once more: a Leonida before this one that got no memory has noted what it changed */
+    if (own_gone(pid) || phys_rw(base + SP_S, &s, sizeof s, 0)) return;
+    if (s.magic != SP_MAGIC) { memset(&s, 0, sizeof s); s.magic = SP_MAGIC; }
+    if (s.mem) return;                                         /* the first look was wrong: it has some */
+    s.mem = r;
     if (!own_gone(pid) && !phys_rw(base + SP_S, &s, sizeof s, 1)) lg("Manifesticks in the shops: %u KB at %llx for the price list", SP_MEM >> 10, (unsigned long long)r);
 }
 #endif

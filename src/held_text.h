@@ -15,20 +15,25 @@ _Static_assert(sizeof(struct held_text) == 0x30 && offsetof(struct held_text, st
 static int held_text_is(const struct held_text *t, uint32_t key, uint64_t from) {
     return t->vt == g_base + HELD_TEXT_VT && t->owners && t->key == key && t->str == from && (t->flags & HELD_BORROWED);
 }
-/* every text of this key that is held and has the string at from gets the one at to; how many */
+/* every text of this key that is held and has the string at from gets the one at to; how many. Looked for while the game runs, but a text can be let go and
+   its place taken for another one at any time: so the last look and the write are made with the game stopped, 10 ms. */
 static int held_text_move(uint32_t key, uint64_t from, uint64_t to) {
     static struct held_text t[256];
-    struct held_pool p; uint64_t pool; int moved = 0;
-    if (rc_rd(g_base + HELD_TEXTS, &pool, 8) || !pool || rc_rd(pool, &p, sizeof p) || !p.at || p.at & 7 || p.size != sizeof *t || p.count > HELD_MOST) return 0;
+    struct held_pool p = { 0 }; struct held_text now; uint64_t pool = 0, at[8]; int found = 0, moved = 0;
+    if (rc_rd(g_base + HELD_TEXTS, &pool, 8) || !pool || rc_rd(pool, &p, sizeof p) || !p.at || p.at & 7 || p.size != sizeof *t || p.count > HELD_MOST) {
+        if (!own_gone(g_pid)) lg("Radio inject: the game's pool of texts is not as we know it (%llx: %u places, %u bytes each): an open wheel shows the song after it was closed", (unsigned long long)pool, p.count, p.size);
+        return 0;
+    }
     for (uint32_t i = 0, n; i < p.count; i += n) {
         n = p.count - i < 256 ? p.count - i : 256;
-        if (own_gone(g_pid) || rc_rd(p.at + i * sizeof *t, t, n * sizeof *t)) return moved;
-        for (uint32_t k = 0; k < n; k++) {
-            uint64_t at = p.at + (i + k) * sizeof *t; struct held_text now;
-            if (!held_text_is(&t[k], key, from) || rc_rd(at, &now, sizeof now) || !held_text_is(&now, key, from)) continue;   /* it can be let go at any time */
-            moved += !rc_wr(at + offsetof(struct held_text, str), &to, 8);
-        }
+        if (rc_rd(p.at + i * sizeof *t, t, n * sizeof *t)) { own_gone(g_pid); return 0; }   /* the caller asks whether it closed */
+        for (uint32_t k = 0; k < n; k++) if (held_text_is(&t[k], key, from) && found < 8) at[found++] = p.at + (i + k) * sizeof *t;
     }
+    lg("Radio inject: %u places in the game's pool of texts, %d with Custom's old string", p.count, found);
+    if (!found || game_stop()) return 0;
+    for (int i = 0; i < found; i++)
+        if (!phys_rw(at[i], &now, sizeof now, 0) && held_text_is(&now, key, from)) moved += !phys_rw(at[i] + offsetof(struct held_text, str), &to, 8, 1);
+    game_cont();
     return moved;
 }
 #endif

@@ -300,7 +300,8 @@ int main(void) {
 #define MARK (!access(SAFE_FILE, F_OK))
     ALL_ON(); safe_begin(); assert(!g_only_tab && g_marked && !notes && g_on[0] && MARK);
     g_found_running = 1; safe_begin(); assert(!g_only_tab && g_marked && !notes);         /* the payload again, same game */
-    g_found_running = 0; safe_begin();                                                    /* nobody saw that game end: the console went off */
+    g_found_running = 0; g_same_game = 1; safe_begin(); assert(!g_only_tab && g_marked && !notes && !g_same_game);   /* run_game left it for a moment */
+    safe_begin();                                                                         /* nobody saw that game end: the console went off */
     assert(g_only_tab && notes == 1 && !g_on[0] && g_on[tab] && g_on[closefix] && !g_marked && !MARK);
     assert(strstr(last_note, "GTA VI crashed at its last start, or the console went off") && strstr(last_note, "Your options are back at the next start"));
     safe_end(END_CRASHED); assert(!MARK);                                                 /* a safe start leaves no mark, whatever becomes of it */

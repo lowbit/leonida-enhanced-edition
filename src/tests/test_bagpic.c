@@ -164,6 +164,13 @@ int main(void) {
         NEXT_LEONIDA(); g_cfg[1] = 0; seconds(2); assert(!g_bp.in && all_mine());   /* started with the option off: writes nothing at all */
         g_cfg[1] = 1; second(); g_cfg[1] = 0; second(); assert(games());
     }
+    /* the Leonida before this one asked for one picture, and the game has not taken it; this one begins with another: it waits, or the game would make it for that one */
+    for (int asked = 1; asked < 4; asked += 2) {
+        game(); second(); if (asked == 3) second();
+        assert(S.req == (u32)asked && S.which == 0); NEXT_LEONIDA(); g_pic.pid = g_pid; struct state was = S;
+        for (i = 0; i < 3; i++) assert(!pic_make((const struct bp_state *)&S, 1, NAMES[1], PIXELS[1]) && !g_pic.step && !memcmp(&was, &S, sizeof S));
+        work(); assert(S.req == (u32)asked + 1); assert(!pic_make((const struct bp_state *)&S, 1, NAMES[1], PIXELS[1]) && g_pic.step == 1 && S.which == 1 && S.req == 1);   /* taken: now */
+    }
     /* off from the start: not a byte */
     for (i = 0; i < 2; i++) { game(); file(1); if (i) wanted = 0; else g_cfg[1] = 0; seconds(MADE); assert(!live && !S.req && games() && !logged[0] && !writes); }
     /* the size the wheel takes first, of a file that is there */

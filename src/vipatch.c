@@ -290,7 +290,7 @@ static int own_load(pid_t pid, uint64_t base, uint64_t mm, uint32_t prot, uint64
     uint8_t jmp[7] = { 0xe9, 0, 0, 0, 0, 0x90, 0x90 }; int32_t rel = (int32_t)(OL_CAVE - (OL_SITE + 5)); memcpy(jmp + 1, &rel, 4);
     if (phys_rw(base + OL_SITE, site, 7, 0)) { lg("Own block: pad site %x not readable", OL_SITE); return OWN_LATER; }
     if (memcmp(site, OL_ORIG, 7) && memcmp(site, jmp, 7)) {   /* our jump: an earlier try could not put the site back */
-        lg("Own block: pad site %x is not original (an older Gyro aim or another tool): no block", OL_SITE); return OWN_NEVER;
+        lg("Own block: pad site %x is not original (Gyro aim or another tool is there): the loader cannot go in", OL_SITE); return OWN_NEVER;
     }
     if (phys_rw(base + OL_CAVE, cur, (size_t)n, 0)) { lg("Own block: loader cave %x not readable", OL_CAVE); return OWN_LATER; }
     for (int i = 0; i < n; i++) if (cur[i] && cur[i] != cave[i]) { lg("Own block: loader cave %x not free", OL_CAVE); g_ol_taken = 1; return OWN_NEVER; }
@@ -1836,6 +1836,7 @@ static void game_loop(pid_t pid, uint64_t base, const struct pgroup *fovg) {
             if (g_tab_ready) radvol_tick();
             rc_pad();
             if (g_tab_ready && g_game && radio_label_live()) ri_label();   /* new song text within 50 ms (was 250 ms) */
+            if (g_own_gone) { alive = 0; break; }                  /* it closed while the held texts were looked through */
             lv_tick();
             if (now_ms() >= fast_at) { fast_at = now_ms() + 250; rc_fast(); }
         }
@@ -2044,6 +2045,11 @@ static void play_game(pid_t pid, uint64_t base, uint64_t cr3) {
 }
 static void run_game(pid_t pid, uint64_t base, uint64_t cr3) {
     play_game(pid, base, cr3);
+    if (find_gta() == pid && proc_cr3(pid) == cr3) {            /* its modules could not be looked up for a moment: main.c hands it over again */
+        lg("GTA VI is still there: looked at again");
+        g_same_game = 1;
+        return;
+    }
     safe_end(game_end());
 }
 static int settings_here(void) {

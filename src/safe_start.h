@@ -9,6 +9,7 @@
 #define SAFE_PLAY_S 90
 #define SAFE_LONG_MS 300000             /* the same without a player seen (main menu): the game runs, so the start was not the problem */
 static int g_marked;                    /* the mark of this game is on the disk */
+static int g_same_game;                 /* run_game left a game that is still there: it comes again, with its mark */
 
 static int64_t safe_game_start(void) { return (int64_t)time(NULL) - gta_age_ms() / 1000; }   /* the game's start, seconds since 1970 */
 static int safe_unmark(void) {          /* a mark that cannot be deleted is emptied: an empty one is none */
@@ -32,10 +33,11 @@ static void safe_mark(void) {
 static void safe_begin(void) {
     long long then = 0; int found = 0;
     int64_t start = safe_game_start();
-    g_only_tab = g_marked = 0;
+    int same = g_found_running || g_same_game;   /* the payload was started again or left the game for a moment, not the game */
+    g_only_tab = g_marked = g_same_game = 0;
     FILE *f = fopen(SAFE_FILE, "r");
     if (f) { found = fscanf(f, "%lld", &then) == 1; fclose(f); }
-    if (found && g_found_running && then >= start - 5 && then <= start + 5) {   /* the payload was started again, not the game */
+    if (found && same && then >= start - 5 && then <= start + 5) {
         g_marked = 1;
         lg("Safe start: the mark is this game's own");
         return;
