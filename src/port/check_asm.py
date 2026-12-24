@@ -101,6 +101,7 @@ def check_asm(folder, compiled=False):
         ("gCFS", [0], "asm/cf_apply_own"),
         ("gDM", [0], "asm/gore_cut"),
         ("gMR", [0], "asm/menu_radio"),
+        ("gSTK", [0], "asm/stick_ask"),
         ("gW21", [0], "asm/uw_fov"),
         ("gW32", [0], "asm/uw_fov"),
     ]
