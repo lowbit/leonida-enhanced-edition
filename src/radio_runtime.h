@@ -676,6 +676,7 @@ static int rc_cap_reuse(void) {
     lg("Radio: name object %llx still carries our label: kept, no new capture", (unsigned long long)obj);
     return 1;
 }
+#include "held_text.h"
 static void ri_label(void) {
     if (g_rc_cap != 2) return;   /* folder names: ri_tick loads them once folders.txt is ready; "Custom" until then */
     uint64_t obj = 0, vt = 0, str = 0, a = g_base + RI_LBL_A, b = g_base + RI_LBL_B;
@@ -743,7 +744,10 @@ static void ri_label(void) {
     strcpy(g_lbl_last, t);
     if (mine) phys_rw(str, t, strlen(t) + 1, 1);      /* the old buffer too: a view still holding the old pointer shows the
                                                           new song, not the previous one (flicker, console 2026-12-03) */
-    lg("Radio inject: wheel label written (%s)", text_id(t));
+    int held = mine ? 0 : held_text_move(RI_HASH, str, buf);   /* a view from before our label holds the game's string */
+    if (g_own_gone) return;
+    lg("Radio inject: wheel label written (%s)%s", text_id(t), held ? ", in the open wheel too" : "");
+    if (held && strstr(t, "~n~")) { g_lv_req = 1; g_lv_req_t = now_ms(); }   /* it is drawn anew only when it is asked for again */
     /* live label v3: only a new SONG starts a hop (both texts carry a song); station <-> station + song (the radio
        switching off/on while the player scrolls the wheel) never does (console 2026-12-03: hops during scrolling).
        Mode 2 (no hop) also refreshes for station -> station + song, else the first song after tuning in or switching

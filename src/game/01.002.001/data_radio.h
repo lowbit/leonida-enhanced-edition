@@ -11,6 +11,8 @@
 #define RADIO_STATE        0xE7C6E00u   /* shared player state */
 #define NOTRACK_SITE       0x1B482B0u
 #define CAP_SITE           0x1F6B340u
+#define HELD_TEXTS         0xE6B6AF0u   /* pointer to the pool of UI texts (held_text.h) */
+#define HELD_TEXT_VT       0xA3B7E50u
 #define CAP_RES            0xE7C7180u
 #define RW_CB_VT           0xA2EE5A8u   /* vtable of a callback entry */
 #define RW_CB_FN           0x10A92Eu   /* wheel script reference (console 2026-12-04) */
