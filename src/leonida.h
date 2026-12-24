@@ -5,16 +5,7 @@
 #include <time.h>
 #include <sys/types.h>
 
-#define VERSION   "2.2.0-test8"
-/* 1 = the game itself is brought to give a Coke Baggie's effect (baggie/real.h, baggie_real.h), a build of its own to try the ways to it ("-real" in the
-   log): not seen on a console yet. 0 = nothing of it is in the file, the effect is ours. */
-#ifndef BAGGIE_REAL
-#define BAGGIE_REAL 0
-#endif
-/* 0 = the Coke Baggie's picture in the wheel (bagpic.h) is left out, for a build that tries only the ways above ("-nopic" in the log) */
-#ifndef BAGPIC
-#define BAGPIC 1
-#endif
+#define VERSION   "2.2.0-test9"
 #define DIR_      "/data/leonida-ee"
 #define CFG       DIR_ "/settings.txt"
 #define ST_FILE   DIR_ "/store.txt"

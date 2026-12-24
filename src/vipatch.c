@@ -740,11 +740,7 @@ static void late_note(const char *part) {
     snprintf(g_late_note + k, sizeof g_late_note - k, "%s%s", k ? ", " : "", part);
 }
 #include "baggie.h"
-#if BAGPIC
 static void bagpic_tick(void);   /* bagpic.h, which needs the radio's functions for its picture */
-#else
-static void bagpic_tick(void) { }
-#endif
 #include "uncensored.h"
 static int hz_wanted(void) { int gi = cfg_index("120 Hz"); return gi >= 0 && g_on[gi]; }
 /* called right after the game appeared, with the game stopped (SIGSTOP); resumes it briefly while libs load */
@@ -1106,10 +1102,8 @@ static void gy_tick(void) {
 }
 #if HAS_RADIO
 #include "radio_runtime.h"
-#if BAGPIC
 #include "bagpic_rgba.h"   /* bagpic/baggie.rgba, drawn by bagpic/mk_picture.py */
 #include "bagpic.h"
-#endif
 #endif
 /* Color filter (PR #105, SoftCastleCode): rows 15 / 16 of the LEONIDA tab (runs/owntab TOG_ROWS) */
 #define CFROW_TITLE_0 OWNTOG_TITLE_15
@@ -1824,6 +1818,7 @@ static void game_loop(pid_t pid, uint64_t base, const struct pgroup *fovg) {
             if (g_own_gone) { alive = 0; break; }                  /* it closed during the shader search */
             if (!g_ca.drive) check_step();                         /* a slice of a CHECK that runs */
             uc_look();
+            if (g_own_gone) { alive = 0; break; }                  /* it closed while the baggie's part ran */
             if (!g_own) continue;
             if (IS_HERE(gCA)) ca_fast();
             if (g_ca.drive && now_ms() < pad_at) continue;         /* the 50 ms ticks keep their own clock */

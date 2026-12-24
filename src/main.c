@@ -33,19 +33,7 @@
 #ifndef BUILD_ID
 #define BUILD_ID "without a build number"
 #endif
-#if BAGGIE_REAL
-#define KIND_REAL "-real"
-#else
-#define KIND_REAL ""
-#endif
-#if !BAGPIC
-#define KIND_PIC "-nopic"
-#elif defined(BAGPIC_DEV)
-#define KIND_PIC "-picdev"
-#else
-#define KIND_PIC ""
-#endif
-const char g_build[] = "Leonida Enhanced Edition v" VERSION KIND_REAL KIND_PIC " (" BUILD_ID ")";
+const char g_build[] = "Leonida Enhanced Edition v" VERSION " (" BUILD_ID ")";
 #define OLD_LOGS 5
 
 typedef struct { char pad[45]; char msg[3075]; } notify_t;

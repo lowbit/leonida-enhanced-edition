@@ -73,7 +73,11 @@ static void uc_look(void) {
     check_value("Uncensored", ok, "title %s, region word 0x%x, %s", g_gta_title, w, what);
     if (g_uc.said) {
         if (w) g_uc.next = t + 1000;
-        if (ok == CHECK_OK) { baggie_tick(); bagpic_tick(); }  /* baggie.h: the game itself does nothing when a baggie is used; bagpic.h: and has no picture for it */
+        if (ok == CHECK_OK) {                                  /* the baggie's animation and its picture are not in this copy */
+            baggie_tick();
+            if (!own_gone(g_pid)) bagpic_tick();
+            own_gone(g_pid);                                   /* game_loop leaves its turn when the game closed in here */
+        }
         return;
     }
     if (t - g_uc.in_at < 1000 || t - g_uc.word_at < 1000) return;   /* the game writes it in two steps: told once it stays */

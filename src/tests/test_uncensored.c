@@ -28,12 +28,14 @@ static void lg(const char *f, ...) {
 }
 static void notify(const char *f, ...) { snprintf(note, sizeof note, "%s", f); notes++; }
 static void safe_asked(void) { asked++; }
-static void baggie_tick(void) { assert(!(word & 0x40200) && word); baggies++; }
-static void bagpic_tick(void) { assert(!(word & 0x40200) && word); }
 static int64_t now_ms(void) { return clock_ms; }
 static int64_t gta_age_ms(void) { return clock_ms; }
 static uint32_t joaat_l(const char *s) { return (uint32_t)strlen(s); }
 static uint64_t proc_cr3(pid_t pid) { (void)pid; return gone ? 0 : g_cr3; }
+static int pictures, closes, g_own_gone; static pid_t g_pid;   /* closes: the game does, in the baggie's part (1) or in its picture's (2) */
+static int own_gone(pid_t pid) { if (!proc_cr3(pid)) g_own_gone = 1; return g_own_gone; }
+static void baggie_tick(void) { assert(!(word & 0x40200) && word && !gone); baggies++; gone = closes == 1; }
+static void bagpic_tick(void) { assert(!(word & 0x40200) && word && !gone); pictures++; gone = closes == 2; }
 static int cfg_index(const char *name) { for (int i = 0; i < (int)(sizeof GROUPS / sizeof GROUPS[0]); i++) if (!strcmp(GROUPS[i].name, name)) return i; return -1; }
 static int hexb(const char *h, uint8_t *o) { int n = 0; unsigned v; for (; sscanf(h, "%2x", &v) == 1; h += 2) o[n++] = (uint8_t)v; return n; }
 static const uint8_t VIP[8] = { 0x40, 0x0F, 0xB6, 0xCF, 0x80, 0xCD, 0x10, 0x90 };   /* VI-Patch's Uncensored: movzx ecx, dil; or ch, 0x10 */
@@ -79,7 +81,7 @@ static int fake_kill(pid_t pid, int sig) { (void)pid; stopped = sig == SIGSTOP; 
 /* one start: Leonida finds the game after `found` ms, `start` = when the game's own code runs */
 static void start(const char *title, uint32_t from_param, int start, int found) {
     strcpy(g_gta_title, title); param = from_param; start_ms = start; hexb(gUC[0].orig, code);
-    word = 0; clock_ms = runs_ms = loads_ms = bss_ms = asked = baggies = stops = writes = notes = stopped = gone = write_fails = g_late = 0; logged[0] = 0;
+    word = 0; clock_ms = runs_ms = loads_ms = bss_ms = asked = baggies = pictures = stops = writes = notes = stopped = gone = write_fails = g_late = 0; logged[0] = 0;
     memset(g_notes, 0, sizeof g_notes);
     g_on[cfg_index("Uncensored")] = g_cfg[cfg_index("Uncensored")] = 1;
     passes(found);
@@ -104,7 +106,13 @@ int main(void) {
     start(AU, 0x41210, 300, 3); install(); assert(!g_uc_off && writes == 1 && has("applied, first of all") && has("title PPSA38500, region word 0x0 (the game has not set it yet)"));
     logged[0] = 0; play(1000); assert(!strstr(logged, "TOO LATE") && word == 0x1010);
     play(500); assert(has("title PPSA38500, region word 0x1010, in time (it was 0x0 when the code went in)") && check(CHECK_OK, "0x1010, in time") && !notes);
-    logged[0] = 0; play(120000); assert(!logged[0] && check(CHECK_OK, "in time") && writes == 1 && baggies > 110);   /* told once; the baggie once a second */
+    logged[0] = 0; play(120000); assert(!logged[0] && check(CHECK_OK, "in time") && writes == 1 && baggies > 110 && pictures == baggies);   /* told once; the baggie once a second */
+    /* the game closes in one of the two parts: the other is not run, and game_loop knows it in the same turn */
+    for (closes = 1; closes < 3; closes++) {
+        start(AU, 0x41210, 300, 3); install(); pictures = g_own_gone = 0; for (int i = 0; i < 100 && !g_own_gone; i++) { assert(!gone); play(50); }
+        assert(gone && g_own_gone && baggies == 1 && pictures == closes - 1);
+    }
+    closes = g_own_gone = 0;
     /* a start that takes long: told after a second that the word is not there, and again when it is */
     start(AU, 0x41210, 5000, 3); install(); logged[0] = 0; play(1100); assert(has("region word 0x0, the game has not set it yet") && check(CHECK_WAITS, "0x0"));
     play(6000); assert(has("0x1010, in time (it was 0x0 when the code went in)") && check(CHECK_OK, "in time"));

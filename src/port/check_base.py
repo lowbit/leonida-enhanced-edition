@@ -32,7 +32,6 @@ KNOWN = {
     0x011CFBC6: "a season's name", 0x01612DBB: "a story flag's name", 0x02580000: "600 frames in the upper half (season.asm)",
     0x00572BD4: "the hash of a name (fov_fp.asm)",
     0x05E47CA6: "undress.c's list of names, read as code", 0x0DBA8E88: "the same list, across two names",
-    0x098967FF: "0.1 s in ticks of the processor's clock (baggie/real.h HOLD_TICKS)",
 }
 GROUP = re.compile(r"struct pline (\w+)\[\] = \{(.*?)\n\};", re.S)
 HEX = re.compile(r'\b(\w+_HEX)(?:\[\] =)? "([0-9a-f]+)"')

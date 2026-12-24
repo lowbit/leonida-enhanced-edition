@@ -105,22 +105,9 @@ static uint64_t bp_wheel(const struct bp_pic *p, int n) {
         for (int i = 0; i < n; i++) if (p[i].size == sizes[s]) { if (bp_file(p[i].key)) return p[i].key; break; }
     return 0;
 }
-#ifdef BAGPIC_DEV
-static void bp_list(const char *who, const struct bp_pic *p, int n) {
-    for (int i = 0; i < n; i++) lg("Coke Baggie picture: %s, picture %d of %d: key %016llx size %08x, %s", who, i + 1, n, (unsigned long long)p[i].key, p[i].size,
-                                   bp_file(p[i].key) ? "file there" : "FILE NOT IN THIS COPY");
-}
-/* /data/leonida-ee/bagpic.txt with a key in hex: the tile shows that picture of the game instead of ours, to see how far the way works */
-static uint64_t bp_other(void) {
-    FILE *f = fopen("/data/leonida-ee/bagpic.txt", "r");
-    unsigned long long k = 0;
-    if (f) { if (fscanf(f, "%llx", &k) != 1) k = 0; fclose(f); }
-    return k ? bp_file(k) : 0;                     /* its real key: any other must never get into the game */
-}
-#endif
 /* The baggie's record in the game's item database: our key over its pictures (on), or the game's own keys back. NULL = as wanted */
 static const char *bp_record(struct bp_state *s, int on) {
-    uint64_t db, items, want = 0, now[BP_PICS]; uint16_t n; struct bp_item bag, cigs; struct bp_pic p[BP_PICS], c[BP_PICS]; int change = 0;
+    uint64_t db, db_now, items, items_now, want = 0, now[BP_PICS]; uint16_t n; struct bp_item bag, bag_now, cigs; struct bp_pic p[BP_PICS], c[BP_PICS]; int change = 0;
     if (bp_rd(g_base + BP_ITEMS, &db, 8) || !db || bp_rd(db + 0x110, &items, 8) || bp_rd(db + 0x118, &n, 2) || !items || !n) return "the game's items are not loaded";
     int known = g_bp.items == items && g_bp.n == n && !bp_rd(g_bp.bag_at, &bag, sizeof bag) && bag.item == BP_BAG && bag.list == g_bp.list && bag.n && bag.n <= BP_PICS;
     if (!known) { const char *why = bp_walk(items, n, &bag); if (why) return why; }
@@ -131,22 +118,19 @@ static const char *bp_record(struct bp_state *s, int on) {
     }
     if (on) {
         if (bp_rd(g_bp.cigs_at, &cigs, sizeof cigs) || cigs.item != BP_CIGS || bp_pics(&cigs, c)) return "the cigarettes' pictures could not be read";
-#ifdef BAGPIC_DEV
-        if (!known) { bp_list("cigarettes", c, cigs.n); bp_list("baggie", p, bag.n); }
-#endif
         if (bp_wheel(p, bag.n)) return "this copy has the baggie's own picture";
         uint64_t real = bp_wheel(c, cigs.n);
         if (!real) return "the cigarettes have no picture in this copy";
         if (!s->marked) { s->marked = real ^ BP_MARK; if (BP_PUT(marked, s->marked)) return "our key could not be written"; }
         if (s->marked != (real ^ BP_MARK)) return "the cigarettes have another picture than before";   /* the first marked key stays: the UI may hold it */
         want = s->marked;
-#ifdef BAGPIC_DEV
-        uint64_t other = bp_other();
-        if (other) want = other;
-#endif
     }
     for (int i = 0; i < bag.n; i++) change += now[i] != (on ? want : p[i].key);
     if (!change) return NULL;
+    /* The game runs on. These items are made while it starts and stayed where they were at every load of a save (measured), so what is left is a game that
+       closes, and a new list in the milliseconds since the first read above: looked at again right before the write. A stop would add nothing to that. */
+    if (own_gone(g_pid) || bp_rd(g_base + BP_ITEMS, &db_now, 8) || db_now != db || bp_rd(db + 0x110, &items_now, 8) || items_now != items || bp_rd(g_bp.bag_at, &bag_now, sizeof bag_now) || memcmp(&bag_now, &bag, sizeof bag))
+        return "the game's items changed just now";
     if (on) {                                      /* first the notes: the next Leonida in this game has to know the game's own keys */
         s->ours = want;
         for (int i = 0; i < bag.n; i++) s->game[i] = p[i].key;
@@ -181,9 +165,6 @@ static void bagpic_tick(void) {
         g_bp.step += r;
     }
     const char *why = g_bp.step < 3 ? "our picture is not made yet" : bp_record(&s, on && !s.refused);
-#ifdef BAGPIC_DEV
-    if (!why && on && !s.refused && s.ours != s.marked) why = "the picture of bagpic.txt";
-#endif
     if (!why) why = !on ? "Uncensored is off" : s.refused ? "OUR TEXTURE IS GONE" : !s.asked ? "ready, the game has not asked for it yet" : !s.handed ? "asked for, not drawn yet" : "drawn";
     bp_say(why);
     check_ran("Coke Baggie picture", s.runs);
