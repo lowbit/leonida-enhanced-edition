@@ -12,8 +12,9 @@ when another mod changed the code it checks, it changes nothing and says so in a
 
 **PS5 Pro:** a user confirmed that Leonida 2.1 works on a PS5 Pro with firmware 13.60 and GTA VI 01.003.001.
 
-**Firmware:** tested on 13.00. A user confirmed 13.60. Leonida is made for 14.00 to 14.22 as well. If something is wrong there,
-please open an issue and add the log. Firmware 14.23 and newer is not supported yet.
+**Firmware:** tested on 13.00. Users confirmed 13.60, and 14.23 with a build close to this one. Leonida is also made for 14.00 to
+14.22, 14.40 and 14.42, not tested yet. If something is wrong there, please open an issue and add the log. On any other firmware
+above 14.23 it does not start, and no message comes.
 
 **Video:** [Leonida Enhanced Edition 2.0.0 on YouTube](https://youtu.be/Dk9AVzvFB3M) (80 s, every main feature)
 
@@ -107,13 +108,13 @@ Only for people who still play 01.002.001. On 01.003.001 you can skip this.
 | Dismemberment | 0 | Chance in percent that a bullet takes a limb or the head off. 0 = the game's own chance, 100 = every hit. | Yes (at 100) |
 | Explosion Dismemberment | off | An explosion close to someone takes arms, legs and the head off. | Not yet |
 | No Clothing | off | R3 + D-pad Up takes Jason's or Lucia's clothes off and puts them back on. | Yes |
-| Uncensored | off | Only for the AU/NZ copy of the game (`PPSA38500`): brings back the three items it hides, Coke Baggie, Vitality Manifestick and Pure Manifestick. A Coke Baggie has the game's own effect: your stamina drains half as fast for 30 seconds, and it costs a quarter of your full health. This copy of the game lacks its animation and its picture, so it uses the animation of the pills, and Leonida brings a picture. The two Manifesticks are not tested yet. Applies from the next start of the game. Loading a save while it is not on removes the ones you have, also without Leonida. | Yes (Coke Baggie) |
+| Uncensored | off | Only for the AU/NZ copy of the game (`PPSA38500`): brings back the three items it hides, for Jason and Lucia: Coke Baggie, Vitality Manifestick and Pure Manifestick. A Coke Baggie has the game's own effect: your stamina drains half as fast for 30 seconds, and it costs a quarter of your full health. It uses the animation of the pills, because its own is not in this copy. The two Manifesticks come from Lucia's missions for Cellerica. The pictures of all three are Leonida's own. Applies from the next start of the game. Loading a save while it is not on removes the ones you have, also without Leonida. | Coke Baggie: yes. Manifesticks: not yet |
 | Offline Store notice | off | Offline only: Store shows your text from `store.txt` instead of an empty page and a network error. | Yes |
 | Allow recording everywhere | off | The game never pauses PS5 recording or blocks screenshots. | Yes |
 | Smooth steering | off | Small stick movements steer more gently in vehicles. Hot-wiring gets the normal stick. | Yes |
 | Cash Steps (was ATM cash steps) | off | Fixed amount steps with D-pad Left / Right, L1 / R1 and L2 / R2: $1, $100 and $1,000 at an ATM, $100, $1,000 and $10,000 in BuckMe. | Yes |
 | Cash Keypad | off | Needs Cash Steps. Triangle at an ATM opens the number pad: type the amount you want. An amount the ATM does not allow changes nothing. | Yes |
-| Custom radio | off | A Custom station with your own music, at a steady level. In the radio wheel: R2 / L2 skip, L3 next playlist. | Yes |
+| Custom radio | off | A Custom station with your own music, at a steady level. In the radio wheel: R2 / L2 skip, L3 next playlist. It shows its own picture there, or the cover of the playlist. | Yes |
 | Menu Music | 0 | Sound in the pause menu and on the map: 0 = the game's menu music, 1 = off, 2 = your radio plays on (silent if it was off). | Yes |
 
 Limits of Menu Music on 2 (radio):

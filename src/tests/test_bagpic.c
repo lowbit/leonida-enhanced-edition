@@ -32,25 +32,23 @@ static void check_value(const char *w, int ok, const char *f, ...) { va_list v; 
 static uint64_t proc_cr3(pid_t p) { (void)p; return gone ? 0 : g_cr3; }
 static int own_gone(pid_t p) { return !proc_cr3(p); }
 
-/* the game's data: its list of files, its items with their pictures, its other records of them */
+/* the game's data: its list of files, its items with their pictures */
 struct item { uint32_t item, a; uint64_t b[3]; struct pic *list; uint16_t n, c[3]; };
 struct pic { uint64_t key, a; uint32_t b, size; };
-struct rec { uint32_t item, a[9]; uint64_t model, b[7]; };
 #define NORMAL 0xAB4B056Du
 #define INVENT 0x3008C430u
 #define NOTNOW 0x88AA32FBu
 #define ITEMS  600
 static uint8_t fast; static uint16_t many[4096]; static uint64_t *files[4096], *packs[256], pack3[4], keys3[8], parts[4096][8];
-static struct item items[ITEMS]; static struct rec recs[ITEMS]; static struct pic pics[ITEMS + 1][3], other_bag[3]; static int nkeys;
-static struct { uint8_t a[0x58]; struct rec *recs; uint16_t nrecs; uint8_t b[0x110 - 0x62]; struct item *items; uint16_t n; } db, db2, *the_db;
-_Static_assert(offsetof(__typeof__(db), nrecs) == 0x60 && offsetof(__typeof__(db), items) == 0x110 && sizeof(struct rec) == 0x68, "the game's");
+static struct item items[ITEMS]; static struct pic pics[ITEMS + 1][3], other_bag[3]; static int nkeys;
+static struct { uint8_t a[0x110]; struct item *items; uint16_t n; } db, db2, *the_db;
+_Static_assert(offsetof(__typeof__(db), items) == 0x110, "the game's");
 enum { AT_VITALITY = 30, AT_CIGS = 300, AT_PURE = 280, AT_BAG = 400 };
 #define CIGS (&items[AT_CIGS])
 #define BAG  (&items[AT_BAG])
 static const int WHERE[N] = { AT_BAG, AT_VITALITY, AT_PURE };
 #define OURS(i) (&items[WHERE[i]])
 #define KEY(i) (0x8877665544332211ull + (uint64_t)(i) * 0x0101000000800001ull)   /* differ in the low 12 bits, too */
-#define MODEL(i) (0x1122334455667788ull + (uint64_t)(i) * 0x0101000000800001ull)
 #define MARKED(k, i) ((k) ^ 0x1000ull << (i))
 #define SHARED KEY(5000)                                         /* both Manifesticks: the key of the size for "not now" */
 static void file(uint64_t key) { uint32_t i = key & 0xFFF; keys3[nkeys] = key; parts[i][many[i]] = key >> 23 | 3ull << 41 | (uint64_t)nkeys++ << 49; many[i]++; files[i] = parts[i]; }
@@ -65,12 +63,10 @@ static uint8_t *at(uint64_t a) {
     if (r >= BP_PACKS && r < BP_PACKS + sizeof packs) return (uint8_t *)packs + (r - BP_PACKS);
     fprintf(stderr, "no such place %llx\n", (unsigned long long)r); abort();
 }
-static int in_recs(uint64_t a) { return a >= (u64)recs && a < (u64)(recs + ITEMS); }
 static int phys_rw(uint64_t a, void *p, size_t n, int w) {
     assert(!gone);
     if (w) {
         if (write_fails && !--write_fails) return -1;
-        assert(!in_recs(a));
         if (a < g_base || a - g_base >= 0x10000000) {            /* a key: only with that picture ready, the way in open and the notes taken */
             int i = 0; while (i < N && !(a >= (u64)OURS(i)->list && a < (u64)(OURS(i)->list + OURS(i)->n))) i++;
             assert(i < N && n == 8 && !(a & 7) && S.real && S.item[i].texture && (S.item[i].payloads[0] || S.item[i].payloads[1])); writes++;
@@ -104,15 +100,15 @@ _Static_assert(sizeof(struct state) == sizeof(struct bp_state) && offsetof(struc
                offsetof(struct shown, asked) == offsetof(struct bp_shown, asked) && offsetof(struct shown, handed) == offsetof(struct bp_shown, handed) && offsetof(struct shown, refused) == offsetof(struct bp_shown, refused) &&
                offsetof(struct shown, payloads) == offsetof(struct bp_shown, game) && (int)BP_N == N, "the same");
 
-static struct pic all[ITEMS + 1][3]; static struct rec all_recs[ITEMS]; static uint64_t cigs;
-static void hash(int i, uint32_t h) { items[i].item = recs[i].item = h; }
+static struct pic all[ITEMS + 1][3]; static uint64_t cigs;
+static void hash(int i, uint32_t h) { items[i].item = h; }
 static void game(void) {                                         /* a new start of the game */
     memset(&S, 0, sizeof S); g_pid++; live = 0; images = textures = 0; filled = no_image = bad_texture = write_fails = gone = writes = nkeys = moment = 0; wanted = g_cfg[1] = g_own = 1;
     logged[0] = 0; memset(checked, 0, sizeof checked); the_manager = (u64)manager; memset(manager, 0, sizeof manager); memset(image, 0, sizeof image);
     for (int i = 0; i < N; i++) { AT((u64)image[i], 8, u32) = 1; AT((u64)gpu[i], 0x46, u16) = 1; }
     memset(many, 0, sizeof many); fast = 1; pack3[2] = (u64)keys3; packs[3] = pack3;
     for (int i = 0; i < ITEMS; i++) {
-        items[i] = (struct item){ .item = (uint32_t)i * 0x300000 + 1, .list = pics[i], .n = 3 }; recs[i] = (struct rec){ .item = items[i].item, .model = MODEL(i) };
+        items[i] = (struct item){ .item = (uint32_t)i * 0x300000 + 1, .list = pics[i], .n = 3 };
         for (int k = 0; k < 3; k++) pics[i][k] = (struct pic){ KEY(1000 + i * 3 + k), 77, 88, k == 0 ? NOTNOW : k == 1 ? INVENT : NORMAL };
     }
     /* in order, as in the game: Vitality, Pure, cigarettes, baggie */
@@ -120,10 +116,10 @@ static void game(void) {                                         /* a new start 
     for (int i = AT_PURE; i < AT_CIGS; i++) hash(i, 0x38586BE1 + (uint32_t)(i - AT_PURE) * 0x10000);
     for (int i = AT_CIGS; i < AT_BAG; i++) hash(i, 0x3C9C3511 + (uint32_t)(i - AT_CIGS) * 0x100000);
     for (int i = AT_BAG; i < ITEMS; i++) hash(i, 0x86C4F67D + (uint32_t)(i - AT_BAG) * 0x100000);
-    pics[AT_VITALITY][0].key = pics[AT_PURE][0].key = SHARED; recs[AT_BAG].model = 0;
-    file(CIGS->list[2].key); file(CIGS->list[1].key); file(MODEL(AT_VITALITY)); file(MODEL(AT_PURE));
-    memset(&db, 1, sizeof db); db.items = items; db.n = ITEMS; db.recs = recs; db.nrecs = ITEMS; the_db = &db; cigs = CIGS->list[2].key;
-    memcpy(all, pics, sizeof all); memcpy(all_recs, recs, sizeof recs);
+    pics[AT_VITALITY][0].key = pics[AT_PURE][0].key = SHARED;
+    file(CIGS->list[2].key); file(CIGS->list[1].key);
+    memset(&db, 1, sizeof db); db.items = items; db.n = ITEMS; the_db = &db; cigs = CIGS->list[2].key;
+    memcpy(all, pics, sizeof all);
 }
 static void second(void) { if (S.req & 1) work(); bagpic_tick(); }
 static void seconds(int n) { while (n--) second(); }
@@ -134,7 +130,6 @@ static int mine(int i) { return ours(i, all[WHERE[i]]); }
 static int all_mine(void) { return mine(0) && mine(1) && mine(2); }
 static int own(int i) { return !memcmp(OURS(i)->list, all[WHERE[i]], sizeof all[0]); }
 static int games(void) { return !memcmp(all, pics, sizeof all); }
-static int recs_same(void) { return !memcmp(all_recs, recs, sizeof recs); }
 #define SAYS(i, t) (strstr(logged, t) && strstr(checked[i], t))
 
 int main(void) {
@@ -148,7 +143,7 @@ int main(void) {
     seconds(3); assert(textures == 2 && mine(0) && mine(1) && own(2) && writes == 4); seconds(3); assert(textures == 3 && all_mine() && writes == 6 && images == 3);
     for (i = 0; i < N; i++) { assert(AT((u64)gpu[i], 0x46, u16) == 2 && AT((u64)image[i], 8, u32) == 2 && SAYS(i, "not asked for it yet")); for (int k = 1; k < 3; k++) all[WHERE[i]][k].key = MARKED(cigs, i); }
     assert(games() && OURS(1)->list[0].key == SHARED && OURS(2)->list[0].key == SHARED && MARKED(cigs, 0) != MARKED(cigs, 1) && MARKED(cigs, 1) != MARKED(cigs, 2));
-    seconds(5); assert(writes == 6 && images == 3 && textures == 3 && recs_same());
+    seconds(5); assert(writes == 6 && images == 3 && textures == 3);
     S.item[1].asked = 1; second(); assert(SAYS(1, "not drawn yet") && strstr(checked[0], "not asked")); S.item[1].handed = 4; second(); assert(strstr(checked[1], "1 drawn;") && strstr(checked[1], "handed over 4 times") && strstr(checked[0], "2 ready"));
     /* switched off while it runs, and on again */
     game(); seconds(MADE); assert(all_mine()); g_cfg[1] = 0; second(); assert(games() && S.real == cigs); for (i = 0; i < N; i++) assert(SAYS(i, "Uncensored is off")); seconds(3); assert(writes == 12); g_cfg[1] = 1; second(); assert(all_mine());
@@ -170,7 +165,7 @@ int main(void) {
         g_cfg[1] = 1; second(); g_cfg[1] = 0; second(); assert(games());
     }
     /* off from the start: not a byte */
-    for (i = 0; i < 2; i++) { game(); file(1); if (i) wanted = 0; else g_cfg[1] = 0; seconds(MADE); assert(!live && !S.req && games() && recs_same() && !logged[0] && !writes); }
+    for (i = 0; i < 2; i++) { game(); file(1); if (i) wanted = 0; else g_cfg[1] = 0; seconds(MADE); assert(!live && !S.req && games() && !logged[0] && !writes); }
     /* the size the wheel takes first, of a file that is there */
     game(); CIGS->list[2].key = KEY(7); cigs = CIGS->list[1].key; seconds(MADE); assert(S.real == cigs && all_mine()); game(); CIGS->list[2].size = 5; cigs = CIGS->list[1].key; seconds(MADE); assert(S.real == cigs && all_mine());
     /* as in this copy of the game: the baggie has one picture; a Manifestick two, of which the wheel takes one; and the other order of them */
@@ -215,7 +210,7 @@ int main(void) {
     /* the list of files without the cigarettes for one look, at a load: nothing is told and nothing changes; twice in a row it is told */
     game(); seconds(MADE); for (i = 0; i < N; i++) S.item[i].asked = S.item[i].handed = 1; second(); logged[0] = 0;
     for (i = 0; i < 3; i++) { fast = 0; second(); assert(!logged[0] && strstr(checked[0], "drawn")); fast = 1; second(); assert(!logged[0] && strstr(checked[2], "drawn") && all_mine()); }
-    fast = 0; seconds(2); assert(SAYS(0, "no picture in this copy") && SAYS(2, "no picture in this copy") && all_mine() && recs_same()); fast = 1; second(); assert(strstr(checked[0], "drawn"));
+    fast = 0; seconds(2); assert(SAYS(0, "no picture in this copy") && SAYS(2, "no picture in this copy") && all_mine()); fast = 1; second(); assert(strstr(checked[0], "drawn"));
     /* the game closes: no fault, nothing told */
     game(); gone_at_write = 1; logged[0] = 0; second(); assert(gone && g_bp.in >= 0 && !strstr(logged, "could not") && !strstr(logged, "closed")); game(); live = -1; gone = 1; second(); assert(!g_bp.in && !logged[0]);
     /* things that go wrong leave the empty tile as it is, and a picture that was made before stays */
@@ -233,20 +228,6 @@ int main(void) {
         game(); seconds(2); the_db = 0; second(); g_bp.failed = 1; the_db = &db; moment = i + 1; second(); assert(!moment && !writes && games() && !S.item[0].payloads[0] && !S.item[0].payloads[1]);
         if (i == 4) { assert(gone && !strstr(logged, "just now")); continue; }
         assert(SAYS(0, "changed just now")); the_db = &db; db.items = items; BAG->list = pics[AT_BAG]; BAG->item = 0x86C4F67D; seconds(2); assert(mine(0));
-    }
-    /* the model for his hand: told once, at the second look; nothing is written there, ever */
-#define HAND(i, is) (strstr(logged, i == 1 ? "Vitality Manifestick: the model for his hand is " is "\n" : "Pure Manifestick: the model for his hand is " is "\n") && strstr(checked[i], "times; the model for his hand is " is))
-    for (int lost = 0; lost < 4; lost++) {
-        game(); if (lost & 1) recs[AT_VITALITY].model = MODEL(900); if (lost & 2) recs[AT_PURE].model = 0; memcpy(all_recs, recs, sizeof recs);
-        seconds(3); assert(!strstr(logged, "his hand")); seconds(MADE); assert(lost & 1 ? !!HAND(1, "NOT in the game's list of files") : !!HAND(1, "in the game's list of files")); assert(lost & 2 ? !!HAND(2, "NOT in the game's list of files") : !!HAND(2, "in the game's list of files"));
-        assert(!strstr(checked[0], "his hand") && all_mine()); logged[0] = 0; seconds(5); assert(!strstr(logged, "his hand"));
-        for (i = 0; i < 3; i++) { fast = 0; second(); fast = 1; second(); assert(!strstr(logged, "his hand")); }   /* the list of files gone for one look */
-        if (lost == 1) { file(MODEL(900)); seconds(2); assert(HAND(1, "in the game's list of files")); }   /* it comes later */
-        assert(recs_same());
-    }
-    for (i = 0; i < 4; i++) {
-        game(); if (!i) recs[AT_PURE].item++; else if (i == 1) db.recs = 0; else if (i == 2) db.nrecs = 0; else db.nrecs = AT_PURE;
-        seconds(MADE); assert(all_mine() && !strstr(checked[2], "his hand") && !strstr(logged, "Pure Manifestick: ") && (i == 1 || i == 2 ? !strstr(logged, "his hand") : !!HAND(1, "in the game's list of files")));
     }
     puts("ok");
 }

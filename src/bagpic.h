@@ -5,23 +5,22 @@
 #define LEONIDA_BAGPIC_H
 #define BP_CIGS 0x3C9C3511u
 #define BP_PICS 8                                  /* an item with more pictures is not what we know */
-static const struct { uint32_t item; const char *name; const unsigned char *rgba; int held; } BP_OURS[] = {   /* held: bp_hand */
-    { 0x86C4F67D, "Coke Baggie picture", BAGPIC_BAGGIE, 0 },
-    { 0x06210773, "Vitality Manifestick picture", BAGPIC_VITALITY, 1 },
-    { 0x38586BE1, "Pure Manifestick picture", BAGPIC_PURE, 1 },
+static const struct { uint32_t item; const char *name; const unsigned char *rgba; } BP_OURS[] = {
+    { 0x86C4F67D, "Coke Baggie picture", BAGPIC_BAGGIE },
+    { 0x06210773, "Vitality Manifestick picture", BAGPIC_VITALITY },
+    { 0x38586BE1, "Pure Manifestick picture", BAGPIC_PURE },
 };
 _Static_assert(sizeof BP_OURS / sizeof BP_OURS[0] == BP_N, "own_pic.h BP_N");
 static const uint32_t BP_SIZES[2] = { 0xAB4B056Du, 0x3008C430u };   /* the wheel's own, "inventory": the sizes it takes, in this order. A third, for an item
                                                                        that cannot be used just now, it asks for first and goes on when the file is missing, as here */
 struct bp_item { uint32_t item, a; uint64_t b[3], list; uint16_t n, c[3]; };   /* the game's; sorted by item */
 struct bp_pic { uint64_t key, a; uint32_t b, size; };
-struct bp_main { uint32_t item, a[9]; uint64_t model, b[7]; };   /* the game's other record of an item, sorted too */
-_Static_assert(sizeof(struct bp_item) == 0x30 && sizeof(struct bp_pic) == 0x18 && sizeof(struct bp_main) == 0x68 && offsetof(struct bp_main, model) == 0x28, "the game's item database");
+_Static_assert(sizeof(struct bp_item) == 0x30 && sizeof(struct bp_pic) == 0x18, "the game's item database");
 static struct {                                    /* the game this belongs to */
     pid_t pid; int in, which, failed;              /* in: 1 = its code is in, -1 = not possible (told). which: whose picture is made now, those before it are ready */
     uint64_t items; uint16_t n;                    /* the database as last walked through, and in it: */
     uint64_t cigs_at;
-    struct { uint64_t at, list; const char *not, *said; int hand, seen; } of[BP_N];   /* not: why this record cannot be used. hand: BP_HAND as told, seen: as at the last look */
+    struct { uint64_t at, list; const char *not, *said; } of[BP_N];   /* not: why this record cannot be used */
     int no_file;                                   /* BP_NO_FILE at the last look */
 } g_bp;
 
@@ -122,24 +121,6 @@ static const char *bp_record(struct bp_state *s, int i, int on, uint64_t db, uin
     lg("%s: %d keys changed in its record at %llx%s", BP_OURS[i].name, change, (unsigned long long)g_bp.of[i].at, on ? "" : ", the game's own now");
     return NULL;
 }
-/* Only for the log: a Manifestick is smoked with the vape's action, which puts the item's own model into his hand. Is a file of its key in this copy?
-   If a stick does nothing, that is the first thing to know. Nothing is written there: the game also finds items by their model. */
-static const char *const BP_HAND[] = { "", "in the game's list of files", "NOT in the game's list of files" };
-static void bp_hand(int i, uint64_t db) {
-    struct bp_main r = {0}; uint64_t list; uint16_t n;
-    if (bp_rd(db + 0x58, &list, 8) || bp_rd(db + 0x60, &n, 2) || !list) return;
-    for (uint32_t lo = 0, hi = n; lo < hi && r.item != BP_OURS[i].item;) {
-        uint32_t k = (lo + hi) / 2;
-        if (bp_rd(list + k * sizeof r, &r, sizeof r)) return;
-        if (r.item < BP_OURS[i].item) lo = k + 1; else hi = k;
-    }
-    if (r.item != BP_OURS[i].item) return;
-    int is = r.model && bp_file(r.model) ? 1 : 2, again = is == g_bp.of[i].seen;
-    g_bp.of[i].seen = is;
-    if (!again || is == g_bp.of[i].hand) return;   /* at a load the game changes its list of files: true at two looks in a row */
-    g_bp.of[i].hand = is;
-    lg("%.*s: the model for his hand is %s", (int)(strlen(BP_OURS[i].name) - strlen(" picture")), BP_OURS[i].name, BP_HAND[is]);
-}
 static void bagpic_tick(void) {
     static struct bp_state s;
     int on = uc_wanted() && g_cfg[cfg_index("Uncensored")], no_file = 0;   /* g_cfg: switched off while the game runs */
@@ -163,14 +144,12 @@ static void bagpic_tick(void) {
     for (int i = 0; i < BP_N && !own_gone(g_pid); i++) {
         const struct bp_shown *t = &s.item[i];
         const char *why = i < g_bp.which ? all ? all : bp_record(&s, i, on && !t->refused, db, items) : g_bp.failed ? "the game made no texture for it" : "our picture is not made yet";
-        if (!all && db && BP_OURS[i].held) bp_hand(i, db);
         if (own_gone(g_pid)) return;
         no_file |= why == BP_NO_FILE;
         if (why == BP_NO_FILE && !g_bp.no_file) continue;   /* at a load the game changes its list of files: true only when it stays */
         if (!why) why = !on ? "Uncensored is off" : t->refused ? "OUR TEXTURE IS GONE" : !t->asked ? "ready, the game has not asked for it yet" : !t->handed ? "asked for, not drawn yet" : "drawn";
         bp_say(i, why);
-        check_value(BP_OURS[i].name, t->refused || (g_bp.failed && i >= g_bp.which) ? CHECK_WRONG : t->handed ? CHECK_OK : CHECK_WAITS, "%s; asked for %u times, handed over %u times, refused %u times%s%s", why, t->asked, t->handed, t->refused,
-                    g_bp.of[i].hand ? "; the model for his hand is " : "", BP_HAND[g_bp.of[i].hand]);
+        check_value(BP_OURS[i].name, t->refused || (g_bp.failed && i >= g_bp.which) ? CHECK_WRONG : t->handed ? CHECK_OK : CHECK_WAITS, "%s; asked for %u times, handed over %u times, refused %u times", why, t->asked, t->handed, t->refused);
     }
     g_bp.no_file = no_file;
     check_ran(BP_OURS[0].name, s.runs);

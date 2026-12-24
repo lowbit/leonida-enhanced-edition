@@ -44,9 +44,9 @@
 #endif
 
 /* ------------------------------------------------------------ text */
-struct version { int n[3], test; };     /* test: 2.2.0-test6, which is older than 2.2.0 */
+struct version { int n[3], test; };     /* test: 3.0.0-test6, which is older than 3.0.0 */
 
-/* "2.2.0" and nothing else in len bytes; own: "-something" may follow. 1 = it is one */
+/* "3.0.0" and nothing else in len bytes; own: "-something" may follow. 1 = it is one */
 static int version_read(const char *s, size_t len, int own, struct version *v) {
     size_t i = 0;
     memset(v, 0, sizeof *v);

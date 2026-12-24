@@ -91,17 +91,17 @@ static int newer(const char *a, const char *own) {
     return version_newer(&x, &y);
 }
 static void versions(void) {
-    static const char *const BAD[] = { "", ".", "2", "2.2", "2.2.", ".2.2", "2..2", "2.2.0.1", "2.2.0 ", " 2.2.0", "v2.2.0", "2.2.0-", "2.2.x",
-        "02.2.0", "2.02.0", "2.2.00", "1000.0.0", "2.2.1000", "99999999999.0.0", "-1.0.0", "2.-2.0", "+2.2.0", "2,2,0", "2.2.0/..", "2.2.0%20" };
+    static const char *const BAD[] = { "", ".", "2", "3.0", "3.0.", ".3.0", "3..0", "3.0.0.1", "3.0.0 ", " 3.0.0", "v3.0.0", "3.0.0-", "3.0.x",
+        "03.0.0", "3.01.0", "3.0.00", "1000.0.0", "3.0.1000", "99999999999.0.0", "-1.0.0", "3.-1.0", "+3.0.0", "3,0,0", "3.0.0/..", "3.0.0%20" };
     struct version v;
     for (size_t i = 0; i < sizeof BAD / sizeof *BAD; i++) for (int own = 0; own < 2; own++) assert(!version_read(BAD[i], strlen(BAD[i]), own, &v));
-    assert(!version_read("2.2.0-test6", 11, 0, &v) && version_read("2.2.0-test6", 11, 1, &v) && v.test);
-    assert(!version_read("2.2.0\0", 6, 1, &v));
+    assert(!version_read("3.0.0-test6", 11, 0, &v) && version_read("3.0.0-test6", 11, 1, &v) && v.test);
+    assert(!version_read("3.0.0\0", 6, 1, &v));
     assert(version_read("999.0.10", 8, 0, &v) && v.n[0] == 999 && !v.n[1] && v.n[2] == 10 && !v.test);
     assert(version_read(VERSION, strlen(VERSION), 1, &v));
-    assert(newer("2.2.1", "2.2.0") && newer("2.3.0", "2.2.9") && newer("3.0.0", "2.99.99") && newer("2.10.0", "2.9.0"));
-    assert(!newer("2.2.0", "2.2.0") && !newer("2.1.1", "2.2.0") && !newer("1.99.99", "2.0.0") && !newer("2.9.0", "2.10.0"));
-    assert(newer("2.2.0", "2.2.0-test6") && !newer("2.1.1", "2.2.0-test6") && newer("2.2.1", "2.2.0-test6"));
+    assert(newer("3.0.1", "3.0.0") && newer("3.1.0", "3.0.9") && newer("3.0.0", "2.1.1") && newer("3.0.0", "2.99.99") && newer("2.10.0", "2.9.0"));
+    assert(!newer("3.0.0", "3.0.0") && !newer("2.1.1", "3.0.0") && !newer("3.0.0", "3.0.1") && !newer("1.99.99", "2.0.0") && !newer("2.9.0", "2.10.0"));
+    assert(newer("3.0.0", "3.0.0-test6") && !newer("2.1.1", "3.0.0-test6") && newer("3.0.1", "3.0.0-test6") && newer("3.0.0", "2.2.0-test9"));
 }
 #define GOOD "Location: https://github.com/lowbit/leonida-enhanced-edition/releases/tag/v"
 static const char *answer(const char *s, struct version *v) {
