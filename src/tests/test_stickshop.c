@@ -62,7 +62,7 @@ static struct world *make(void) {
     w->stock[7] = (struct stock){ 0x2222, T[0], L(w->pair[3], 70), L(0, 0) }; w->pair[3][69][0] = VAPE;     /* too long */
     w->stock[8] = (struct stock){ 0x3333, T[3], L(w->pair[4], 1), L(w->pair[0], 1) };                                                  /* a convenience store: not a counter we know */
     for (int i = 0; i < 3; i++) { w->cost[i][0] = 0x7C407083; w->cost[i][1] = i ? i == 1 ? 5 : 12 : 1; w->act[i] = (struct action){ 0xC96FEC6B, 1, 0, L(w->cost[i], 1), { 0 } }; }
-    w->two[0] = (struct action){ 0x3B79583B, 1, 0, L(0, 0), { 0 } }; w->two[1] = w->act[1];      /* Vitality has a second action, as in the game */
+    w->two[0] = (struct action){ 0x3B79583B, 1, 0, L(w->cost[2], 1), { 0 } }; w->two[1] = w->act[1];      /* Vitality has a second action, as in the game; here one that costs something too */
     for (uint32_t i = 0; k < MANY; i++) {
         uint32_t id = i * (0xFFFFFFFFu / MANY) + 3;
         if (k && w->price[k - 1].item < VIT && id > VIT) { w->price[k] = (struct price){ VIT, 0, 9, VIT, 0, L(w->two, 2) }; if (++k == MANY) break; }
@@ -80,8 +80,8 @@ static int cost(uint32_t item) {                              /* as the game sea
     while (n) { size_t h = n / 2; if (p[h].item < item) { p += h + 1; n -= h + 1; } else n = h; }
     if (p == l + prices->all.n || p->item != item) return 0;
     assert(p->item2 == item); struct action *a = p->actions.at; int m = p->actions.n;
-    if (m == 2) { assert(a->action == 0x3B79583B && !a->costs.n); a++; }
-    assert(a->action == 0xC96FEC6B && a->costs.n == 1); return (int)((uint32_t (*)[2])a->costs.at)[0][1];
+    if (m == 2) { assert(a->action == 0x3B79583B && a->costs.n == 1 && ((uint32_t *)a->costs.at)[1] == 12); a++; }
+    assert(a->action == 0xC96FEC6B && a->costs.n == 1); uint32_t *c = a->costs.at; assert(c[0] == 0x7C407083); return (int)c[1];
 }
 /* what asm/stick_ask.asm reads: a stick is seen by the player only while everything it needs stands */
 static uint32_t price_of(int k) { uint32_t v; memcpy(&v, own + 0x20 + 4 * k, 4); return v; }
@@ -167,7 +167,11 @@ static int all_in(int pure) {
     for (int i = 0; i < 3; i++) if (!sold(VIT, S[i]) || sold(PURE, S[i]) != pure) return 0;
     uint32_t (*e)[2] = AT(W->stock[200].items); assert(e[0][1] == 5 && e[2][1] == 77 && e[3][1] == 77);
     if (sold(VIT, 0x3333) || sold(VIT, 0x2222)) return 0;
-    if (pure) { struct price *p = prices->all.at; for (int i = 0; i <= MANY; i++) if (p[i].item == VIT || p[i].item == PURE) assert((uint8_t *)p[i].actions.at > (uint8_t *)&p[MANY] && p[i].actions.n == 2); }
+    if (pure) {                                               /* both with actions and a price of their own, behind the table */
+        struct price *p = prices->all.at; uint8_t *lo = (uint8_t *)&p[MANY + 1], *hi = mem + (1088 << 10), *c[2]; int k = 0;
+        for (int i = 0; i <= MANY; i++) if (p[i].item == VIT || p[i].item == PURE) { struct action *a = p[i].actions.at; assert((uint8_t *)a >= lo && (uint8_t *)&a[2] <= hi && p[i].actions.n == 2); c[k++] = a[1].costs.at; }
+        assert(k == 2 && c[0] >= lo && c[1] >= lo && c[0] + 8 <= hi && c[1] + 8 <= hi && c[0] != c[1]);
+    }
     return code_in == 1 && seen() == 1 + 2 * pure && price_of(0) == 5 && cost(PURE) == (pure ? 5 : 0) && prices->all.n == MANY + pure;
 }
 int main(void) {
@@ -179,13 +183,14 @@ int main(void) {
     g_cfg[1] = 1; sp_tick(); assert(all_in(1) && code_writes == 1);
     /* a Leonida after this one: keeps it, takes no memory again, puts the game's back */
     memset(&g_sp, 0, sizeof g_sp); memset(&g_sps, 0xAA, sizeof g_sps); sp_memory(g_pid, g_base); assert(loads == 1); n = writes; sp_tick(); assert(writes == n && all_in(1)); wanted = 0; sp_tick(); assert(sum(W) == pristine_sum);
+    fresh(1); for (int i = 0; i < 60; i++) { g_cfg[1] = !(i & 1); sp_tick(); assert(i & 1 ? sum(W) == pristine_sum : all_in(1)); }   /* on and off again and again: our block does not fill up */
     /* never on: not one byte */
     fresh(1); memset(own, 0, sizeof own); wanted = 0; n = writes; loads = 0; sp_memory(g_pid, g_base); sp_tick(); assert(writes == n && !loads && sum(W) == pristine_sum);
     /* no memory: Vitality alone; and no mmap found */
     fresh(0); sp_tick(); assert(all_in(0) && strstr(logged, "Pure stays out, the game gave no memory") && strstr(logged, "Pure not sold, 0")); g_cfg[1] = 0; sp_tick(); assert(sum(W) == pristine_sum);
     fresh(1); memset(own, 0, sizeof own); no_mmap = 1; loads = 0; sp_memory(g_pid, g_base); no_mmap = 0; assert(!loads); sp_tick(); assert(all_in(0));
     /* the data did not come from a file, or is not there yet */
-    fresh(1); shops_file = 0; n = writes; sp_tick(); assert(sum(W) == pristine_sum && strstr(checked, "2 the game's shops are not loaded")); shops_file = 1; prices_file = 0; sp_tick(); assert(sum(W) == pristine_sum); prices_file = 1; shops = NULL; sp_tick(); shops = &W->s; prices = NULL; sp_tick();
+    fresh(1); shops_file = 0; n = writes; sp_tick(); assert(sum(W) == pristine_sum && strstr(checked, "2 the game's shops are not loaded")); shops_file = 1; prices_file = 0; sp_tick(); assert(sum(W) == pristine_sum); prices_file = 1; shops = NULL; sp_tick(); assert(strstr(checked, "are not loaded")); shops = &W->s; prices = NULL; sp_tick(); assert(strstr(checked, "are not loaded"));
     prices = &W->p; assert(writes == n + 0); sp_tick(); assert(all_in(1));
     /* the game loads one or both of them again: the old place is not touched, the one that stayed is made whole first */
     for (int k = 1; k < 4; k++) {
@@ -202,8 +207,8 @@ int main(void) {
         if (k == 2) prices = &W->p;
     }
     /* the game closes at any write: nothing after it (phys_rw asserts), going in and going out */
-    for (int k = 1; k < 60; k++) { fresh(1); closes = k; sp_tick(); if (!gone) { closes = 0; break; } assert(k < 59); }
-    for (int k = 1; k < 60; k++) { fresh(1); sp_tick(); g_cfg[1] = 0; closes = k; sp_tick(); if (!gone) { closes = 0; break; } assert(k < 59); }
+    for (int k = 1; k < 60; k++) { fresh(1); closes = k; checked[0] = 0; sp_tick(); if (gone) assert(!checked[0]); if (!gone) { closes = 0; break; } assert(k < 59); }
+    for (int k = 1; k < 60; k++) { fresh(1); sp_tick(); g_cfg[1] = 0; closes = k; checked[0] = 0; sp_tick(); if (gone) assert(!checked[0]); if (!gone) { closes = 0; break; } assert(k < 59); }
     /* any one write fails: at the next looks it is in, and out again without a trace */
     for (int k = 1; k < 60; k++) { fresh(1); fails = k; sp_tick(); int end = fails > 0; fails = 0; sp_tick(); sp_tick(); assert(all_in(1)); g_cfg[1] = 0; fails = k; sp_tick(); fails = 0; sp_tick(); assert(sum(W) == pristine_sum); if (end) break; assert(k < 59); }
     /* somebody else changes a place: his stays */
@@ -228,7 +233,7 @@ int main(void) {
     fresh(1); code_in = -1; code_writes = 0; for (int i = 0; i < 9; i++) sp_tick(); assert(sum(W) == pristine_sum && !seen() && !code_writes && g_sp.tries == 5 && strstr(logged, "another mod's"));
     fresh(1); code_fails = 1; code_writes = 0; for (int i = 0; i < 9; i++) sp_tick(); assert(sum(W) == pristine_sum && !seen() && code_writes == 5 && strstr(logged, "could not be written"));
     /* nothing of it is as we know it: no write into the game, told once, given up after five looks */
-    for (int k = 0; k < 11; k++) {
+    for (int k = 0; k < 12; k++) {
         fresh(1); odd = 1; const char *why;
         switch (k) {
         case 0: W->price[500].item = W->price[499].item; why = "not in the order"; break;
@@ -239,6 +244,7 @@ int main(void) {
         case 5: W->s.stock.n = 4000; why = "shops are not as"; break;
         case 6: W->kids[2][1] = NULL; why = "menu is not as"; break;
         case 7: W->kids[0][1] = &W->node[0]; why = "menu is not as"; break;                                     /* a ring */
+        case 11: W->two[1].costs.n = 2; why = "no price in this copy"; break;
         case 10: W->node[1].items.at = (uint8_t *)W->in[0] + 2; why = "menu is not as"; break;
         case 8: for (int i = 0; i < 4; i++) W->in[i][1].item = WATER; why = "no menu has"; break;
         default: W->pair[0][0][0] = W->pair[1][2][0] = W->pair[2][0][0] = WATER; why = "no shop has"; break;
@@ -246,6 +252,9 @@ int main(void) {
         uint64_t s = sum(W); for (int i = 0; i < 9; i++) sp_tick();
         assert(sum(W) == s && !seen() && strstr(logged, why) && strstr(checked, "shops 0") && g_sp.tries == 5); n = writes; sp_tick(); assert(writes == n);
     }
+    /* the next game is looked at anew; a block with something else in it is not believed */
+    g_pid = 2; w2 = W; W = make(); shops = &W->s; prices = &W->p; odd = 0; sp_tick(); assert(all_in(1)); g_pid = 1;
+    fresh(0); memset(own, 0x55, 0x300); sp_tick(); assert(all_in(0));
     puts("in and out, a second Leonida, loads, a closed game, failed writes, other data: ok");
     return 0;
 }
