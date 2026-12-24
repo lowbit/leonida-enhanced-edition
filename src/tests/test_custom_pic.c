@@ -164,6 +164,6 @@ int main(void) {
     game(); pic_code(); memcpy(&s, &S, sizeof s); write_fails = 1; closes = 1; assert(!pic_make(&s, 0, "bag", bag) && gone && !g_pic.failed);
     /* a write that fails is tried again: the station's key, ours, the line */
     for (i = 1; i < 4; i++) { game(); looks(3); assert(S.item[CUSTOM].texture && !S.custom && line(0)); write_fails = i; look(); assert(!write_fails && line(0) && !g_cu); look(); assert(right(1) && writes == 2); }
-    game(); write_fails = 5; look(); assert(!write_fails && line(all[AT_CUSTOM].key) && !g_cu); looks(ALL); assert(right(1));
+    game(); write_fails = 6; look(); assert(!write_fails && line(all[AT_CUSTOM].key) && !g_cu); looks(ALL); assert(right(1));
     puts("ok");
 }

@@ -743,7 +743,7 @@ static void late_note(const char *part) {
     snprintf(g_late_note + k, sizeof g_late_note - k, "%s%s", k ? ", " : "", part);
 }
 #include "baggie.h"
-static void bagpic_tick(void);   /* bagpic.h, which needs the radio's functions for its picture */
+static void bagpic_tick(void), bagpic_soon(void);   /* bagpic.h, which needs the radio's functions for its picture */
 static void sp_tick(void);       /* stickshop.h, which needs uc_wanted */
 #include "uncensored.h"
 #include "stickshop.h"
@@ -2047,7 +2047,7 @@ static void run_game(pid_t pid, uint64_t base, uint64_t cr3) {
     play_game(pid, base, cr3);
     if (find_gta() == pid && proc_cr3(pid) == cr3) {            /* its modules could not be looked up for a moment: main.c hands it over again */
         lg("GTA VI is still there: looked at again");
-        g_same_game = 1;
+        g_left_game = pid;
         return;
     }
     safe_end(game_end());

@@ -145,6 +145,12 @@ int main(void) {
     assert(games() && OURS(1)->list[0].key == SHARED && OURS(2)->list[0].key == SHARED && MARKED(cigs, 0) != MARKED(cigs, 1) && MARKED(cigs, 1) != MARKED(cigs, 2));
     seconds(5); assert(writes == 6 && images == 3 && textures == 3);
     S.item[1].asked = 1; second(); assert(SAYS(1, "not drawn yet") && strstr(checked[0], "not asked")); S.item[1].handed = 4; second(); assert(strstr(checked[1], "1 drawn;") && strstr(checked[1], "handed over 4 times") && strstr(checked[0], "2 ready"));
+    /* between the looks: a step in every turn in which the game drew something, and the item's key at once; a turn without a drawn picture changes nothing */
+    game(); bagpic_soon(); assert(!live && !S.req); second(); assert(S.req == 1); for (i = 0; i < 40; i++) bagpic_soon(); assert(S.req == 1 && !images && !writes);
+    for (i = 0; i < 6; i++) { assert(S.req == (i & 1 ? 3u : 1u) && (int)S.which == i / 2); work(); bagpic_soon(); for (int k = 0; k < N; k++) assert(k < (i + 1) / 2 ? mine(k) : own(k)); }
+    assert(all_mine() && images == 3 && textures == 3 && writes == 6 && g_bp.which == N); struct state made = S; for (i = 0; i < 5; i++) bagpic_soon(); assert(!memcmp(&made, &S, sizeof S) && writes == 6); second(); assert(all_mine() && writes == 6);
+    game(); second(); work(); { struct state was = S; g_own = 0; bagpic_soon(); g_own = 1; g_pid++; bagpic_soon(); g_pid--; gone = 1; bagpic_soon(); gone = 0; assert(!memcmp(&was, &S, sizeof S) && !filled); } bagpic_soon(); assert(filled == 1);
+    game(); no_image = 1; second(); work(); bagpic_soon(); assert(g_bp.failed && !g_bp.which); { struct state was = S; for (i = 0; i < 5; i++) bagpic_soon(); assert(!memcmp(&was, &S, sizeof S)); }
     /* switched off while it runs, and on again */
     game(); seconds(MADE); assert(all_mine()); g_cfg[1] = 0; second(); assert(games() && S.real == cigs); for (i = 0; i < N; i++) assert(SAYS(i, "Uncensored is off")); seconds(3); assert(writes == 12); g_cfg[1] = 1; second(); assert(all_mine());
     /* the game loads the items again: at the same place, at another one, with more of them */
@@ -170,6 +176,11 @@ int main(void) {
         assert(S.req == (u32)asked && S.which == 0); NEXT_LEONIDA(); g_pic.pid = g_pid; struct state was = S;
         for (i = 0; i < 3; i++) assert(!pic_make((const struct bp_state *)&S, 1, NAMES[1], PIXELS[1]) && !g_pic.step && !memcmp(&was, &S, sizeof S));
         work(); assert(S.req == (u32)asked + 1); assert(!pic_make((const struct bp_state *)&S, 1, NAMES[1], PIXELS[1]) && g_pic.step == 1 && S.which == 1 && S.req == 1);   /* taken: now */
+    }
+    /* a Leonida ended, or a write failed, at any point of a new request: the next one makes all of them */
+    for (int nth = 1; nth <= 6; nth++) {
+        game(); while (!S.item[0].texture) second(); assert(S.req == 4 && S.done == 3);
+        write_fails = nth; second(); assert(nth > 5 || (!write_fails && g_bp.failed && !(S.req & 1))); write_fails = 0; NEXT_LEONIDA(); seconds(MADE); assert(all_mine() && images == 3 && textures == 3);
     }
     /* off from the start: not a byte */
     for (i = 0; i < 2; i++) { game(); file(1); if (i) wanted = 0; else g_cfg[1] = 0; seconds(MADE); assert(!live && !S.req && games() && !logged[0] && !writes); }

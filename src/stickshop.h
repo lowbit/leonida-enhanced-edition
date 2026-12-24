@@ -259,8 +259,9 @@ static void sp_tick(void) {
 /* own_tick, once our block is there and before Gyro aim takes the place the loader needs: memory for the price list */
 static void sp_memory(pid_t pid, uint64_t base) {
     static uint8_t page[0x4000];
-    struct sp_state s; uint64_t mm, r = 0; int bad = 0;
+    struct sp_state s; uint64_t mm, r = 0; int bad = 0, had;
     if (!uc_wanted() || own_gone(pid) || phys_rw(base + SP_S, &s, sizeof s, 0) || (s.magic == SP_MAGIC && s.mem)) return;
+    had = s.magic == SP_MAGIC;
     if (!(mm = own_mmap(pid))) return;
     uint8_t stub[] = { 0x31, 0xff, 0xbe, 0, 0, 0, 0, 0xba, 3, 0, 0, 0, 0xb9, 0x02, 0x10, 0, 0, 0x49, 0x83, 0xc8, 0xff, 0x45, 0x31, 0xc9,   /* mmap(0, SP_MEM, read and write, private and anonymous, -1, 0) */
                        0x48, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xe0 };
@@ -272,6 +273,7 @@ static void sp_memory(pid_t pid, uint64_t base) {
     if (bad) { lg("Manifesticks in the shops: the memory at %llx could not be used", (unsigned long long)r); return; }
     /* looked at once more: a Leonida before this one that got no memory has noted what it changed */
     if (own_gone(pid) || phys_rw(base + SP_S, &s, sizeof s, 0)) return;
+    if (s.magic != SP_MAGIC && had) return;                    /* read wrong: no memory costs us Pure, a blank state all its notes */
     if (s.magic != SP_MAGIC) { memset(&s, 0, sizeof s); s.magic = SP_MAGIC; }
     if (s.mem) return;                                         /* the first look was wrong: it has some */
     s.mem = r;

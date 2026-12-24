@@ -103,13 +103,13 @@ Only for people who still play 01.002.001. On 01.003.001 you can skip this.
 | No Vignette, No lens flare, No Bloom | off | Picture options, switched live in the tab. | Yes |
 | No Dark Edges, No depth of field, No Motion Blur, No Camera Shake | off | Picture options, switched live in the tab. The blur behind the radio wheel stays. | Yes |
 | Skip intro logos | off | Skips the Rockstar logo movie. | Yes |
-| Update Check | on | Says after the jailbreak when a newer Leonida is out. It installs nothing. See [Update check](#update-check). | Not yet |
+| Update Check | on | Says after the jailbreak when a newer Leonida is out. It installs nothing. See [Update check](#update-check). | Yes |
 | No criminal profile | off | Crimes no longer push your criminal profile below zero. A bad reputation is set back to zero when a save loads, and the next save keeps that for good. A good one can still drop to zero. | Yes |
 | Gore Dead Bodies | off | Limbs can still be shot off long after someone died. The game stops that after 10 seconds. | Yes |
 | Dismemberment | 0 | Chance in percent that a bullet takes a limb or the head off. 0 = the game's own chance, 100 = every hit. | Yes (at 100) |
 | Explosion Dismemberment | off | An explosion close to someone takes arms, legs and the head off. | Not yet |
 | No Clothing | off | R3 + D-pad Up takes Jason's or Lucia's clothes off and puts them back on. | Yes |
-| Uncensored | off | Only for the AU/NZ copy of the game (`PPSA38500`): brings back the three items it hides, for Jason and Lucia: Coke Baggie, Vitality Manifestick and Pure Manifestick. A Coke Baggie has the game's own effect: it fills your stamina, which then drains half as fast for 30 seconds, and it costs a quarter of your full health. It uses the animation of the pills, because its own is not in this copy. The two Manifesticks come from Lucia's missions for Cellerica, and Basic Beach and The Lock Box sell both for $5 each [TEST]. The pictures of all three are Leonida's own. Applies from the next start of the game. Loading a save while it is not on removes the ones you have, also without Leonida. | Coke Baggie: yes. Manifesticks: not yet |
+| Uncensored | off | Only for the AU/NZ copy of the game (`PPSA38500`): brings back the three items it hides, for Jason and Lucia: Coke Baggie, Vitality Manifestick and Pure Manifestick. A Coke Baggie has the game's own effect: it fills your stamina, which then drains half as fast for 30 seconds, and it costs a quarter of your full health. It uses the animation of the pills, because its own is not in this copy. The two Manifesticks come from Lucia's missions for Cellerica, and Basic Beach and The Lock Box sell both for $5 each. What they do is [below](#manifesticks). The pictures of all three are Leonida's own. Applies from the next start of the game. Loading a save while it is not on removes the ones you have, also without Leonida. | Yes |
 | Offline Store notice | off | Offline only: Store shows your text from `store.txt` instead of an empty page and a network error. | Yes |
 | Allow recording everywhere | off | The game never pauses PS5 recording or blocks screenshots. | Yes |
 | Smooth steering | off | Small stick movements steer more gently in vehicles. Hot-wiring gets the normal stick. | Yes |
@@ -126,6 +126,12 @@ Limits of Menu Music on 2 (radio):
 
 "Tested" is for `PPSA38500` 01.003.001 on a base PS5 (FW 13.00), not for 01.002.001 [TEST]. Yes: seen working or measured in the game.
 Partly: switched on and checked in the game's memory or the log, not seen on screen.
+
+### Manifesticks
+
+- In the kiosk, scroll down: the list shows three things at first, and the two sticks are the last ones.
+- A stick is 12 puffs. Each one costs some health, a whole stick about a quarter of your full health.
+- Vitality fills your stamina at the first puff. Smoked to the end, it makes your stamina and focus bars longer. Pure does that for focus only.
 
 ## Building
 

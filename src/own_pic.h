@@ -50,7 +50,8 @@ static int pic_step(const struct bp_state *s) {
     switch (g_pic.step) {
     case 0:
         if (!(manager = ic_tm())) return 0;        /* the game's UI is not up yet */
-        if (BP_PUT(manager, manager) || BP_PUT(which, which) || BP_PUT(done, none) || BP_PUT(req, make)) return -1;
+        /* req first: ended half way, the next Leonida finds nothing asked, not something that never gets done */
+        if (BP_PUT(req, none) || BP_PUT(manager, manager) || BP_PUT(which, which) || BP_PUT(done, none) || BP_PUT(req, make)) return -1;
         return 1;
     case 1:
         if (!s->done) return 0;

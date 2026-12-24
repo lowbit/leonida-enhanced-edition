@@ -110,7 +110,7 @@ static uint8_t *at(uint64_t a) {
 static struct list *swaps;                                       /* the game changes this list for one look, when ours has been made */
 static uint64_t pointer_at; static size_t pointer_n; static int pointer_slept;
 static int read_closes;                                        /* the game closes at this read */
-static uint64_t zero_at; static int zeros;                     /* what is read here comes as zeros, so many times */
+static uint64_t zero_at; static int zeros, right;              /* what is read here comes as zeros, so many times, after it came right so many times */
 static uint64_t spoils;                                        /* what is written here arrives wrong, once */
 static int phys_rw(uint64_t a, void *p, size_t n, int w) {
     assert(!gone || (!w && ++late < 16));
@@ -139,7 +139,7 @@ static int phys_rw(uint64_t a, void *p, size_t n, int w) {
     }
     if (read_closes && !--read_closes) gone = 1;
     if (swaps && a == (uint64_t)swaps && n == 12) { swaps->n--; memcpy(p, swaps, n); swaps->n++; swaps = NULL; return 0; }
-    memcpy(p, at(a), n); if (zeros && a == zero_at) { zeros--; memset(p, 0, n); }
+    memcpy(p, at(a), n); if (zeros && a == zero_at && !right--) { right = 0; zeros--; memset(p, 0, n); }
     return 0;
 }
 static int usleep_(unsigned us) { assert(us >= 10000); slept++; pointer_slept = 1; return 0; }
@@ -226,6 +226,9 @@ int main(void) {
     g_cfg[1] = 0; sp_tick(); assert(sum(W) == pristine_sum && strstr(logged, "5 of 5 places")); g_cfg[1] = 1; sp_tick(); assert(all_in(1)); g_cfg[1] = 0; sp_tick(); assert(sum(W) == pristine_sum);
     /* the same one reads the state wrong at first: it keeps the memory that is noted */
     fresh(1); sp_tick(); memset(&g_sp, 0, sizeof g_sp); uint8_t *more = aligned_alloc(0x4000, 1088 << 10); load_gives = (uint64_t)more; zero_at = g_base + SP_S; zeros = 1; n = writes; logged[0] = 0; sp_memory(g_pid, g_base); assert(loads == 2 && !strstr(logged, "KB at")); free(more); sp_tick(); assert(all_in(1)); g_cfg[1] = 0; sp_tick(); assert(sum(W) == pristine_sum);
+    /* a second one that gets memory, but reads the state wrong when it notes it: the notes stay, Pure is not sold */
+    fresh(0); sp_tick(); sp_tick(); assert(all_in(0)); memset(&g_sp, 0, sizeof g_sp); load_gives = (uint64_t)mem; zero_at = g_base + SP_S; right = zeros = 1; n = writes; logged[0] = 0; sp_memory(g_pid, g_base);
+    assert(loads == 2 && !zeros && !strstr(logged, "KB at")); sp_tick(); assert(all_in(0)); g_cfg[1] = 0; sp_tick(); assert(sum(W) == pristine_sum && strstr(logged, "5 of 5 places"));
     /* the game closes at any write: nothing after it (phys_rw asserts), going in and going out */
     for (int k = 1; k < 60; k++) { fresh(1); closes = k; checked[0] = 0; sp_tick(); if (gone) assert(!checked[0]); if (!gone) { closes = 0; break; } assert(k < 59); }
     for (int k = 1; k < 60; k++) { fresh(1); sp_tick(); g_cfg[1] = 0; closes = k; checked[0] = 0; sp_tick(); if (gone) assert(!checked[0]); if (!gone) { closes = 0; break; } assert(k < 59); }

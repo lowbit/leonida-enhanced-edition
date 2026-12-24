@@ -60,7 +60,8 @@ static void uc_look(void) {
     uint32_t w = 0;
     if (!g_uc.in_at) return;
     int64_t t = now_ms();
-    if (t < g_uc.next || phys_rw(g_base + REGION_WORD, &w, 4, 0)) return;
+    if (t < g_uc.next) { bagpic_soon(); return; }
+    if (phys_rw(g_base + REGION_WORD, &w, 4, 0)) return;
     if (w != g_uc.word) { g_uc.word = w; g_uc.word_at = t; g_uc.said = 0; }
     int ok = !w ? CHECK_WAITS : w & UC_BLOCK ? CHECK_WRONG : CHECK_OK;
     if (!w) snprintf(what, sizeof what, "the game has not set it yet");

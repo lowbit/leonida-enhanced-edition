@@ -1,6 +1,6 @@
 /* Uncensored, the pictures of the Coke Baggie and the two Manifesticks: which keys the game's items get, own_pic.h makes and shows them.
-   uncensored.h calls bagpic_tick once a second while the game shows the items (region word without its two bits); that call is
-   all the option knows of it. Included by vipatch.c, after the radio, which has own_pic.h. */
+   uncensored.h calls bagpic_tick once a second while the game shows the items (region word without its two bits), and bagpic_soon in between;
+   those calls are all the option knows of it. Included by vipatch.c, after the radio, which has own_pic.h. */
 #ifndef LEONIDA_BAGPIC_H
 #define LEONIDA_BAGPIC_H
 #define BP_CIGS 0x3C9C3511u
@@ -121,6 +121,14 @@ static const char *bp_record(struct bp_state *s, int i, int on, uint64_t db, uin
     lg("%s: %d keys changed in its record at %llx%s", BP_OURS[i].name, change, (unsigned long long)g_bp.of[i].at, on ? "" : ", the game's own now");
     return NULL;
 }
+static void bp_make(const struct bp_state *s) {    /* the next step of the next picture */
+    while (!g_bp.failed && g_bp.which < BP_N) {
+        int i = g_bp.which, had = s->item[i].texture != 0, r = pic_make(s, i, BP_OURS[i].name, BP_OURS[i].rgba);
+        if (r > 0) g_bp.which++;
+        g_bp.failed = r < 0;
+        if (!had) break;
+    }
+}
 static void bagpic_tick(void) {
     static struct bp_state s;
     int on = uc_wanted() && g_cfg[cfg_index("Uncensored")], no_file = 0;   /* g_cfg: switched off while the game runs */
@@ -134,12 +142,7 @@ static void bagpic_tick(void) {
         g_bp.in = 1;
     }
     if (bp_rd(g_base + BP_S, &s, sizeof s)) return;
-    while (!g_bp.failed && g_bp.which < BP_N) {    /* the next step of the next picture */
-        int i = g_bp.which, had = s.item[i].texture != 0, r = pic_make(&s, i, BP_OURS[i].name, BP_OURS[i].rgba);
-        if (r > 0) g_bp.which++;
-        g_bp.failed = r < 0;
-        if (!had) break;
-    }
+    bp_make(&s);
     const char *all = g_bp.which ? bp_ready(&db, &items) : NULL;
     for (int i = 0; i < BP_N && !own_gone(g_pid); i++) {
         const struct bp_shown *t = &s.item[i];
@@ -153,5 +156,13 @@ static void bagpic_tick(void) {
     }
     g_bp.no_file = no_file;
     check_ran(BP_OURS[0].name, s.runs);
+}
+/* Every 50 ms between those looks, until all are made. The game takes a step only when it draws a picture of its UI, which it does for a moment or two
+   when play begins and then not before a wheel is open: with a step a second the wheel's first tile stood empty. */
+static void bagpic_soon(void) {
+    static struct bp_state s; const int was = g_bp.which;
+    if (!g_own || g_bp.pid != g_pid || g_bp.in != 1 || g_bp.failed || was >= BP_N || own_gone(g_pid) || bp_rd(g_base + BP_S, &s, sizeof s)) return;
+    bp_make(&s);
+    if (g_bp.which != was) bagpic_tick();          /* its key goes in now */
 }
 #endif

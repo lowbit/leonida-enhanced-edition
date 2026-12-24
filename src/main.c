@@ -112,7 +112,10 @@ pid_t find_gta(void) {
 static int64_t g_gta_t0;
 int g_found_running;  /* the game was already running when this payload started (late load or restart) */
 int64_t gta_age_ms(void) { return now_ms() - g_gta_t0; }
-static void gta_dated(int running) {
+static void gta_dated(pid_t pid, int running) {
+    static pid_t last; static struct timeval start;
+    if (pid == last && start.tv_sec == g_gta_start.tv_sec && start.tv_usec == g_gta_start.tv_usec) return;   /* run_game left it for a moment: its age goes on */
+    last = pid; start = g_gta_start;
     g_found_running = running;
     g_gta_t0 = now_ms();
     if (!running) return;
@@ -409,11 +412,11 @@ int main(void) {
        patched again, and fov.txt is followed while the game runs */
     pid_t pid = find_gta();
     int ready_told = pid > 0, after_game = 0;
-    if (pid > 0) gta_dated(1);
+    if (pid > 0) gta_dated(pid, 1);
     for (;;) {
         if (pid < 0) {
             pid = wait_game(&ready_told, after_game);
-            gta_dated(0);
+            gta_dated(pid, 0);
         }
         after_game = 1;
         end_watch(pid);

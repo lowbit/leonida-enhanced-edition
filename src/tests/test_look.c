@@ -300,11 +300,15 @@ int main(void) {
 #define MARK (!access(SAFE_FILE, F_OK))
     ALL_ON(); safe_begin(); assert(!g_only_tab && g_marked && !notes && g_on[0] && MARK);
     g_found_running = 1; safe_begin(); assert(!g_only_tab && g_marked && !notes);         /* the payload again, same game */
-    g_found_running = 0; g_same_game = 1; safe_begin(); assert(!g_only_tab && g_marked && !notes && !g_same_game);   /* run_game left it for a moment */
+    g_found_running = 0; g_left_game = g_pid; safe_begin(); assert(!g_only_tab && g_marked && !notes && !g_left_game);   /* run_game left it for a moment */
     safe_begin();                                                                         /* nobody saw that game end: the console went off */
     assert(g_only_tab && notes == 1 && !g_on[0] && g_on[tab] && g_on[closefix] && !g_marked && !MARK);
     assert(strstr(last_note, "GTA VI crashed at its last start, or the console went off") && strstr(last_note, "Your options are back at the next start"));
+    for (int i = 0; i < 2; i++) {                                                         /* left for a moment, twice: it stays the safe start it is, and nobody is told again */
+        ALL_ON(); g_left_game = g_pid; logged[0] = 0; safe_begin(); assert(g_only_tab && notes == 1 && !g_on[0] && g_on[tab] && g_on[closefix] && !g_marked && !MARK && has("still the same game"));
+    }
     safe_end(END_CRASHED); assert(!MARK);                                                 /* a safe start leaves no mark, whatever becomes of it */
+    g_left_game = g_pid + 1;                                                              /* left, and it ended before it was met again: the next one is another game */
     ALL_ON(); safe_begin(); assert(!g_only_tab && g_on[0] && g_marked);
     static const int HOW[] = { END_CRASHED, END_UNKNOWN };
     for (int i = 0; i < 2; i++) {
