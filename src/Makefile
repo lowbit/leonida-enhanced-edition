@@ -30,11 +30,13 @@ SHARED_H := $(wildcard *.h radio/*.h)
 PLAYER := $(sort $(wildcard radio/player/*.[ch] radio/third_party/*)) radio/game_data.h player.h phys_mem.h proc_list.h
 
 # The build's number in the log: the first digits of the SHA-256 over everything it is built from here, the same in any checkout.
+# The image is in it too: another SDK is another build, also for the player.
+IMAGE := ../build/Dockerfile
 BUILD_ID := $(shell { ls *.[ch] *.py caves.map Makefile; find game asm gyro hz120 icon port radio radioinject undress baggie bagpic -type f \
-  -not -path '*/__pycache__/*'; find $(BEARSSL) -name '*.[ch]'; } | LC_ALL=C sort | xargs cat | sha256sum | cut -c1-12)
+  -not -path '*/__pycache__/*'; echo $(IMAGE); find $(BEARSSL) -name '*.[ch]'; } | LC_ALL=C sort | xargs cat | sha256sum | cut -c1-12)
 
 # The player's own number: a running player with the same one is kept, another one is replaced on the home screen.
-PLAYER_ID := $(shell cat $(PLAYER) | sha256sum | cut -c1-12)
+PLAYER_ID := $(shell cat $(PLAYER) $(IMAGE) | sha256sum | cut -c1-12)
 
 all: leonida-ee.elf
 
@@ -58,7 +60,7 @@ obj/main.o: main.c $(SHARED_H) obj/build_id
 obj/player.o: player.c $(SHARED_H) obj/vi_radio_elf.h
 	$(CC) $(CFLAGS) -DPLAYER_ID='"$(PLAYER_ID)"' -Iobj -c -o $@ player.c
 
-obj/vi-radio.elf: $(PLAYER) Makefile
+obj/vi-radio.elf: $(PLAYER) Makefile $(IMAGE)
 	mkdir -p $(@D)
 	$(CC) -Wall -Wextra -Wno-unused-function -O3 -march=znver2 -DNDEBUG -DPLAYER_ID='"$(PLAYER_ID)"' -I. \
 	  -ffunction-sections -fdata-sections -Wl,--gc-sections -s -o $@ $(filter %.c,$(wildcard radio/player/*.c))

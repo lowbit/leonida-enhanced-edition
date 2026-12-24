@@ -5,8 +5,8 @@
 #include <stdint.h>
 #include <sys/types.h>
 
-/* The answer to "hello" is "leonida-player <PLAYER_PROTO> <PLAYER_ID> <idle|game>". PLAYER_ID (Makefile) is a hash of the
-   player's sources. A player with the same protocol can be used in a running game; on the home screen one with another
+/* The answer to "hello" is "leonida-player <PLAYER_PROTO> <PLAYER_ID> <idle|game>". PLAYER_ID (Makefile) is a hash of its
+   sources and of the build image. A player with the same protocol can be used in a running game; on the home screen one with another
    id is replaced. */
 #define PLAYER_HELLO "leonida-player"
 #define PLAYER_PROTO 1
