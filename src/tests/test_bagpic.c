@@ -174,7 +174,7 @@ int main(void) {
     /* the items change, or the game closes, between the first look and the write: nothing is written, and the next look does it */
     for (int i = 0; i < 5; i++) {
         START(); the_db = 0; seconds(6); the_db = &db; moment = i + 1; second(); assert(!moment && !writes && games() && !S.payloads[0]);
-        if (i == 4) { assert(gone); continue; }
+        if (i == 4) { assert(gone && !strstr(logged, "just now")); continue; }
         assert(SAYS("changed just now")); the_db = &db; db.items = items; BAG->list = pics[400]; BAG->item = 0x86C4F67D; seconds(2); assert(ours(MARKED(cigs)));
     }
     puts("ok");

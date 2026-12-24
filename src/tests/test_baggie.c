@@ -79,7 +79,7 @@ int main(void) {
         /* a baggie: the game gets it with the other item's key, and its report goes to the script. A second one does not */
         game(); S.key = KEYS[k]; assert(baggie() && item_seen == BAGGIE && key_seen == KEYS[k] && bag == 4 && !effects);
         assert(said("Coke Baggie: 1 used, the game reported 0 to its script, 0 second")); TIMER += 700; assert(report(ped, 2, BAGGIE, 1) && effects == 1);
-        TIMER += 2000; assert(!report(ped, 2, BAGGIE, 1) && !report(ped, 2, BAGGIE, 1) && effects == 1);
+        assert(said("0 second")); TIMER += 2000; assert(!report(ped, 2, BAGGIE, 1) && !report(ped, 2, BAGGIE, 1) && effects == 1);
         assert(said("1 used, the game reported 1 to its script, 2 second reports") && !strcmp(checked, "1 used, 1 reported, 2 second reports kept back, the game asked if he may: yes") && said(NULL));
         /* the next one, soon after */
         TIMER += 500; assert(baggie() && report(ped, 2, BAGGIE, 1) && !report(ped, 2, BAGGIE, 1) && effects == 2 && S.held == 3 && S.started == 2 && S.reported == 2);
