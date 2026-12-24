@@ -196,6 +196,11 @@ static void sides(void) {
     assert(!threads && !strcmp(said, "version 9.8.7 is out, you have " VERSION ". Get it on GitHub."));
     said[0] = 0; looks = 0; update_away(); home(100000); assert(!threads && !said[0] && !looks);              /* and never again */
     fresh(NULL); home(22000); answered(NULL, 1, 0, 0); home(100); assert(!threads && !said[0] && strstr(logged, "nothing to do"));
+    /* this build against the release before it and against its own: nothing to do. A test build is told about the release */
+    { struct version own; assert(version_read(VERSION, strlen(VERSION), 1, &own));
+      fresh(NULL); home(22000); answered(NULL, 2, 1, 1); home(100); assert(!said[0] && strstr(logged, "is 2.1.1, this is " VERSION ": nothing to do"));
+      fresh(NULL); home(22000); answered(NULL, own.n[0], own.n[1], own.n[2]); home(100); assert(!said[0] == !own.test);
+      fresh(NULL); home(22000); answered(NULL, own.n[0], own.n[1], own.n[2] + 1); home(100); assert(strstr(said, "you have " VERSION)); }
     fresh(NULL); home(22000); answered("the certificate was refused", 0, 0, 0); g_ask.code = 62; home(20000000); assert(!threads && !said[0] && strstr(logged, "refused (62)"));
     /* nobody answered: asked again after 1, 2, 4 ... 64 minutes, on the home screen only, until there is an answer */
     fresh(NULL); home(22000);

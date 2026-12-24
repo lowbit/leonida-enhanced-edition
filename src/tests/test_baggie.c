@@ -50,7 +50,7 @@ static int baggie(void) { return start(BAGGIE, 0x51A934CE); }
 /* ---- the payload's side */
 static char logged[4096], checked[256];
 enum { CHECK_WRONG, CHECK_OK, CHECK_WAITS };
-static int g_own, g_own_pending, live, closing, write_fails, key_fails, unread, verdict; static pid_t g_pid; static uint64_t g_base = 0x119d8000;
+static int g_own, g_own_pending, live, closing, close_at_write, write_fails, key_fails, unread, verdict; static pid_t g_pid; static uint64_t g_base = 0x119d8000;
 static void lg(const char *f, ...) { size_t k = strlen(logged); va_list a; va_start(a, f); vsnprintf(logged + k, sizeof logged - k, f, a); va_end(a); }
 #define lg_step(what) lg("%s", what)
 static void check_value(const char *n, int ok, const char *f, ...) { va_list a; assert(!strcmp(n, "Coke Baggie")); verdict = ok; va_start(a, f); vsnprintf(checked, sizeof checked, f, a); va_end(a); }
@@ -61,11 +61,11 @@ static int phys_rw(uint64_t a, void *b, size_t n, int wr) {
     return 0;
 }
 static int live_state(const struct pline *l, int n) { assert(n == 5 && l->rva == 0xE816000); return live; }
-static int live_write(const struct pline *l, int n, int on) { assert(l && n == 5 && on && S.key && !live); if (write_fails) return -1; live = 1; return 0; }   /* the key is there before the game can come to our code */
+static int live_write(const struct pline *l, int n, int on) { assert(l && n == 5 && on && S.key && !live); if (close_at_write) { close_at_write = 0; closing = 1; return -1; } if (write_fails) return -1; live = 1; return 0; }   /* the key is there before the game can come to our code */
 #define N_LINES(l) (int)(sizeof l / sizeof l[0])
 #include "baggie.h"
 _Static_assert(offsetof(struct state, held) == offsetof(struct bg_state, held) && offsetof(struct state, started) == offsetof(struct bg_state, started) &&
-               offsetof(struct state, reported) == offsetof(struct bg_state, reported), "the same");
+               offsetof(struct state, what) == offsetof(struct bg_state, what) && offsetof(struct state, reported) == offsetof(struct bg_state, reported), "the same");
 static int said(const char *s) { logged[0] = 0; baggie_tick(); return s ? strstr(logged, s) != NULL : !logged[0]; }
 static void game(void) {
     memset(&S, 0, sizeof S); PLAYER = ped; TIMER = 500000; can = starts = 1; bag = 5; effects = 0;
@@ -80,7 +80,7 @@ int main(void) {
         game(); S.key = KEYS[k]; assert(baggie() && item_seen == BAGGIE && key_seen == KEYS[k] && bag == 4 && !effects);
         assert(said("Coke Baggie: 1 used, the game reported 0 to its script, 0 second")); TIMER += 700; assert(report(ped, 2, BAGGIE, 1) && effects == 1);
         TIMER += 2000; assert(!report(ped, 2, BAGGIE, 1) && !report(ped, 2, BAGGIE, 1) && effects == 1);
-        assert(said("1 used, the game reported 1 to its script, 2 second reports") && !strcmp(checked, "1 used, 1 reported, 2 second reports kept back") && said(NULL));
+        assert(said("1 used, the game reported 1 to its script, 2 second reports") && !strcmp(checked, "1 used, 1 reported, 2 second reports kept back, the game asked if he may: yes") && said(NULL));
         /* the next one, soon after */
         TIMER += 500; assert(baggie() && report(ped, 2, BAGGIE, 1) && !report(ped, 2, BAGGIE, 1) && effects == 2 && S.held == 3 && S.started == 2 && S.reported == 2);
         /* two quickly after each other, reported in any order: each gets its effect, and never more than one */
@@ -89,7 +89,7 @@ int main(void) {
         game(); baggie(); baggie(); baggie(); for (int i = 0; i < 6; i++) report(ped, 2, BAGGIE, 1); assert(effects == 3 && S.held == 3);
     }
     /* he cannot do it now: nothing starts, the baggie stays, and no report is owed for it */
-    game(); can = 0; assert(!baggie() && bag == 5 && !S.started && !S.open && said(NULL)); can = 1; starts = 0; assert(!baggie() && bag == 5 && !S.started && !S.open);
+    game(); can = 0; assert(said(NULL) && strstr(checked, "may: no") && !baggie() && bag == 5 && !S.started && !S.open && said(NULL) && strstr(checked, "0 used, 0 reported, 0 second reports kept back, the game asked if he may: yes")); can = 1; starts = 0; assert(!baggie() && bag == 5 && !S.started && !S.open);
     starts = 1; assert(baggie() && report(ped, 2, BAGGIE, 1) && !report(ped, 2, BAGGIE, 1) && effects == 1);
     starts = 0; assert(!baggie() && !report(ped, 2, BAGGIE, 1) && effects == 1);   /* a no after a yes changes nothing */
     /* a baggie that was never reported counts for a minute; after that a report without a start is the game's own business */
@@ -107,14 +107,15 @@ int main(void) {
     /* the payload: the Leonida after this one finds the code, puts its key in and tells nothing twice */
     game(); baggie(); baggie_tick(); S.key = 5; memset(&g_bg, 0, sizeof g_bg); assert(said("its code is still in") && !strstr(logged, "used") && S.key == BG_KEY && said(NULL)); report(ped, 2, BAGGIE, 1); assert(said("reported 1"));
     /* a new game */
-    game(); assert(!strstr(logged, "used") && !strcmp(checked, "0 used, 0 reported, 0 second reports kept back"));
+    game(); assert(!strstr(logged, "used") && !strcmp(checked, "0 used, 0 reported, 0 second reports kept back, the game asked if he may: no"));
     /* what can go wrong: told once, and then left alone until the next game */
-    static const struct { int live, key, write, closed; const char *why; } BAD[] = { { -1, 0, 0, 0, "other code is in its place" }, { 0, 1, 0, 0, "could not be written" }, { 0, 0, 1, 0, "could not be written" }, { 1, 1, 0, 0, "could not be written" }, { 0, 0, 0, 1, "could not be written" } };
-    for (int i = 0; i < 5; i++) {
-        g_pid++; memset(&S, 0, sizeof S); live = BAD[i].live; key_fails = BAD[i].key; write_fails = BAD[i].write; closing = BAD[i].closed;
-        assert(said(BAD[i].why) && strstr(logged, "does nothing") && verdict == CHECK_WRONG && g_bg.in == -1); live = key_fails = write_fails = closing = 0; assert(said(NULL) && !live && (i == 2 || !S.key));
+    static const struct { int live, key, write; const char *why; } BAD[] = { { -1, 0, 0, "another Leonida build's code is in this game" }, { 0, 1, 0, "could not be written" }, { 0, 0, 1, "could not be written" }, { 1, 1, 0, "could not be written" } };
+    for (int i = 0; i < 4; i++) {
+        g_pid++; memset(&S, 0, sizeof S); live = BAD[i].live; key_fails = BAD[i].key; write_fails = BAD[i].write;
+        assert(said(BAD[i].why) && !strstr(logged, "does nothing") == !i && verdict == CHECK_WRONG && g_bg.in == -1); live = key_fails = write_fails = 0; assert(said(NULL) && !live && (i == 2 || !S.key));
     }
-    g_pid++; g_own = 0; g_own_pending = 1; assert(said(NULL) && verdict == CHECK_WAITS); g_own = 1; assert(said("its code is in"));
+    for (int i = 0; i < 4; i++) { g_pid++; live = i == 2 ? -1 : 0; g_own = i != 3; g_own_pending = 0; closing = i != 1; close_at_write = i == 1; verdict = 9; logged[0] = 0; baggie_tick(); assert(closing && !strstr(logged, "not in") && verdict == 9 && !live != (i == 2)); closing = 0; }   /* the game closes: no fault, nothing told */
+    g_own = 1; live = 0; g_pid++; g_own = 0; g_own_pending = 1; assert(said(NULL) && verdict == CHECK_WAITS); g_own = 1; assert(said("its code is in"));
     g_pid++; live = g_own = g_own_pending = 0; assert(said("block could not be made") && said(NULL) && !live);
     game(); baggie(); unread = 1; assert(said(NULL)); unread = 0; assert(said("1 used"));
     puts("baggie: ok"); return 0;

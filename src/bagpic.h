@@ -25,9 +25,10 @@ static struct {                                    /* the game this belongs to *
     uint64_t items; uint16_t n;                    /* the database as last walked through, and in it: */
     uint64_t bag_at, cigs_at, list;
     const char *said;
+    int no_file;                                   /* BP_NO_FILE at the last look */
 } g_bp;
 
-static const char BP_SHARED[] = "another item has the same pictures, so they stay";
+static const char BP_SHARED[] = "another item has the same pictures, so they stay", BP_NO_FILE[] = "the cigarettes have no picture in this copy";
 static int bp_rd(uint64_t a, void *v, size_t n) { return phys_rw(a, v, n, 0); }
 static int bp_put(size_t off, const void *v, size_t n) { return phys_rw(g_base + BP_S + off, (void *)(uintptr_t)v, n, 1); }
 #define BP_PUT(field, v) bp_put(offsetof(struct bp_state, field), &(v), sizeof(v))
@@ -36,6 +37,7 @@ static void bp_say(const char *why) {              /* why the tile is as it is; 
     g_bp.said = why;
 }
 static void bp_not(const char *why) {
+    if (own_gone(g_pid)) return;                   /* no fault: the game closed */
     g_bp.in = -1;
     bp_say(why);
     check_value("Coke Baggie picture", CHECK_WRONG, "none: %s", why);
@@ -120,7 +122,7 @@ static const char *bp_record(struct bp_state *s, int on) {
         if (bp_rd(g_bp.cigs_at, &cigs, sizeof cigs) || cigs.item != BP_CIGS || bp_pics(&cigs, c)) return "the cigarettes' pictures could not be read";
         if (bp_wheel(p, bag.n)) return "this copy has the baggie's own picture";
         uint64_t real = bp_wheel(c, cigs.n);
-        if (!real) return "the cigarettes have no picture in this copy";
+        if (!real) return BP_NO_FILE;
         if (!s->marked) { s->marked = real ^ BP_MARK; if (BP_PUT(marked, s->marked)) return "our key could not be written"; }
         if (s->marked != (real ^ BP_MARK)) return "the cigarettes have another picture than before";   /* the first marked key stays: the UI may hold it */
     }
@@ -163,6 +165,9 @@ static void bagpic_tick(void) {
         g_bp.step += r;
     }
     const char *why = g_bp.step < 3 ? "our picture is not made yet" : bp_record(&s, on && !s.refused);
+    if (own_gone(g_pid)) return;
+    if (why == BP_NO_FILE && !g_bp.no_file) { g_bp.no_file = 1; return; }   /* at a load the game changes its list of files: true only when it stays */
+    g_bp.no_file = why == BP_NO_FILE;
     if (!why) why = !on ? "Uncensored is off" : s.refused ? "OUR TEXTURE IS GONE" : !s.asked ? "ready, the game has not asked for it yet" : !s.handed ? "asked for, not drawn yet" : "drawn";
     bp_say(why);
     check_ran("Coke Baggie picture", s.runs);

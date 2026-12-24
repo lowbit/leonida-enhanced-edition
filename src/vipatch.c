@@ -271,7 +271,7 @@ static int g_own_claimed;                     /* 1 = the pad thread took the las
 static int g_own_gone;
 static int g_ol_taken;   /* another mod's code is in the loader's place (cleared with g_own) */
 static int own_gone(pid_t pid) {
-    if (!g_own_gone && proc_cr3(pid) != g_cr3) { g_own_gone = 1; lg("The game closed or changed while Leonida wrote to it: stopped"); }
+    if (!g_own_gone && proc_cr3(pid) != g_cr3) { g_own_gone = 1; lg("GTA VI closed: Leonida stops its work in it"); }
     return g_own_gone;
 }
 /* the CPad::Update site is code the pad thread runs every frame: written only with the game's threads stopped */
@@ -1817,7 +1817,7 @@ static void game_loop(pid_t pid, uint64_t base, const struct pgroup *fovg) {
             if (!g_ca.drive) ws_tick();
             if (g_own_gone) { alive = 0; break; }                  /* it closed during the shader search */
             if (!g_ca.drive) check_step();                         /* a slice of a CHECK that runs */
-            uc_look();
+            if (!g_ca.drive) uc_look();
             if (g_own_gone) { alive = 0; break; }                  /* it closed while the baggie's part ran */
             if (!g_own) continue;
             if (IS_HERE(gCA)) ca_fast();

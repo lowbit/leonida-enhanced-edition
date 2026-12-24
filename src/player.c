@@ -48,7 +48,7 @@ static int answer(int s, char *b, size_t sz) {   /* never waits; 1 = there was o
     b[n] = 0;
     return 1;
 }
-/* The last "hello" and what came back. A new socket for each: rest mode can leave an old one dead. */
+/* The last "hello" and what came back. A new socket for each: an old one can be dead after the console slept. */
 static struct { int s, unanswered, ours, in_game; int64_t heard; } g_talk = { .s = -1 };
 static void hear(void) {
     char b[128], id[32], state[8]; int proto;
@@ -210,7 +210,7 @@ int player_home(int busy) {
     if (ours || lock_held()) {               /* one that does not answer (yet) */
         if (!want || g_home.failed) return done();
         g_home.done = 0;
-        if (ours) {                          /* it opens its port again when it hears nothing for a while (after rest mode) */
+        if (ours) {                          /* it opens its port again when it hears nothing for a while (after the console slept) */
             if (g_home.loaded && !g_home.answered ? now - g_home.loaded < ANSWER_MS : g_talk.unanswered <= 30) return 0;
             return fail("does not answer", "it runs, but does not answer");
         }

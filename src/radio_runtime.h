@@ -655,8 +655,8 @@ static int g_lv_req; static int64_t g_lv_req_t; static char g_lv_prev[RI_LBL_N];
 /* The game rebuilds its text now and then (console 2026-12-07: the captured object's memory held other data after some
    rests, and the wheel showed "Thrillbilly Mud Club Radio" with no song and no hint): the wheel then gets a new object
    for key 0xFD094486. Arm the one-shot capture again, so the next wheel view of Custom finds it and writes "Custom" into
-   it, as at the first view. Only when the object stays wrong for 10 s while the game runs: while the game is suspended
-   for rest mode, the object reads wrong for a moment and is fine again after the wake (console 2026-12-07). The game
+   it, as at the first view. Only when the object stays wrong for 10 s while the game runs: while the console
+   sleeps, the object reads wrong for a moment and is fine again after the wake (console 2026-12-07). The game
    runs while the inject cave's call count (RS +0x30) keeps moving; a second without it starts the 10 s again.
    Wrong = gone (empty, unreadable, not the text class, no string), or holding another text after it had worked (the
    game reused it); one that never held Custom's name is left alone as before. Only while the site is the names jump

@@ -39,7 +39,7 @@
 #define MAXT      4096
 #define CHUNK     2048                         // decoded frames per read
 #define PKT       512                          // stereo frames per write into the ring
-#define SILENT_S  10                           // nothing heard for so long: the ports are opened again (rest mode)
+#define SILENT_S  10                           // nothing heard for so long: the ports are opened again (the console slept)
 
 static FILE *g_log;
 static void L(const char *fmt, ...) {
@@ -454,7 +454,7 @@ static int port_open(int port) {
     if (s >= 0) close(s);
     return -1;
 }
-/* Rest mode can leave a socket dead without a sign. The payload says hello every few seconds, so silence means that. */
+/* A socket can be dead without a sign after the console slept. The payload says hello every few seconds, so silence means that. */
 static void ports_again(void) {
     if (g_lock >= 0) close(g_lock);
     if (g_ctl >= 0) close(g_ctl);

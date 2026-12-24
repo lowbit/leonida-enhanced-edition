@@ -1,6 +1,6 @@
 /* player.c against a stand-in for the console: no process is ever started between a launch of GTA VI and its end, never while
    another game runs, never a second one; none runs with Custom radio off; and it comes back when it has ended. Named cases,
-   then random days with starts, closes, crashes, rest mode, other games, settings, Leonida loaded again and older players. */
+   then random days with starts, closes, crashes, a console that sleeps, other games, settings, Leonida loaded again and older players. */
 #define _GNU_SOURCE
 #include <assert.h>
 #include <errno.h>
@@ -257,7 +257,7 @@ static void named_cases(void) {
     fresh(); SAY("another mod's player that stays"); pl.kind = FOREIGN; home(60000); assert(!loads && stops == 1 && told); game(60000, 1); assert(attached_this == PLAYER_OTHER);
     SAY("with the radio off it is not touched"); setting = 0; stops = 0; home(60000); assert(!stops);
 
-    fresh(); SAY("rest mode: deaf for a while, no second one, no message"); home(20000); last_note[0] = 0; pl.deaf_to = T + 12000; home(60000);
+    fresh(); SAY("the console slept: deaf for a while, no second one, no message"); home(20000); last_note[0] = 0; pl.deaf_to = T + 12000; home(60000);
     assert(loads == 1 && !stops && !last_note[0]);
     SAY("the same in the stay it was loaded in"); fresh(); player_home_begin(1, 0);
     for (int64_t e = T + 20000; T < e; T += 20) player_home(0);

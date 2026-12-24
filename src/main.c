@@ -403,7 +403,7 @@ int main(void) {
         lg("%s fw %08x, log times are %s", g_build, kernel_get_fw_version(), z);
     }
     int first_match = 1;
-    /* stays running until the console is turned off or rest mode ends the process: every GTA VI launch is
+    /* stays running until the console is turned off or the process is ended: every GTA VI launch is
        patched again, and fov.txt is followed while the game runs */
     pid_t pid = find_gta();
     int ready_told = pid > 0, after_game = 0;

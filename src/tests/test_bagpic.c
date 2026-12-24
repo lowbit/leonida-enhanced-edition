@@ -67,7 +67,8 @@ static int rc_rd(uint64_t a, void *p, size_t n) { memcpy(p, (void *)a, n); retur
 static int rc_wr(uint64_t a, const void *p, size_t n) { memcpy((void *)a, p, n); return 0; }
 #define N_LINES(g) (sizeof g / sizeof g[0])
 #define live_state(g, n) ((void)(g), live)
-#define live_write(g, n, on) ((void)(g), live = 1, 0)
+static int gone_at_write;
+#define live_write(g, n, on) ((void)(g), gone_at_write ? (gone_at_write = 0, gone = 1, -1) : (live = 1, 0))
 static uint64_t the_manager;
 static uint64_t ic_tm(void) { return the_manager; }
 static int ic_fill_with(const char *who, uint64_t i, const uint8_t *px) { assert(strstr(who, "Baggie") && i == (u64)image && px == BAGPIC_RGBA && !textures); filled++; return 0; }
@@ -157,6 +158,12 @@ int main(void) {
         START(); the_db = 0; seconds(6); assert(g_bp.step == 3 && SAYS("not loaded")); the_db = &db; write_fails = nth; second(); assert(!write_fails && strstr(checked, "could not be written") && writes == (nth > 2 ? nth - 3 : 0));
         second(); assert(ours(MARKED(cigs)) && writes == 3); g_cfg[1] = 0; second(); assert(games());
     }
+    /* the list of files without the cigarettes for one look, at a load: nothing is told and nothing changes; twice in a row it is told */
+    START(); seconds(6); S.asked = S.handed = 1; second(); logged[0] = 0; uint64_t file_key = keys3[0];
+    for (int i = 0; i < 3; i++) { fast = 0; second(); assert(!logged[0] && strstr(checked, "drawn")); fast = 1; second(); assert(!logged[0] && strstr(checked, "drawn") && ours(MARKED(cigs))); }
+    fast = 0; seconds(2); assert(SAYS("no picture in this copy") && ours(MARKED(cigs))); fast = 1; second(); assert(strstr(checked, "drawn") && keys3[0] == file_key);
+    /* the game closes: no fault, nothing told */
+    START(); gone_at_write = 1; logged[0] = 0; second(); assert(gone && g_bp.in >= 0 && !strstr(logged, "could not") && !strstr(logged, "closed")); START(); live = -1; gone = 1; second(); assert(!g_bp.in && !logged[0]);
     /* things that go wrong leave the empty tile as it is */
     START(); no_image = 1; seconds(6); assert(g_bp.in < 0 && games() && !S.marked && !textures);
     START(); bad_texture = 1; seconds(6); assert(g_bp.in < 0 && !S.texture && !S.marked && games());
