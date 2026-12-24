@@ -1602,7 +1602,6 @@ static void rows_tick(void) {
 }
 #include "look.h"
 #include "safe_start.h"
-#include "ui_module.h"
 /* ------------------------------------------------------------ resident loop */
 /* once a second while the game runs: make the own memory block once the game has finished starting (timecycle modifier
    table filled and the same count two seconds running), then apply the enabled patches that live in it. A try that
@@ -1781,7 +1780,6 @@ static void game_loop(pid_t pid, uint64_t base, const struct pgroup *fovg) {
     world_new_game();
     ca_reset();
     look_new_game();
-    um_new_game();
     g_guard_told = 0;
     for (;;) {
         int64_t t0 = now_ms();
@@ -1813,7 +1811,6 @@ static void game_loop(pid_t pid, uint64_t base, const struct pgroup *fovg) {
         world_check();
         if (!g_ca.drive) look_tick();       /* no CHECK over an open cash screen */
         safe_tick();
-        um_tick();
         int alive = 1;
         int64_t fast_at = now_ms() + 250, cf_at = 0, pad_at = 0;
         for (int64_t wait; (wait = t0 + 1000 - now_ms()) > 0;) {   /* pad every 50 ms, Color filter every 100 ms, rc_fast every 250 ms */
@@ -1974,7 +1971,6 @@ static int patch_game(uint64_t base, int n) {
     return 0;
 }
 
-static int g_cash_told;                  /* once per payload run */
 /* One launch of the game, from its version check until it is gone. Every launch is patched again, and fov.txt is followed while
    the game runs. */
 static void play_game(pid_t pid, uint64_t base, uint64_t cr3) {
@@ -2001,10 +1997,6 @@ static void play_game(pid_t pid, uint64_t base, uint64_t cr3) {
         if (g_on[i] && !supported_setting(&GROUPS[i])) {
             lg("%s: left out, this build does not have it for " GAME_VERSION, GROUPS[i].name);
             g_on[i] = 0;
-            if (!g_cash_told && (GROUPS[i].l == gCA || GROUPS[i].l == gCAK)) {   /* 1.2.0 had the ATM steps on 01.002.001 */
-                g_cash_told = 1;
-                notify("Cash Steps and Cash Keypad are not in this version of Leonida yet for GTA VI " GAME_VERSION ". Your setting is kept.");
-            }
         }
     }
     int tab = cfg_index("Unlock hidden settings");

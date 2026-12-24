@@ -30,11 +30,11 @@
 #define CA_ST      0xE803A80u            /* hook state, struct ca_st */
 #define CA_AL_ST   0xE81C100u            /* asm/cash_alloc.asm state, struct ca_al */
 #define CA_KP_ST    0xE81C300u            /* asm/cash_keypad.asm state, struct ca_kp */
-/* hq-cash-control (read at 3fc2822, its 1.1.7) has no 01.003.001 build: every address in it is 01.002.001's, so no
-   fixed address of its state can be checked here. From 1.1.3 on it keeps that state (magic "CASH" at +0) in its own
-   memory block and points scePadReadState's GOT slot at its pad hook, block +0x100. ca_hq_running follows that layout:
-   it reads only through the pointer found in our GOT slot, never a fixed game address. It looks one hook deep: with
-   another mod's hook in front of HQ's it is not seen (the README says not to run the two together). */
+/* hq-cash-control (read up to 9c46086, its 1.1.8) is made for 01.002.001 only. Its state begins with the magic "CASH".
+   Up to 1.1.2 and again in 1.1.8 that is at a fixed place in the game's bss: CA_HQ_STATE, only in that version's
+   data_cash.h. It stays there until the game closes, as its hooks do. From 1.1.3 to 1.1.7 it is in a memory block of
+   HQ's own, and scePadReadState's GOT slot points at its pad hook, block +0x100: found through that pointer, one hook
+   deep. With another mod's hook in front of it, it is not seen (the README says not to run the two together). */
 #define CA_HQ_MAGIC 0x48534143u
 #define CA_HQ_HOOK  0x100u                /* its pad hook's offset in its block (CASH_OWN_PAD_OFF) */
 #define CA_NURSERY  0x200000u             /* the heap's first 2 MB: new objects, moved out by the next clean-up */
@@ -121,8 +121,11 @@ static void ca_reset(void) { memset(&g_ca, 0, sizeof g_ca); }
 static int ca_rd(uint64_t a, void *v, size_t n) { return phys_rw(a, v, n, 0); }
 static int ca_wr(uint64_t a, const void *v, size_t n) { return phys_rw(a, (void *)v, n, 1); }
 static int ca_wr32(uint64_t a, uint32_t v) { return ca_wr(a, &v, 4); }
-static int ca_hq_running(void) {          /* the GOT slot holds hq-cash-control's hook (see CA_HQ_HOOK) */
+static int ca_hq_running(void) {          /* hq-cash-control is in this game (see CA_HQ_MAGIC) */
     uint64_t slot = 0; uint32_t m = 0;
+#ifdef CA_HQ_STATE
+    if (!ca_rd(g_base + CA_HQ_STATE, &m, 4) && m == CA_HQ_MAGIC) return 1;
+#endif
     if (ca_rd(g_base + CA_GOT, &slot, 8) || slot < CA_HQ_HOOK || slot == g_base + CA_CAVE) return 0;
     return !ca_rd(slot - CA_HQ_HOOK, &m, 4) && m == CA_HQ_MAGIC;
 }

@@ -7,6 +7,9 @@
 ; not even the stack). For one that is, 0xDD9F20 is called with the same arguments and the new object's address goes
 ; into a ring of 16; the payload reads the count (+0x20) and then the ring, and checks every address it takes from it.
 ;
+; The addresses above are 01.003.001's. In 01.002.001 the maker is 0xF9A650 and has one call for all objects, 0xF9A6E1, also
+; for those with a finalizer: rbx, the arguments and the stack are the same there, and rax is free too.
+;
 ; State (at 0xE81C100, zero when the own block is made; the payload writes only the classes):
 ;   +0x00 u64 classes[4] (0 = unused; no class is 0)    +0x20 u32 objects made    +0x30 u64 ring[16]
 BITS 64

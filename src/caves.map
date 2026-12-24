@@ -49,9 +49,9 @@ own    | 0xE818400 | 0xE818600   | World rows             |          | weather a
 own    | 0xE818600 | 0xE818640   | World rows             |          | request state
 own    | 0xE818640 | 0xE818644   | Water sun fix          |          | shaders may be patched
 own    | 0xE818800 | 0xE818980   | Unlock hidden settings |          | tab code: labels, rows, row lookup
-own    | 0xE81C000 | 0xE81C100   | ATM cash steps         |          | object hook asm/cash_alloc.asm (site 0xDD9A4D)
+own    | 0xE81C000 | 0xE81C100   | ATM cash steps         |          | object hook asm/cash_alloc.asm (site 0xDD9A4D, 01.002.001: 0xF9A6E1)
 own    | 0xE81C100 | 0xE81C1B0   | ATM cash steps         |          | object hook state (cash.h struct ca_al)
-own    | 0xE81C200 | 0xE81C300   | Cash keypad            |          | asm/cash_keypad.asm (site 0xD17775)
+own    | 0xE81C200 | 0xE81C300   | Cash keypad            |          | asm/cash_keypad.asm (site 0xD17775, 01.002.001: 0xE8FEC5)
 own    | 0xE81C300 | 0xE81C3C0   | Cash keypad            |          | request, answer and dialog text (cash.h struct ca_kp)
 own    | 0xE82C000 | 0xE82E000   | Uncensored             |          | stickshop.h: Manifesticks in the shops, state, the call of mmap, asm/stick_ask.asm, longer lists
 own    | 0xE824000 | 0xE824200   | Menu music radio       |          | four hooks

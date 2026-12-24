@@ -70,7 +70,7 @@ Leonida never sends anything about you, your saves or your game.
 Only for people who still play 01.002.001. On 01.003.001 you can skip this.
 
 - It is a test version. If something is wrong, please open an issue and add the log. [TEST]
-- Only Cash Steps and Cash Keypad are missing. Everything else is in. [TEST]
+- Every option is in, Cash Steps and Cash Keypad too. [TEST]
 - If the game crashes right after its start, the next start has everything off except the LEONIDA tab and the Close game fix. After
   that your options are back on. If you think one of them caused it, switch it on and then off in the tab during that start, and it
   stays off. [TEST]

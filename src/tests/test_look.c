@@ -1,5 +1,5 @@
 /* The log's checks on a simulated game: the look before the first write (look.h), the CHECK lines, frame rate, criminal profile
-   score, safe start (safe_start.h) and the copy of the UI script module (ui_module.h). */
+   score and safe start (safe_start.h). */
 #define _GNU_SOURCE
 #include <assert.h>
 #include <signal.h>
@@ -27,9 +27,8 @@
 #define IMAGE 0xE840000u
 #define HEAP 0x20000000ull
 #define HEAP_SIZE 0x100000u
-#define MODULE 0x080500000000ull
 enum { S_ORIG, S_DONE, S_MIXED, S_FAIL };
-static uint8_t *image, heap[HEAP_SIZE], module[0x80000];
+static uint8_t *image, heap[HEAP_SIZE];
 static uint64_t g_base = BASE, g_cr3 = 1;
 static int g_on[48], g_cfg[48], g_own = 1, g_own_pending, g_40_wait, read_ms, notes, g_found_running, unread;
 static const char *g_hz_off, *g_uc_off;
@@ -57,7 +56,6 @@ static int hexb(const char *h, uint8_t *o, int max) {
 static uint8_t *place(uint64_t va, size_t n) {
     if (va >= BASE && va + n <= BASE + IMAGE) return image + (va - BASE);
     if (va >= HEAP && va + n <= HEAP + HEAP_SIZE) return heap + (va - HEAP);
-    if (va >= MODULE && va + n <= MODULE + sizeof module) return module + (va - MODULE);
     return NULL;
 }
 static int phys_rw(uint64_t va, void *b, size_t n, int wr) {
@@ -93,7 +91,6 @@ static int fake_fsync(int fd) { (void)fd; return -sync_fails; }
 #include "log_check.h"
 #include "look.h"
 #include "safe_start.h"
-#include "ui_module.h"
 #pragma GCC diagnostic pop
 
 static int uc_wanted(void) { return is_on("Uncensored"); }
@@ -341,32 +338,8 @@ int main(void) {
     sync_fails = 0; g_play_s = 0; age_ms = 1000; ALL_ON(); safe_begin(); assert(g_marked);
     age_ms = 299000; safe_tick(); assert(g_marked);                                       /* five minutes in the main menu are enough */
     age_ms = 301000; safe_tick(); assert(!g_marked && !MARK);
-
-#ifdef SCRIPT_MODULE_VT
-    /* the UI module: through the script heap, at an unusual address, among other class records; one file, once */
-    fresh(); memset(heap, 0, sizeof heap); memset(module, 0, sizeof module);
-    uint64_t vt = BASE + SCRIPT_MODULE_VT, table = MODULE + 0x20000, end = MODULE + 0x31234, rec = table + 5 * UM_REC, mod = MODULE, hash = 0x5595AE7A62A51C7Bull;
-    uint32_t count = 100, hash2 = 0x5B70DEA0u, number = 70;
-    memcpy(module, &vt, 8); memcpy(module + 0x28, &count, 4); memcpy(module + 0x30, &table, 8); memcpy(module + 0x148, &end, 8);
-    memcpy(module + (rec - MODULE) + 0x50, &mod, 8);
-    memcpy(module + 0x20000 + number * UM_REC + 0x10, &hash, 8); memcpy(module + 0x20000 + number * UM_REC + 0x18, &hash2, 4);
-    word(SCRIPT_HEAP, HEAP, 8); word(SCRIPT_HEAP_SIZE, HEAP_SIZE, 8);
-    for (uint32_t o = 0; o < HEAP_SIZE; o += 0x1000) { uint64_t junk = MODULE + 0x1000 + o / 0x100 * 8; memcpy(heap + o, &junk, 8); }
-    memcpy(heap + 0x9A008, &rec, 8);
-    um_new_game(); g_play_s = 29; um_tick(); assert(access(UM_FILE, F_OK));
-    g_play_s = 30; for (int i = 0; i < 10; i++) um_tick();
-    struct stat st; assert(!stat(UM_FILE, &st) && st.st_size == 0x50000 && has("0 pages were not in memory"));
-    FILE *f = fopen(UM_FILE, "rb"); static uint8_t back[0x50000]; assert(f && fread(back, 1, sizeof back, f) == sizeof back && !memcmp(back, module, sizeof back)); fclose(f);
-    logged[0] = 0; um_new_game(); um_tick(); assert(!logged[0]);
-    unlink(UM_FILE); struct um u = { MODULE, table, count };   /* the game closes in the middle of the copy: it stops, no half file */
-    gone_in = 5; dead_reads = 0; um_copy(&u); assert(gone && !dead_reads && has("NOT written") && access(UM_FILE, F_OK) && access(UM_FILE ".tmp", F_OK));
-    um_new_game(); um_tick(); assert(!dead_reads); gone = 0;
-    unlink(UM_FILE);
-    memset(heap, 0, sizeof heap); um_new_game(); for (int i = 0; i < 10; i++) um_tick();
-    assert(has("not found") && access(UM_FILE, F_OK));
-#endif
     look_top(); assert(has("settings.txt on: ") && has("settings.txt off: "));
     assert(!chdir("/") && !rmdir(dir));
-    puts("look: first look, every option's CHECK, frame rate, score, values, safe start, module copy");
+    puts("look: first look, every option's CHECK, frame rate, score, values, safe start");
     return 0;
 }

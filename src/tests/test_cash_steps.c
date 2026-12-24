@@ -128,7 +128,7 @@ static void phone_step(uint32_t b) {
 }
 static int phone;
 static void frame_script(void) {
-    *(int32_t *)(image + 0xE6B5D30) = (int32_t)now + 100000;
+    *(int32_t *)(image + CA_CLOCK) = (int32_t)now + 100000;
     if (phone) { phone_step(seen); assert(*at(PHONE + 0x1CC) == screen); handled = seen; return; }
     if (now >= deaf_until) {              /* events come before the frame's step code */
         if ((seen & DOWN) || stick > 200) heap[OBJ + 0x81] = 0;
@@ -146,27 +146,27 @@ static void frame_script(void) {
 
 /* ---- the game's keyboard (0x6E70140 opens it, 0x244D250 runs every frame) and the system dialog behind it */
 static struct { int up, ends, vanished; int64_t since; char title[64]; } dialog;
-static uint32_t *kb_state(void) { return (uint32_t *)(image + 0xC2D961C); }
+static uint32_t *kb_state(void) { return (uint32_t *)(image + CA_KB_STATE); }
 static void kb_open(const uint8_t *p) {
     uint64_t title;
     uint32_t n[2];
-    if (*kb_state() == 0 || image[0xC2D9620]) return;
+    if (*kb_state() == 0 || image[CA_KP_KB_OPEN]) return;
     memcpy(&title, p + 8, 8); memcpy(n, p + 0x20, 8);
     assert(p[0] == 3 && n[0] == 9 && n[1] > 3);
     for (int i = 0; i < 64; i++) dialog.title[i] = (char)((uint16_t *)title)[i];
-    *(uint16_t *)(image + 0xC2D8A1C) = 0;
-    *kb_state() = 0; image[0xC2D9620] = 1;
+    *(uint16_t *)(image + CA_KB_TEXT) = 0;
+    *kb_state() = 0; image[CA_KP_KB_OPEN] = 1;
     dialog.up = 1; dialog.ends = dialog.vanished = 0; dialog.since = now;
 }
 static void kb_update(void) {
-    if (*kb_state() == 0 && image[0xC2D9620] && dialog.ends) { *kb_state() = (uint32_t)dialog.ends; image[0xC2D9620] = 0; }
-    image[0xC2D9621] = image[0xDF82648];
+    if (*kb_state() == 0 && image[CA_KP_KB_OPEN] && dialog.ends) { *kb_state() = (uint32_t)dialog.ends; image[CA_KP_KB_OPEN] = 0; }
+    image[CA_KP_KB_OPEN + 1] = image[CA_SYS_PAD];
 }
 static void main_loop(void) {             /* the call at 0xD17775, ours or the game's */
     int32_t rel;
     void (*call)(void);
-    memcpy(&rel, image + 0xD17776, 4);
-    uint8_t *to = image + 0xD1777A + rel;
+    memcpy(&rel, image + gCAK[1].rva + 1, 4);
+    uint8_t *to = image + gCAK[1].rva + 5 + rel;
     memcpy(&call, &to, 8);
     call();
 }
@@ -179,7 +179,7 @@ static void run(int ms) {
     for (; ms > 0; ms--) {
         now++;
         if (dialog.up && now - dialog.since > 100) system_has_pad = 1;
-        image[0xDF82648] = (uint8_t)system_has_pad;
+        image[CA_SYS_PAD] = (uint8_t)system_has_pad;
         if (now < stall_at || now >= stall_end) {
             if (now % frame_ms == 0) frame_pad();
             if (now % frame_ms == 1) main_loop();
@@ -206,7 +206,7 @@ static void find(uint32_t obj) {          /* the payload with its classes found 
 static void clean(void) {
     memset(heap, 0, sizeof heap); memset(presses, 0, sizeof presses);
     let_go(); seen = handled = 0; stick = 0x80; paid = 0; deaf_until = 0; system_has_pad = 0; alive = 1; phone = 0;
-    memset(&dialog, 0, sizeof dialog); *kb_state() = UINT32_MAX; image[0xC2D9620] = 0; notes = 0;
+    memset(&dialog, 0, sizeof dialog); *kb_state() = UINT32_MAX; image[CA_KP_KB_OPEN] = 0; notes = 0;
     memset(image + 0xE81C300, 0, 0x10); g_ca.hint_shown = 3;
 }
 static void open_atm(int mode, int32_t amount) {   /* wallet 0 of 20,000, bank 44,144, or the other way round */
@@ -329,7 +329,7 @@ static void ask(void) {
     assert(dialog.up && system_has_pad && g_ca.kp.step);
 }
 static void answer(int ends, const char *text, uint32_t button, int down_ms) {
-    for (size_t i = 0; i <= strlen(text); i++) ((uint16_t *)(image + 0xC2D8A1C))[i] = (uint8_t)text[i];
+    for (size_t i = 0; i <= strlen(text); i++) ((uint16_t *)(image + CA_KB_TEXT))[i] = (uint8_t)text[i];
     dialog.up = 0; dialog.ends = ends; system_has_pad = 0;
     press(button); run(down_ms); let_go();
 }
@@ -409,6 +409,34 @@ static void test_input_comes_back(void) {
     assert(presses[13] == before + 1 && notes >= 1 && to_pay() == screen);
 }
 
+/* HQ Cash Control in the same game: found in its own block behind the GOT slot (1.1.3 to 1.1.7), and at its fixed place in
+   the one version it is made for (1.1.2 and 1.1.8), also when it comes while a picker is open. Ours stays out then. */
+static void test_hq(void) {
+    const uint32_t magic = 0x48534143u;
+    uint64_t was = 0;
+    clean(); lines_write(gCAL, 2, 0);
+    assert(!phys_rw(g_base + CA_GOT, &was, 8, 0));
+    put64((uint64_t)heap + 0x3000, magic); put64(g_base + CA_GOT, (uint64_t)heap + 0x3100);
+    assert(ca_hq_running() && ca_on() == 2 && g_ca.hq && !g_ca.on && lines_state(gCAL, 2) == S_ORIG);
+    put64((uint64_t)heap + 0x3000, magic + 1); assert(!ca_hq_running());
+    put64(g_base + CA_GOT, was); assert(!ca_hq_running());
+#ifdef CA_HQ_STATE
+    *(uint32_t *)(image + CA_HQ_STATE) = magic;
+    assert(ca_hq_running() && ca_on() == 2 && g_ca.hq && !g_ca.on && lines_state(gCAL, 2) == S_ORIG);
+    for (int after = 1; after < 200; after += 7) {
+        *(uint32_t *)(image + CA_HQ_STATE) = 0;
+        open_atm(4, 5000);
+        press(CA_R2); run(after); *(uint32_t *)(image + CA_HQ_STATE) = magic; run(2100);
+        assert(g_ca.hq && !g_ca.drive && !g_ca.op.phase && to_pay() == screen);
+        let_go(); run(50);
+        int32_t left = screen;
+        press(CA_R1); run(50); let_go(); run(50); press(CROSS); run(50);
+        assert(screen == left && presses[11] == 1 && presses[14] == 1);   /* the keys are the game's, and HQ's, again */
+    }
+    *(uint32_t *)(image + CA_HQ_STATE) = 0;
+#endif
+}
+
 int main(int argc, char **argv) {
     (void)argv;
     verbose = argc > 1;
@@ -417,7 +445,7 @@ int main(int argc, char **argv) {
     g_base = (uint64_t)image;
     lines_write(gCA, 1, 0); lines_write(gCAL, sizeof gCAL / sizeof gCAL[0], 0);
     lines_write(gCAK, 2, 0);
-    stub(0x244D250, (uint64_t)kb_update); stub(0x6E70140, (uint64_t)kb_open);
+    stub(CA_KP_UPDATE, (uint64_t)kb_update); stub(CA_KP_OPEN, (uint64_t)kb_open);
     put64(g_base + CA_GOT, (uint64_t)pad_read);
     test_leave_the_box();
     test_taps();
@@ -429,6 +457,7 @@ int main(int argc, char **argv) {
     test_leave_the_box();
     test_keypad();
     test_input_comes_back();
+    test_hq();
     puts("Cash steps from pad to amount passed");
     return 0;
 }

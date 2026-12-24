@@ -49,7 +49,7 @@ bss    | 0xE7C7000 | 0xE7C7008   | LPZ Framegen           | ext      | state (si
 bss    | 0xE7C7F00 | 0xE7C7F08   | GTA VI TR              | ext      | state slot (issue #133)
 bss    | 0xE7C56D0 | 0xE7C6000   | gta6-carnames          | ext      | name texts (NUL-terminated strings, data only), 2352 B
 bss    | 0xE7C5F00 | 0xE7C5F14   | Smooth steering XML    | ext      | Diner0l/GTA6-Car-Smooth-Control: state 0x14 B. Inside gta6-carnames' 0xE7C56D0..0xE7C6000 (ext against ext is not listed by --compat)
-bss    | 0xE7C5880 | 0xE7C6000   | HQ Cash Control        | ext      | Amirreza-HQ/hq-cash-control 1.1.2 (read): state 128 B at 0xE7C5C00 (magic "CASH"; 1.1.3 and later keep it in their own block), the rest its prompt texts. Inside gta6-carnames' range
+bss    | 0xE7C5880 | 0xE7C6000   | HQ Cash Control        | ext      | Amirreza-HQ/hq-cash-control 1.1.2 (read): state 128 B at 0xE7C5C00 (magic "CASH"; 1.1.8 too, read; 1.1.3 to 1.1.7 keep it in their own block), the rest its prompt texts. Inside gta6-carnames' range
 bss    | 0xE7C6C10 | 0xE7C6CC0   | gta6-carnames          | ext      | name texts, 176 B
 bss    | 0xE7C6F60 | 0xE7C6F80   | gta6-carnames          | ext      | name texts, 32 B
 bss    | 0xE7C6F88 | 0xE7C7000   | gta6-carnames          | ext      | name texts, 120 B
