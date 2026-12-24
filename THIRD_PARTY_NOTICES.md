@@ -15,7 +15,7 @@ licence; the licence texts are in the files or folders named.
 | Secure connection of the update check | [BearSSL](https://bearssl.org) 0.6 by Thomas Pornin | MIT | `src/update_check.c` uses it, linked into the payload | `third_party/bearssl/LICENSE` |
 | dr_flac, dr_mp3, dr_wav | [dr_libs](https://github.com/mackron/dr_libs) by David Reid (mackron) | Public domain or MIT-0 | Radio player decoders, `src/radio/third_party/` | end of each file |
 | stb_vorbis, stb_image | [stb](https://github.com/nothings/stb) by Sean Barrett | Public domain or MIT | Radio player: OGG decoder, cover images, `src/radio/third_party/` | end of each file |
-| PS5 Payload SDK (crt, libc, stubs, headers) | [ps5-payload-dev/sdk](https://github.com/ps5-payload-dev/sdk) v0.50 | GPL-3.0 or later; files in `include/freebsd` BSD | Toolchain; its crt and libc objects are linked into every ELF | the SDK repository |
+| PS5 Payload SDK (crt, libc, stubs, headers) | [ps5-payload-dev/sdk](https://github.com/ps5-payload-dev/sdk) v0.50, its crt from commit `dfcd88c` | GPL-3.0 or later; files in `include/freebsd` BSD | Toolchain; its crt and libc objects are linked into every ELF | the SDK repository |
 
 Methods credited without code taken: the 120 Hz timing idea from [Swordpdf/ps5-mvfg](https://github.com/Swordpdf/ps5-mvfg)
 (GPL-3.0); frame-rate, resolution and motion blur research by [HSgod](https://github.com/HSgod/ps5-fpsunlocker-gta6).
