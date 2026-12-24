@@ -78,6 +78,18 @@ def check_linked(tmp, header, link_options, name, group, entries, *flags):
     print(f"{name}: code and jumps match {group}")
 
 
+def check_calls(header, group):
+    """The calls behind a group's code: each leads to one of the code's functions, and that one hands on to the function the game called there."""
+    (at, _, _, code), *calls = re.findall(r'\{(0x[\da-f]+),\s*(\d+),\s*"([\da-f]+)",\s*"([\da-f]+)"\}', body(header, group))
+    base, code = int(at, 16), bytes.fromhex(code)
+    to = lambda site, b: site + 5 + int.from_bytes(b[1:5], "little", signed=True)
+    for site, _, old, new in calls:
+        entry, old = to(int(site, 16), bytes.fromhex(new)) - base, to(int(site, 16), bytes.fromhex(old))
+        jump = code.find(b"\xc3\xe9", entry) + 1 if entry == 0 or 0 < entry < len(code) and code[entry - 1] == 0xCC else 0
+        if not jump or to(base + jump, code[jump:]) != old:
+            raise SystemExit(f"{group}: the call at {site} does not lead to the code for the function it called")
+
+
 def check_asm(folder, compiled=False):
     header, nasm, checked = headers(folder), game_addr.nasm(folder), 0
     # Store and station code use several ranges. Padding between them is
@@ -127,6 +139,7 @@ def check_asm(folder, compiled=False):
             subprocess.run(["nasm", "-f", "bin", *nasm, *flags, "-o", out, source_of(folder, name)], check=True)
             if out.read_bytes() != expected:
                 raise SystemExit(f"{name}.asm differs from {group} at {base:#x}")
+        check_calls(header, "gSTK")
         # code the payload writes itself: the loader in shared.h, the radio's two in data_radio.h
         blobs = [("asm/ownload", bytes.fromhex(re.search(r'char OL_HEX\[\] = "([0-9a-f]+)"', header)[1]))]
         if len(blobs[0][1]) > 128:

@@ -22,12 +22,12 @@ static int rc_wr(uint64_t a, const void *v, size_t n) {
 #include "held_text.h"
 static int rc_rd(uint64_t a, void *v, size_t n) {
     assert(!gone);
-    if (++reads == fails) return -1;
+    reads++;
     if (a == g_base + HELD_TEXTS) { assert(n == 8); memcpy(v, &where, 8); }
     else if (a == (uint64_t)&pool) { assert(n <= sizeof pool); memcpy(v, &pool, n); }
     else { assert(a >= (uint64_t)T && a + n <= (uint64_t)(T + MANY)); memcpy(v, (void *)a, n); if (changes && n > sizeof *T) T[changes].owners = 0; }
     if (reads == closes) gone = 1;
-    return 0;
+    return reads == fails ? -1 : 0;                              /* a failed read can have brought all of it: it does not count */
 }
 static struct text ours(void) { return (struct text){ .vt = g_base + HELD_TEXT_VT, .owners = 1, .str = FROM, .key = KEY, .flags = 4 }; }
 static void fresh(void) {
@@ -43,6 +43,7 @@ int main(void) {
     static const int AT[] = { 0, 255, 256, 511, 599 };
     fresh(); assert(!moved());                                   /* nobody holds it */
     for (int i = 0; i < 5; i++) { fresh(); T[AT[i]] = ours(); assert(moved() == 1 && T[AT[i]].str == TO); assert(!moved()); }
+    fresh(); pool.count = 257; T[256] = ours(); assert(moved() == 1);   /* alone in the last part */
     fresh(); T[3] = T[300] = ours(); T[300].kind = 2; T[300].owners = 9; assert(moved() == 2);   /* two sizes of it */
     /* one thing is different: left alone */
     for (int i = 0; i < 5; i++) {
