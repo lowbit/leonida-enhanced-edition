@@ -31,7 +31,7 @@ static int cu_table(uint64_t *at, uint64_t *key, uint64_t *other) {
 }
 static int cu_alive(const struct bp_shown *t) {   /* our texture is still our image's, and somebody holds it */
     uint16_t owners;
-    return t->texture && !t->refused && ic_check_tex_of("Custom's picture", t->image, t->ui) == t->texture && !rc_rd(t->texture + 0x46, &owners, 2) && owners >= 2;
+    return t->texture && ic_check_tex_of("Custom's picture", t->image, t->ui) == t->texture && !rc_rd(t->texture + 0x46, &owners, 2) && owners >= 2;
 }
 /* folder switch: copy the folder's 128x128 RGBA into OUR shown picture's pixel memory. Console 2026-12-04 (peeka /
    pokea): grcTexture +0x18 = pixel memory, linear RGBA, pitch 512, 64 KB, identical to the uploaded rows; a write shows
@@ -85,7 +85,7 @@ static const char *cu_ready(struct bp_state *s, uint64_t other, int *ok) {
         *ok = CHECK_WRONG;
         return "the game made no texture for it";
     }
-    if (!cu_alive(t)) { *ok = CHECK_WRONG; return "OUR TEXTURE IS GONE"; }   /* seen only while the game closes */
+    if (t->refused) { *ok = CHECK_WRONG; return "OUR TEXTURE IS GONE"; }   /* the game's side saw it (stub.asm). Not looked at from here: around a rest the game's memory reads wrong for a moment */
     if (g_ip_px == -2) g_ip_px = -1;
     if (s->custom) return NULL;
     /* once a game: the wheel may hold a key made of it. The station's first, then the way in is open */
@@ -103,6 +103,7 @@ static void ri_picture(void) {
     memset(&s, 0, sizeof s);
     const char *why = pic_code();
     if (own_gone(g_pid) || (!why && bp_rd(g_base + BP_S, &s, sizeof s))) return;
+    if (g_cu == 1 && !s.custom) return;      /* it is in: read wrong, as above */
     if (cu_table(&at, &key, s.custom || !t->texture ? NULL : &other)) { cu_say(CHECK_WAITS, "Custom is not in the game's table of stations", t); return; }
     if (!why) why = cu_ready(&s, other, &ok);
     uint64_t want = why ? 0 : s.custom;

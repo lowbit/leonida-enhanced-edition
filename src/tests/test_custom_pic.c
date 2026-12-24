@@ -150,12 +150,15 @@ int main(void) {
     /* the code is not in: an empty line, told once */
     game(); live = -1; looks(ALL); assert(line(0) && g_cu == -1 && SAYS("another mod") && checked[0] == '0' && writes == 1 && !S.req && pic_code() && pic_code() == g_pic.not);
     game(); looks(ALL); next_leonida(); looks(ALL); assert(right(1) && strstr(logged, "code is still in") && !strstr(strstr(logged, "code is still in") + 1, "code is"));   /* told once */
-    /* our texture is gone, in each way: an empty line, for good */
+    /* our texture is gone, as the game's side tells: an empty line, for good. As read from here: nothing changes, but no cover is written into it */
     for (i = 0; i < 4; i++) {
         game(); looks(ALL); logged[0] = 0; other_texture = i == 3; if (!i) S.item[CUSTOM].refused = 1; else if (i == 1) AT((u64)image[0], 0x10, u64) = 0; else if (i == 2) AT((u64)gpu[0], 0x46, u16) = 1;
         if (i) { g_fold = 2; ip_folder_changed(); assert(pixels[0][0] == cover[1][0]); }
-        looks(8); assert(line(0) && g_cu == -1 && SAYS("GONE") && checked[0] == '0' && writes == 3); other_texture = 0; memcpy(table, all, sizeof table); looks(8); assert(line(all[AT_CUSTOM].key));
+        if (i) { looks(8); assert(line(OURS) && g_cu == 1 && writes == 2); other_texture = 0; continue; }
+        looks(8); assert(line(0) && g_cu == -1 && SAYS("GONE") && checked[0] == '0' && writes == 3); memcpy(table, all, sizeof table); looks(8); assert(line(all[AT_CUSTOM].key));
     }
+    /* our state reads as nothing for a moment */
+    game(); looks(ALL); static struct state kept; kept = S; memset(&S, 0, sizeof S); looks(8); assert(!S.req && writes == 2); S = kept; looks(4); assert(right(1) && images == 1);
     /* the game closes while the code goes in: nothing is told or written, and the next game is a new one */
     game(); gone_at_write = 1; look(); assert(gone && !writes && !g_cu && !strstr(logged, "could not")); game(); looks(ALL); assert(right(1));
     game(); pic_code(); memcpy(&s, &S, sizeof s); write_fails = 1; closes = 1; assert(!pic_make(&s, 0, "bag", bag) && gone && !g_pic.failed);
