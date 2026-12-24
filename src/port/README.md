@@ -20,7 +20,7 @@ for that version. A core is `vipatch.c` with everything it includes, compiled on
 | `build.h` | version, `GAME_READY`, the three code windows |
 | `shared.h` | addresses the frame and several parts use |
 | `data_code.h`, `data_tab.h`, `data_world.h`, `data_radio.h`, `data_clothes.h`, `data_cash.h` | one part each: its addresses, the values that differ between versions, its patch lines |
-| `data_log.h` | what only the log reads: frame counter, criminal profiles. `HAS_DATA_LOOK 1` in `data_code.h` marks a version the maintainers cannot run: there [`look.h`](../look.h) compares every place before the first write, and [`safe_start.h`](../safe_start.h) leaves everything but the tab and the Close game fix off after a start that ended early |
+| `data_log.h` | what only the log reads: frame counter, criminal profiles. `HAS_DATA_LOOK 1` in `data_code.h` marks a version the maintainers cannot run: there [`look.h`](../look.h) compares every place before the first write, and [`safe_start.h`](../safe_start.h) leaves everything but the tab and the Close game fix off after a start that crashed |
 | `caves.map` | who owns which bytes of the free text and bss tails. The own memory block is the same in every version: [`src/caves.map`](../caves.map) |
 | `asm/<name>.asm` | only where a cave's code differs from `src/asm/<name>.asm` |
 

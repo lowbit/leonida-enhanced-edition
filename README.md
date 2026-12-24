@@ -12,10 +12,8 @@ when another mod changed the code it checks, it changes nothing and says so in a
 
 **PS5 Pro:** a user confirmed that Leonida 2.1 works on a PS5 Pro with firmware 13.60 and GTA VI 01.003.001.
 
-**Firmware:** tested on 13.00. A user confirmed 13.60. 2.1.1 and newer are made for 14.00 to 14.22 as well. A user's log
-from 14.00 shows that 2.1.1 starts there, but without the LEONIDA tab. This version should have the tab, but nobody has
-confirmed that yet. If you are on one of those, please open an issue and say whether **Settings > LEONIDA** is there, with the log.
-Firmware 14.23 and newer is not supported yet.
+**Firmware:** tested on 13.00. A user confirmed 13.60. It is made for 14.00 to 14.22 as well. If something is wrong there, please
+open an issue and add the log. Firmware 14.23 and newer is not supported yet.
 
 **Video:** [Leonida Enhanced Edition 2.0.0 on YouTube](https://youtu.be/Dk9AVzvFB3M) (80 s, every main feature)
 
@@ -37,8 +35,8 @@ Firmware 14.23 and newer is not supported yet.
 4. Reboot, or load it from Payload Manager, then start GTA VI. A notification says how many patches went in.
 
 Load it before GTA VI starts (autoload does that). Loaded later, 120 Hz, 40 FPS and Uncensored stay off and the Close
-game fix comes too late. When a message says that Uncensored is not on this time, close GTA before a save loads and start it again,
-or the save loses its items.
+game fix comes too late. If a message says that Uncensored is not on this time, close GTA before a save loads and start it
+again, or the save loses its items.
 
 Updating while GTA VI runs: restart the game, or parts of the old version stay in it.
 
@@ -51,41 +49,29 @@ Updating while GTA VI runs: restart the game, or parts of the old version stay i
 - Weather and Time of Day are not saved: they start at 0 in every game.
 - Custom radio music: `/data/leonida-ee/radio/` (MP3, FLAC, OGG, WAV). Subfolders are playlists, each with an optional
   `cover.png` or `cover.jpg`. A `radio` folder on a USB drive or extended storage works too.
-- Custom radio needs its own player. Leonida starts it on the home screen, while no other game or app is open, before it says "ready".
-  It then stays for every start of the game. If you switch Custom radio on in the game, or load Leonida while the game runs, close the
-  game and wait for the message that Custom radio is ready. New songs are found at the next start of the game.
+- Custom radio needs its own player, which Leonida starts on the home screen, while no game or app is open. If you switch Custom radio
+  on in the game, or load Leonida while the game runs, close the game and wait for the message that Custom radio is ready.
+  New songs are found at the next start of the game.
 - Do not run HQ Cash Control together with Cash Steps: both would step the amount.
 - Log: `/data/leonida-ee/payload.log`. The five logs before it are `payload.log.1` to `payload.log.5`.
 
 ## Update check
 
-Each time Leonida is loaded, it asks GitHub on the home screen for the number of the newest release. If that is newer than yours, a
-notification says so. When GitHub cannot be reached, Leonida asks again later, always on the home screen. The date of the console has to
-be right, or the check finds nothing. The Update Check row in **Settings > LEONIDA** switches it off, from the next time Leonida is
-loaded.
+Each time Leonida is loaded, it asks GitHub whether there is a newer version, and a notification says so if there is one. It asks on
+the home screen only, never in a game. The date of the console has to be right, or the check finds nothing. The Update Check row in
+**Settings > LEONIDA** switches it off, from the next time Leonida is loaded.
 
-Leonida never sends anything about you, your saves or your game. The only thing it looks up is whether GitHub has a newer version.
-GitHub sees your internet address, as every website does.
+Leonida never sends anything about you, your saves or your game.
 
 ## GTA VI 01.002.001
 
-This is a test version. Back up your save first. If something is wrong, please open an issue and add the log.
+Only for people who still play 01.002.001. On 01.003.001 you can skip this.
 
-- Cash Steps and Cash Keypad are not in it yet. If you had the ATM cash steps of 1.2.0 on, a notification says so and your setting
-  is kept.
-- Weather Fix also puts the season right when the game left the wrong one in your save.
-- Play for 90 seconds after every start of the game. If the game ends sooner, Leonida takes it for a crash: at the next start only the
-  LEONIDA tab and the Close game fix are on, and a notification says so. Your settings are kept and count again at the start after
-  that. If one option makes the game crash at the start, switch that option on and off once in the tab, then it stays off.
-  If the game crashes while you do that, set the option to 0 in `/data/leonida-ee/settings.txt`.
-- Uncensored is off in such a start too, and a message says so. Close GTA before a save loads and start it again, or the save loses
-  its items. Closing the game because this message asks for it does not count as a crash, but only once: play for 90 seconds
-  after the next start.
-- Leonida saves a copy of a part of the game's menus as `/data/leonida-ee/ui-module-01.002.001.bin` (4.7 MB). It is needed to bring
-  the cash options to this version. You can delete it.
-- Coming from 1.2.0: take 1.2.0 out of autoload and restart the console before you start the game. To go back, take this version out
-  and use [1.2.0](https://github.com/lowbit/leonida-enhanced-edition/releases/tag/v1.2.0) again (Payload Manager source:
-  `https://github.com/lowbit/leonida-enhanced-edition/releases/download/v1.2.0/payloads.json`). Never run 1.2.0 on 01.003.001.
+- It is a test version. If something is wrong, please open an issue and add the log.
+- Only Cash Steps and Cash Keypad are missing. Everything else is in.
+- If the game crashes right after its start, the next start has everything off except the LEONIDA tab and the Close game fix. After
+  that your options are back on. To keep the one you think caused it off, switch it on and off once in the tab during that start.
+- Coming from 1.2.0: take 1.2.0 out of autoload and restart the console first.
 
 ## Features
 
@@ -102,7 +88,7 @@ This is a test version. Back up your save first. If something is wrong, please o
 | Water Sun Fix | off | The sun's path on water dims when clouds cover the sun. It can take about half a minute to show after you switch it on. | Yes |
 | Weather | 0 | Pick one of 17 kinds of weather, 0 = the game's own. A mission's weather goes first, and your pick returns after it. | Yes |
 | Time of Day | 0 | 1 to 23 sets the clock to that hour at once, 0 leaves it alone. It also changes the clock during a mission, and saves keep the new time. | Yes |
-| Close game fix | on for 01.002.001, off for 01.003.001 | Close Game after loading a save no longer hangs with CE-108255-1. GTA VI 01.003.001 closed without it in every test, so it is off there. A setting you already have stays as it is. | Yes |
+| Close game fix | on for 01.002.001, off for 01.003.001 | Close Game after loading a save no longer hangs with CE-108255-1. GTA VI 01.003.001 closed without it in every test. A setting you already have stays as it is. | Yes |
 | Remote Play vibration fix | off | Controller vibration over Remote Play. | Partly |
 | First person | off | R3 + D-pad Right switches first and third person. | Yes |
 | Freecam | off | R3 + D-pad Left: a free camera. | Yes |
@@ -114,13 +100,13 @@ This is a test version. Back up your save first. If something is wrong, please o
 | No Vignette, No lens flare, No Bloom | off | Picture options, switched live in the tab. | Yes |
 | No Dark Edges, No depth of field, No Motion Blur, No Camera Shake | off | Picture options, switched live in the tab. The blur behind the radio wheel stays. | Yes |
 | Skip intro logos | off | Skips the Rockstar logo movie. | Yes |
-| Update Check | on | Says after the jailbreak when a newer Leonida is out. It only looks, it installs nothing. See [Update check](#update-check). | Not yet |
+| Update Check | on | Says after the jailbreak when a newer Leonida is out. It installs nothing. See [Update check](#update-check). | Not yet |
 | No criminal profile | off | Crimes no longer push your criminal profile below zero. A bad reputation is set back to zero when a save loads, and the next save keeps that for good. A good one can still drop to zero. | Yes |
 | Gore Dead Bodies | off | Limbs can still be shot off long after someone died. The game stops that after 10 seconds. | Yes |
 | Dismemberment | 0 | Chance in percent that a bullet takes a limb or the head off. 0 = the game's own chance, 100 = every hit. | Yes (at 100) |
 | Explosion Dismemberment | off | An explosion close to someone takes arms, legs and the head off. | Not yet |
 | No Clothing | off | R3 + D-pad Up takes Jason's or Lucia's clothes off and puts them back on. | Yes |
-| Uncensored | off | Only for the AU/NZ copy of the game (`PPSA38500`): brings back the three items it hides, Coke Baggie, Vitality Manifestick and Pure Manifestick. A Coke Baggie has the game's own effect: it fills your stamina, halves its loss for 30 seconds and costs a quarter of your full health. It works for Jason and Lucia. Its own animation does not play in this copy of the game, so the animation of the pills is used. Its picture is missing too, so Leonida brings its own. The two Manifesticks are not tested yet. Applies from the next start of the game. Loading a save with it off removes the ones you have. That is also so without Leonida, with a version before 2.2, or when settings.txt was lost. | Yes on 01.003.001 (Coke Baggie), not yet on 01.002.001 |
+| Uncensored | off | Only for the AU/NZ copy of the game (`PPSA38500`): brings back the three items it hides, Coke Baggie, Vitality Manifestick and Pure Manifestick. A Coke Baggie has the game's own effect: your stamina drains half as fast for 30 seconds, and it costs a quarter of your full health. This copy of the game lacks its animation and its picture, so it uses the animation of the pills, and Leonida brings a picture. The two Manifesticks are not tested yet. Applies from the next start of the game. Loading a save while it is not on removes the ones you have, also without Leonida. | Yes (Coke Baggie) |
 | Offline Store notice | off | Offline only: Store shows your text from `store.txt` instead of an empty page and a network error. | Yes |
 | Allow recording everywhere | off | The game never pauses PS5 recording or blocks screenshots. | Yes |
 | Smooth steering | off | Small stick movements steer more gently in vehicles. Hot-wiring gets the normal stick. | Yes |
@@ -135,8 +121,8 @@ Limits of Menu Music on 2 (radio):
 - After Photo Studio or the PS button it is silent until you close the menu.
 - A new radio volume counts once you close the menu.
 
-"Tested" is for `PPSA38500` 01.003.001 on a base PS5 (FW 13.00). On 01.002.001 nothing of 2.2.0 is confirmed yet. Yes: seen working or measured in the game. Partly:
-switched on and checked in the game's memory or the log, not seen on screen.
+"Tested" is for `PPSA38500` 01.003.001 on a base PS5 (FW 13.00), not for 01.002.001. Yes: seen working or measured in the game.
+Partly: switched on and checked in the game's memory or the log, not seen on screen.
 
 ## Building
 
