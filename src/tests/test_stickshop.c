@@ -1,5 +1,5 @@
 /* stickshop.h: the Manifesticks in the game's shops. The game's data is made here as the game has it, and asked as the game asks it
-   (natives 0x6B158D0, 0x6B16B40 and the search of a price, 01.003.001). */
+   (natives 0x6B158D0, 0x6B16B40 and the search of a price, 01.003.001). The code of asm/stick_ask.asm is only noted as put in or not. */
 #include <assert.h>
 #include <stdarg.h>
 #include <stddef.h>
@@ -15,6 +15,10 @@ static void lg(const char *f, ...) { va_list v; va_start(v, f); size_t n = strle
 static void check_value(const char *w, int ok, const char *f, ...) { va_list v; int n = sprintf(checked, "%s %d ", w, ok); va_start(v, f); vsnprintf(checked + n, sizeof checked - n, f, v); va_end(v); }
 static int own_gone(pid_t p) { (void)p; return gone; }
 static int uc_wanted(void) { return wanted; }
+static int code_in, code_fails, code_writes;                      /* gSTK: 1 in, 0 not, -1 somebody else's */
+#define N_LINES(a) (int)(sizeof(a) / sizeof *(a))
+static int live_state(const struct pline *l, int n) { assert(l == gSTK && n == 4); return code_in; }
+static int live_write(const struct pline *l, int n, int on) { assert(l == gSTK && n == 4 && on && !code_in && !gone); code_writes++; if (code_fails) return -1; code_in = 1; return 0; }
 static int cfg_index(const char *n) { assert(!strcmp(n, "Uncensored")); return 1; }
 
 /* the game */
@@ -22,10 +26,10 @@ struct list { void *at; uint16_t n, room; uint32_t pad; };
 struct node { uint32_t key, w[5]; struct list kids, items; };
 struct item { uint32_t item, w[5]; };
 struct type { uint32_t type, pad; struct list nodes, items; };
-struct stock { uint32_t list, pad; struct list items; };
+struct stock { uint32_t list, type; struct list items, never; };
 struct price { uint32_t item, pad; uint64_t a; uint32_t item2, pad2; struct list actions; };
 struct action { uint32_t action, many; uint64_t a; struct list costs; uint64_t b[2]; };
-struct shops { uint64_t vt, b; struct list types, stock, changes; };
+struct shops { uint64_t vt, b; struct list types, of_type, stock; };
 struct prices { uint64_t vt, b[5]; struct list all; };
 #define VAPE 0xDBECA8C0u
 #define VIT  0x06210773u
@@ -34,31 +38,34 @@ struct prices { uint64_t vt, b[5]; struct list all; };
 #define WATER 0x54A26FADu
 #define MANY 25000
 struct world {
-    struct shops s; struct prices p; struct type type[4]; struct node node[8], *kids[4][2]; struct item in[4][66]; struct stock stock[400]; uint32_t pair[6][70][2];
-    struct price price[MANY]; struct action act[3]; uint32_t cost[3][2];
+    struct shops s; struct prices p; struct type type[4]; struct node node[8], *kids[4][2]; struct item in[4][66]; struct stock stock[400]; struct { uint32_t type, pad; struct list items; } of_type[1]; uint32_t pair[6][70][2];
+    struct price price[MANY]; struct action act[3], two[2]; uint32_t cost[3][2];
 };
 static struct world *W, *w2; static struct shops *shops; static struct prices *prices; static uint64_t shops_file, prices_file;
 static uint8_t own[0x2000], *mem; static uint64_t pristine_sum;
 #define L(p, k) (struct list){ (p), (k), (k), 0 }
 static struct world *make(void) {
     struct world *w = calloc(1, sizeof *w); int k = 0;
-    static const uint32_t T[4] = { 0x154B9850, 0x15812A9B, 0x2F2D35E0, 0x926C187C };   /* food and drink, guns, kiosk, convenience */
+    static const uint32_t T[4] = { 0x154B9850, 0x15812A9B, 0x2F2D35E0, 0x926C187C };   /* food and drink, guns, kiosk, convenience store */
+    w->s.of_type = L(w->of_type, 1); w->of_type[0].type = T[3]; w->of_type[0].items = L(w->pair[4], 1); w->pair[4][0][0] = VAPE;
     w->s.types = L(w->type, 4); w->s.stock = L(w->stock, 400); w->p.all = L(w->price, MANY);
     for (int i = 0; i < 4; i++) {
         w->type[i] = (struct type){ T[i], 0, L(w->kids[i], 1), L(0, 0) }; w->kids[i][0] = &w->node[2 * i]; w->kids[i][1] = &w->node[2 * i + 1];
         w->node[2 * i] = (struct node){ 0x11, { 0 }, L(&w->kids[i][1], 1), L(0, 0) }; w->node[2 * i + 1] = (struct node){ 0x34D76B62, { 7, 8, 9, 1, 0 }, L(0, 0), L(w->in[i], 3) };
         w->in[i][0] = (struct item){ WATER, { 1, 2, 3, 4, 5 } }; w->in[i][1] = (struct item){ VAPE, { 6, 7, 8, 9, 10 } }; w->in[i][2] = (struct item){ JOINT, { 1, 2, 3, 4, 6 } };
     }
-    for (int i = 0; i < 400; i++) w->stock[i] = (struct stock){ 0x1000u * (i + 1), 0, L(w->pair[5], 40) };
+    for (int i = 0; i < 400; i++) w->stock[i] = (struct stock){ 0x1000u * (i + 1), T[1], L(w->pair[5], 40), L(0, 0) };
     for (int i = 0; i < 70; i++) w->pair[5][i][0] = 0x1000 + i;
-    w->stock[3] = (struct stock){ 0x011C9180, 0, L(w->pair[0], 1) }; w->pair[0][0][0] = VAPE;
-    w->stock[200] = (struct stock){ 0x848E393D, 0, L(w->pair[1], 3) }; w->pair[1][0][0] = WATER; w->pair[1][0][1] = 5; w->pair[1][1][0] = JOINT; w->pair[1][2][0] = VAPE; w->pair[1][2][1] = 77;
-    w->stock[399] = (struct stock){ 0xD034B08C, 0, L(w->pair[2], 1) }; w->pair[2][0][0] = VAPE;
-    w->stock[7] = (struct stock){ 0x2222, 0, L(w->pair[3], 70) }; w->pair[3][69][0] = VAPE;                    /* too long: clothes */
+    w->stock[3] = (struct stock){ 0x011C9180, T[2], L(w->pair[0], 1), L(0, 0) }; w->pair[0][0][0] = VAPE;
+    w->stock[200] = (struct stock){ 0x848E393D, T[0], L(w->pair[1], 3), L(0, 0) }; w->pair[1][0][0] = WATER; w->pair[1][0][1] = 5; w->pair[1][1][0] = JOINT; w->pair[1][2][0] = VAPE; w->pair[1][2][1] = 77;
+    w->stock[399] = (struct stock){ 0xD034B08C, T[0], L(w->pair[2], 1), L(0, 0) }; w->pair[2][0][0] = VAPE;
+    w->stock[7] = (struct stock){ 0x2222, T[0], L(w->pair[3], 70), L(0, 0) }; w->pair[3][69][0] = VAPE;     /* too long */
+    w->stock[8] = (struct stock){ 0x3333, T[3], L(w->pair[4], 1), L(w->pair[0], 1) };                                                  /* a convenience store: not a counter we know */
     for (int i = 0; i < 3; i++) { w->cost[i][0] = 0x7C407083; w->cost[i][1] = i ? i == 1 ? 5 : 12 : 1; w->act[i] = (struct action){ 0xC96FEC6B, 1, 0, L(w->cost[i], 1), { 0 } }; }
+    w->two[0] = (struct action){ 0x3B79583B, 1, 0, L(0, 0), { 0 } }; w->two[1] = w->act[1];      /* Vitality has a second action, as in the game */
     for (uint32_t i = 0; k < MANY; i++) {
         uint32_t id = i * (0xFFFFFFFFu / MANY) + 3;
-        if (k && w->price[k - 1].item < VIT && id > VIT) { w->price[k] = (struct price){ VIT, 0, 9, VIT, 0, L(&w->act[1], 1) }; if (++k == MANY) break; }
+        if (k && w->price[k - 1].item < VIT && id > VIT) { w->price[k] = (struct price){ VIT, 0, 9, VIT, 0, L(w->two, 2) }; if (++k == MANY) break; }
         if (k && w->price[k - 1].item < VAPE && id > VAPE) { w->price[k] = (struct price){ VAPE, 0, 9, VAPE, 0, L(&w->act[2], 1) }; if (++k == MANY) break; }
         w->price[k++] = (struct price){ id, 0, 9, id, 0, L(&w->act[0], 1) };
     }
@@ -72,8 +79,13 @@ static int cost(uint32_t item) {                              /* as the game sea
     struct price *l = prices->all.at, *p = l; size_t n = prices->all.n;
     while (n) { size_t h = n / 2; if (p[h].item < item) { p += h + 1; n -= h + 1; } else n = h; }
     if (p == l + prices->all.n || p->item != item) return 0;
-    assert(p->item2 == item); return (int)((uint32_t (*)[2])((struct action *)p->actions.at)->costs.at)[0][1];
+    assert(p->item2 == item); struct action *a = p->actions.at; int m = p->actions.n;
+    if (m == 2) { assert(a->action == 0x3B79583B && !a->costs.n); a++; }
+    assert(a->action == 0xC96FEC6B && a->costs.n == 1); return (int)((uint32_t (*)[2])a->costs.at)[0][1];
 }
+/* what asm/stick_ask.asm reads: a stick is seen by the player only while everything it needs stands */
+static uint32_t price_of(int k) { uint32_t v; memcpy(&v, own + 0x20 + 4 * k, 4); return v; }
+static int seen(void) { return !!price_of(0) + 2 * !!price_of(1); }
 /* no reader may ever run past the end of a list, whatever was written last */
 static void readers(void) {
     if (odd) return;
@@ -81,6 +93,7 @@ static void readers(void) {
     assert(sold(VAPE, 0x848E393D) && sold(JOINT, 0x848E393D) && sold(VAPE, 0x011C9180) && !sold(VIT, 0x2222) && !sold(VIT, 0x3000));
     struct price *p = prices->all.at; for (int i = 1; i < prices->all.n; i++) if (p[i].item <= p[i - 1].item) { assert(!"prices out of order"); }
     assert(cost(VAPE) == 12 && cost(VIT) == 5);
+    assert(!seen());                                          /* the game's lists change only while no stick is shown */
 }
 static uint8_t *at(uint64_t a) {
     uint64_t r = a - g_base;
@@ -108,6 +121,12 @@ static int phys_rw(uint64_t a, void *p, size_t n, int w) {
             uint64_t rec = n == 8 ? a : a - 8;
             if (pointer_at == rec && pointer_n != n && !pointer_slept) assert(!"pointer and count without a wait between them");
             pointer_at = rec; pointer_n = n; pointer_slept = 0;
+            uint64_t v = 0; memcpy(&v, p, n);                 /* ours goes in only when it is noted, for a Leonida after this one */
+            if (n == 8 && ((v >= g_base + 0xE82C000 && v < g_base + 0xE82E000) || v == (uint64_t)mem)) {
+                const struct { uint64_t head[5]; uint32_t n, used; struct { uint64_t at; struct list game, ours; } slot[12]; } *s = (const void *)own; int noted = 0;
+                for (uint32_t i = 0; i < s->n; i++) noted |= s->slot[i].at == rec && (uint64_t)s->slot[i].ours.at == v;
+                assert(noted);
+            }
         }
         memcpy(at(a), p, n);
         if (!ours) readers();
@@ -130,6 +149,7 @@ static int own_load(pid_t p, uint64_t base, uint64_t fn, uint32_t prot, uint64_t
 #include "../stickshop.h"
 
 static void fresh(int with_mem) {
+    code_in = code_fails = 0;
     if (w2) free(w2);
     if (W) free(W);
     w2 = NULL; W = make(); shops = &W->s; prices = &W->p; shops_file = prices_file = 0x77; memset(own, 0, sizeof own); memset(&g_sp, 0, sizeof g_sp); gone = late = odd = closes = fails = 0; g_cfg[1] = wanted = 1; logged[0] = 0; pointer_at = 0;
@@ -137,22 +157,24 @@ static void fresh(int with_mem) {
 }
 static int all_in(int pure) {
     for (int i = 0; i < 4; i++) {
-        struct list *l = &W->node[2 * i + 1].items; struct item *t = AT(*l); int guns = i == 1;
+        struct list *l = &W->node[2 * i + 1].items; struct item *t = AT(*l); int guns = i & 1;                 /* and the convenience store */
         if (l->n != (guns ? 3 : 4 + pure) || l->room != l->n) return 0;
         if (!guns) { assert(!memcmp(t, W->in[i], 72) && t[3].item == VIT && !memcmp(t[3].w, W->in[i][1].w, 20)); if (pure) assert(t[4].item == PURE && !memcmp(t[4].w, W->in[i][1].w, 20)); }
     }
     static const uint32_t S[3] = { 0x011C9180, 0x848E393D, 0xD034B08C };
     for (int i = 0; i < 3; i++) if (!sold(VIT, S[i]) || sold(PURE, S[i]) != pure) return 0;
     uint32_t (*e)[2] = AT(W->stock[200].items); assert(e[0][1] == 5 && e[2][1] == 77 && e[3][1] == 77);
-    return cost(PURE) == (pure ? 5 : 0) && prices->all.n == MANY + pure;
+    if (sold(VIT, 0x3333) || sold(VIT, 0x2222)) return 0;
+    if (pure) { struct price *p = prices->all.at; for (int i = 0; i <= MANY; i++) if (p[i].item == VIT || p[i].item == PURE) assert((uint8_t *)p[i].actions.at > (uint8_t *)&p[MANY] && p[i].actions.n == 2); }
+    return code_in == 1 && seen() == 1 + 2 * pure && price_of(0) == 5 && cost(PURE) == (pure ? 5 : 0) && prices->all.n == MANY + pure;
 }
 int main(void) {
     mem = aligned_alloc(0x4000, 1088 << 10);
     /* in, stays, out */
-    fresh(1); sp_tick(); assert(all_in(1) && strstr(logged, "3 menu places and 3 stock lists; Vitality $5, Pure $5") && strstr(checked, "shops 1 sold where"));
+    fresh(1); sp_tick(); assert(all_in(1) && strstr(logged, "2 menu places and 3 shop lists; Vitality $5, Pure $5") && strstr(checked, "shops 1 sold at the counters") && strstr(checked, "Vitality $5, Pure $5") && code_writes == 1);
     int n = writes; for (int i = 0; i < 5; i++) sp_tick(); assert(writes == n && all_in(1));                    /* nothing written while it stands */
-    g_cfg[1] = 0; sp_tick(); assert(sum(W) == pristine_sum && strstr(logged, "taken out again, 7 of 7") && strstr(checked, "shops 2 Uncensored is off")); n = writes; sp_tick(); assert(writes == n);
-    g_cfg[1] = 1; sp_tick(); assert(all_in(1));
+    g_cfg[1] = 0; sp_tick(); assert(sum(W) == pristine_sum && strstr(logged, "taken out again, 6 of 6") && !seen() && code_in && strstr(checked, "shops 2 Uncensored is off")); n = writes; sp_tick(); assert(writes == n);
+    g_cfg[1] = 1; sp_tick(); assert(all_in(1) && code_writes == 1);
     /* a Leonida after this one: keeps it, takes no memory again, puts the game's back */
     memset(&g_sp, 0, sizeof g_sp); memset(&g_sps, 0xAA, sizeof g_sps); sp_memory(g_pid, g_base); assert(loads == 1); n = writes; sp_tick(); assert(writes == n && all_in(1)); wanted = 0; sp_tick(); assert(sum(W) == pristine_sum);
     /* never on: not one byte */
@@ -183,7 +205,7 @@ int main(void) {
     /* any one write fails: at the next looks it is in, and out again without a trace */
     for (int k = 1; k < 60; k++) { fresh(1); fails = k; sp_tick(); int end = fails > 0; fails = 0; sp_tick(); sp_tick(); assert(all_in(1)); g_cfg[1] = 0; fails = k; sp_tick(); fails = 0; sp_tick(); assert(sum(W) == pristine_sum); if (end) break; assert(k < 59); }
     /* somebody else changes a place: his stays */
-    fresh(1); sp_tick(); static struct item his[2] = { { WATER, { 0 } }, { VAPE, { 0 } } }; W->node[1].items = L(his, 2); g_cfg[1] = 0; sp_tick(); assert(W->node[1].items.at == his && strstr(logged, "6 of 7 places"));
+    fresh(1); sp_tick(); static struct item his[2] = { { WATER, { 0 } }, { VAPE, { 0 } } }; W->node[1].items = L(his, 2); g_cfg[1] = 0; sp_tick(); assert(W->node[1].items.at == his && strstr(logged, "5 of 6 places"));
     /* a shop that has a stick already gets the other one only */
     fresh(1); W->pair[2][1][0] = VIT; W->stock[399].items.n = 2; sp_tick(); assert(W->stock[399].items.n == 3 && all_in(1));
     fresh(1); W->pair[2][1][0] = PURE; W->pair[2][2][0] = VIT; W->stock[399].items.n = 3; sp_tick(); assert(W->stock[399].items.at == W->pair[2]);
@@ -191,11 +213,14 @@ int main(void) {
     fresh(1); sp_tick(); W->node[1].items.n = 3; sp_tick(); assert(all_in(1)); W->node[1].items = L(his, 2); W->node[1].items.n = 5; W->in[0][0].w[0]++; W->node[1].items.at = W->in[0]; W->node[1].items.n = 3; sp_tick(); W->in[0][0].w[0]--; assert(W->node[1].items.n == 5);
     /* the game changes a list while we look at it: left alone; more places than we can note: nothing stays half done */
     fresh(1); swaps = &W->stock[200].items; sp_tick(); assert(!swaps && sum(W) == pristine_sum); sp_tick(); assert(all_in(1) && sold(VIT, 0x848E393D)); g_cfg[1] = 0; sp_tick(); assert(sum(W) == pristine_sum);
-    fresh(1); for (int i = 20; i < 40; i++) W->stock[i].items = L(W->pair[0], 1); pristine_sum = sum(W); for (int i = 0; i < 9; i++) sp_tick(); assert(sum(W) == pristine_sum && strstr(logged, "could not be made longer") && g_sp.tries == 5);
-    /* a copy with a price for Pure: the price list stays the game's */
-    fresh(1); for (int i = 0; i < MANY; i++) if (W->price[i].item > PURE) { W->price[i - 1] = (struct price){ PURE, 0, 9, PURE, 0, L(&W->act[2], 1) }; break; } sp_tick(); assert(prices->all.at == W->price && cost(PURE) == 12 && sold(PURE, 0x848E393D) && strstr(logged, "Pure $12"));
+    fresh(1); for (int i = 20; i < 40; i++) { W->stock[i].type = 0x154B9850; W->stock[i].items = L(W->pair[0], 1); } pristine_sum = sum(W); for (int i = 0; i < 9; i++) sp_tick(); assert(sum(W) == pristine_sum && strstr(logged, "could not be made longer") && g_sp.tries == 5);
+    /* a copy where Pure has a price: not one we know */
+    fresh(1); for (int i = 0; i < MANY; i++) if (W->price[i].item > PURE) { W->price[i - 1] = (struct price){ PURE, 0, 9, PURE, 0, L(&W->act[2], 1) }; break; } pristine_sum = sum(W); sp_tick(); assert(prices->all.at == W->price && sum(W) == pristine_sum && !seen() && strstr(logged, "Pure Manifestick has a price already"));
+    /* the code: another build's is left alone, and one that cannot be written ends it after five looks; nothing of the lists is touched, no stick is seen */
+    fresh(1); code_in = -1; code_writes = 0; for (int i = 0; i < 9; i++) sp_tick(); assert(sum(W) == pristine_sum && !seen() && !code_writes && g_sp.tries == 5 && strstr(logged, "another mod's"));
+    fresh(1); code_fails = 1; code_writes = 0; for (int i = 0; i < 9; i++) sp_tick(); assert(sum(W) == pristine_sum && !seen() && code_writes == 5 && strstr(logged, "could not be written"));
     /* nothing of it is as we know it: no write into the game, told once, given up after five looks */
-    for (int k = 0; k < 10; k++) {
+    for (int k = 0; k < 11; k++) {
         fresh(1); odd = 1; const char *why;
         switch (k) {
         case 0: W->price[500].item = W->price[499].item; why = "not in the order"; break;
@@ -206,11 +231,12 @@ int main(void) {
         case 5: W->s.stock.n = 4000; why = "shops are not as"; break;
         case 6: W->kids[2][1] = NULL; why = "menu is not as"; break;
         case 7: W->kids[0][1] = &W->node[0]; why = "menu is not as"; break;                                     /* a ring */
+        case 10: W->node[1].items.at = (uint8_t *)W->in[0] + 2; why = "menu is not as"; break;
         case 8: for (int i = 0; i < 4; i++) W->in[i][1].item = WATER; why = "no menu has"; break;
         default: W->pair[0][0][0] = W->pair[1][2][0] = W->pair[2][0][0] = WATER; why = "no shop has"; break;
         }
         uint64_t s = sum(W); for (int i = 0; i < 9; i++) sp_tick();
-        assert(sum(W) == s && strstr(logged, why) && strstr(checked, "shops 0") && g_sp.tries == 5); n = writes; sp_tick(); assert(writes == n);
+        assert(sum(W) == s && !seen() && strstr(logged, why) && strstr(checked, "shops 0") && g_sp.tries == 5); n = writes; sp_tick(); assert(writes == n);
     }
     puts("in and out, a second Leonida, loads, a closed game, failed writes, other data: ok");
     return 0;

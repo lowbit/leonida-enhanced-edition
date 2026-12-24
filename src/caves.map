@@ -55,7 +55,7 @@ own    | 0xE81C000 | 0xE81C100   | ATM cash steps         |          | object ho
 own    | 0xE81C100 | 0xE81C1B0   | ATM cash steps         |          | object hook state (cash.h struct ca_al)
 own    | 0xE81C200 | 0xE81C300   | Cash keypad            |          | asm/cash_keypad.asm (site 0xD17775)
 own    | 0xE81C300 | 0xE81C3C0   | Cash keypad            |          | request, answer and dialog text (cash.h struct ca_kp)
-own    | 0xE82C000 | 0xE82E000   | Uncensored             |          | stickshop.h: Manifesticks in the shops, state, the call of mmap, longer lists
+own    | 0xE82C000 | 0xE82E000   | Uncensored             |          | stickshop.h: Manifesticks in the shops, state, the call of mmap, asm/stick_ask.asm, longer lists
 own    | 0xE824000 | 0xE824200   | Menu music radio       |          | four hooks
 own    | 0xE824200 | 0xE824220   | Menu music radio       |          | state: player's radio heard, menu open, what to pause, its sounds
 own    | 0xE83F000 | 0xE840000   | Own block loader       |          | checks
