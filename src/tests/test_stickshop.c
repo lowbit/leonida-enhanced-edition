@@ -188,6 +188,7 @@ int main(void) {
     fresh(1); for (int i = 0; i < 60; i++) { g_cfg[1] = !(i & 1); sp_tick(); assert(i & 1 ? sum(W) == pristine_sum : all_in(1)); }   /* on and off again and again: our block does not fill up */
     /* never on: not one byte */
     fresh(1); memset(own, 0, sizeof own); wanted = 0; n = writes; loads = 0; sp_memory(g_pid, g_base); sp_tick(); assert(writes == n && !loads && sum(W) == pristine_sum);
+    fresh(1); memset(own, 0, sizeof own); gone = 1; late = loads = 0; sp_memory(g_pid, g_base); assert(!late && !loads); gone = 0;   /* the game closed while our block was made: not even a read */
     /* no memory: Vitality alone; and no mmap found */
     fresh(0); sp_tick(); assert(all_in(0) && strstr(logged, "Pure stays out, the game gave no memory") && strstr(logged, "Pure not sold, 0")); g_cfg[1] = 0; sp_tick(); assert(sum(W) == pristine_sum);
     fresh(1); memset(own, 0, sizeof own); no_mmap = 1; loads = 0; sp_memory(g_pid, g_base); no_mmap = 0; assert(!loads); sp_tick(); assert(all_in(0));

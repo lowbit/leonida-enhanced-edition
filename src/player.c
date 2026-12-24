@@ -238,7 +238,7 @@ int player_home(int busy) {
         g_home.first = 0; g_home.done = 1;
         return 2;
     }
-    lg("Radio player: started now: Custom radio is on, no player and no game runs, %lld s on the home screen, the youngest process is %lld ms old",
+    lg("Radio player: started now: Custom radio is on, no player and no game runs, %lld s without GTA VI, the youngest process is %lld ms old",
        (long long)(now - g_home.begin) / 1000, (long long)(l.youngest == INT64_MAX ? -1 : l.youngest));
     g_home.loaded = now; g_home.answered = 0; g_home.stopped = 0;
     return load_player() ? fail("did not start", "the loader did not take it") : 0;

@@ -254,7 +254,7 @@ static void sp_tick(void) {
 static void sp_memory(pid_t pid, uint64_t base) {
     static uint8_t page[0x4000];
     struct sp_state s; uint64_t mm, r = 0; int bad = 0;
-    if (!uc_wanted() || phys_rw(base + SP_S, &s, sizeof s, 0) || (s.magic == SP_MAGIC && s.mem)) return;
+    if (!uc_wanted() || own_gone(pid) || phys_rw(base + SP_S, &s, sizeof s, 0) || (s.magic == SP_MAGIC && s.mem)) return;
     if (!(mm = own_mmap(pid))) return;
     uint8_t stub[] = { 0x31, 0xff, 0xbe, 0, 0, 0, 0, 0xba, 3, 0, 0, 0, 0xb9, 0x02, 0x10, 0, 0, 0x49, 0x83, 0xc8, 0xff, 0x45, 0x31, 0xc9,   /* mmap(0, SP_MEM, read and write, private and anonymous, -1, 0) */
                        0x48, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xe0 };
