@@ -114,7 +114,7 @@ int g_found_running;  /* the game was already running when this payload started 
 int64_t gta_age_ms(void) { return now_ms() - g_gta_t0; }
 static void gta_dated(pid_t pid, int running) {
     static pid_t last; static struct timeval start;
-    if (pid == last && start.tv_sec == g_gta_start.tv_sec && start.tv_usec == g_gta_start.tv_usec) return;   /* run_game left it for a moment: its age goes on */
+    if (pid == last && start.tv_sec && start.tv_sec == g_gta_start.tv_sec && start.tv_usec == g_gta_start.tv_usec) return;   /* run_game left it for a moment: its age goes on. Without a start time it could be another game with that pid */
     last = pid; start = g_gta_start;
     g_found_running = running;
     g_gta_t0 = now_ms();

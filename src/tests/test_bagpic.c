@@ -19,7 +19,7 @@ u64 make_texture(u64 i, u64 m) { assert(textures < images && i == (u64)image[tex
 
 #include "data_bagpic.h"
 static pid_t g_pid = 1; static uint64_t g_base = 0x119d8000, g_cr3 = 5; static int g_own = 1, wanted = 1, g_cfg[2]; static char logged[32768], checked[N][256];
-static int live, moment, writes, filled, bad_texture, write_fails, gone;
+static int live, moment, writes, filled, bad_texture, write_fails, gone; static const volatile void *last_write;   /* the game closes right after this is written */
 static const unsigned char BAGPIC_BAGGIE[65536] = { 7 }, BAGPIC_VITALITY[65536] = { 8 }, BAGPIC_PURE[65536] = { 9 };
 static const unsigned char *const PIXELS[N] = { BAGPIC_BAGGIE, BAGPIC_VITALITY, BAGPIC_PURE };
 static const char *const NAMES[N] = { "Coke Baggie picture", "Vitality Manifestick picture", "Pure Manifestick picture" };
@@ -73,6 +73,7 @@ static int phys_rw(uint64_t a, void *p, size_t n, int w) {
         }
     }
     memcpy(w ? (void *)at(a) : p, w ? p : (void *)at(a), n);
+    if (w && at(a) == last_write) { last_write = 0; gone = 1; }
     if (w && a == g_base + 0xE81A008 && moment) {                /* the key goes in after all looks and before the items are written */
         if (moment == 1) the_db = &db2; else if (moment == 2) BAG->list = other_bag; else if (moment == 3) BAG->item++; else if (moment == 4) db.items++; else gone = 1;
         moment = 0;
@@ -152,6 +153,8 @@ int main(void) {
     game(); second(); work(); { struct state was = S; g_own = 0; bagpic_soon(); g_own = 1; g_pid++; bagpic_soon(); g_pid--; gone = 1; bagpic_soon(); gone = 0; assert(!memcmp(&was, &S, sizeof S) && !filled); } bagpic_soon(); assert(filled == 1);
     game(); g_cfg[1] = 0; second(); bagpic_soon(); assert(g_bp.pid == g_pid && !live && !S.req); game(); live = -1; second(); bagpic_soon(); assert(g_bp.in < 0 && !S.req);   /* our code is not in: nothing is asked of it */
     game(); no_image = 1; second(); work(); bagpic_soon(); assert(g_bp.failed && !g_bp.which); { struct state was = S; for (i = 0; i < 5; i++) bagpic_soon(); assert(!memcmp(&was, &S, sizeof S)); }
+    /* the game closes with the last step of a picture: its page tables are not used any more */
+    for (int k = 0; k < N; k++) { game(); second(); last_write = &S.item[k].texture; for (i = 0; !gone && i < 9; i++) { work(); bagpic_soon(); } assert(gone && !last_write && g_bp.which == k + 1 && writes == 2 * k && own(k)); }
     /* switched off while it runs, and on again */
     game(); seconds(MADE); assert(all_mine()); g_cfg[1] = 0; second(); assert(games() && S.real == cigs); for (i = 0; i < N; i++) assert(SAYS(i, "Uncensored is off")); seconds(3); assert(writes == 12); g_cfg[1] = 1; second(); assert(all_mine());
     /* the game loads the items again: at the same place, at another one, with more of them */

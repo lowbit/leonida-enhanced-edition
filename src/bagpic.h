@@ -163,6 +163,6 @@ static void bagpic_soon(void) {
     static struct bp_state s; const int was = g_bp.which;
     if (!g_own || g_bp.pid != g_pid || g_bp.in != 1 || g_bp.failed || was >= BP_N || own_gone(g_pid) || bp_rd(g_base + BP_S, &s, sizeof s)) return;
     bp_make(&s);
-    if (g_bp.which != was) bagpic_tick();          /* its key goes in now */
+    if (g_bp.which != was && !own_gone(g_pid)) bagpic_tick();   /* its key goes in now */
 }
 #endif

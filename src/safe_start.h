@@ -10,6 +10,7 @@
 #define SAFE_LONG_MS 300000             /* the same without a player seen (main menu): the game runs, so the start was not the problem */
 static int g_marked;                    /* the mark of this game is on the disk */
 static pid_t g_left_game;               /* run_game left this game, and it is still there: it comes again, with its mark, or as the safe start it was */
+static pid_t g_safe_game;               /* the game that is a safe start: g_only_tab stays set when it has ended */
 
 static int64_t safe_game_start(void) { return (int64_t)time(NULL) - gta_age_ms() / 1000; }   /* the game's start, seconds since 1970 */
 static int safe_unmark(void) {          /* a mark that cannot be deleted is emptied: an empty one is none */
@@ -33,6 +34,7 @@ static void safe_mark(void) {
 static void safe_only_tab(void) {
     int tab = cfg_index("Unlock hidden settings"), close = cfg_index("Close game fix");
     g_only_tab = 1;
+    g_safe_game = g_pid;
     for (int i = 0; i < N_GROUPS; i++) g_on[i] = i == tab || i == close;
 }
 static void safe_begin(void) {
@@ -40,12 +42,12 @@ static void safe_begin(void) {
     int64_t start = safe_game_start();
     int left = g_left_game == g_pid, same = g_found_running || left;   /* the payload was started again or left the game for a moment, not the game */
     g_left_game = 0;
-    if (left && g_only_tab) {           /* this safe start goes on: it has no mark, and the player knows */
+    if (left && g_safe_game == g_pid) { /* this safe start goes on: it has no mark, and the player knows */
         safe_only_tab();
         lg("Safe start: still the same game: only the LEONIDA tab and the Close game fix");
         return;
     }
-    g_only_tab = g_marked = 0;
+    g_only_tab = g_marked = g_safe_game = 0;
     FILE *f = fopen(SAFE_FILE, "r");
     if (f) { found = fscanf(f, "%lld", &then) == 1; fclose(f); }
     if (found && same && then >= start - 5 && then <= start + 5) {

@@ -310,6 +310,10 @@ int main(void) {
     safe_end(END_CRASHED); assert(!MARK);                                                 /* a safe start leaves no mark, whatever becomes of it */
     g_left_game = g_pid + 1;                                                              /* left, and it ended before it was met again: the next one is another game */
     ALL_ON(); safe_begin(); assert(!g_only_tab && g_on[0] && g_marked);
+    safe_begin(); assert(g_only_tab); safe_end(END_CLOSED);                               /* a safe start ended; the game after it is left before it came to safe_begin, and met again */
+    g_pid++; g_left_game = g_pid; ALL_ON(); logged[0] = 0; safe_begin(); assert(!g_only_tab && g_on[0] && g_marked && MARK && !has("still the same game"));
+    safe_begin(); assert(g_only_tab); ALL_ON(); safe_begin(); assert(!g_only_tab);        /* a safe start, and a game with the same pid that is none: left and met again it is none either */
+    ALL_ON(); g_left_game = g_pid; safe_begin(); assert(!g_only_tab && g_on[0] && g_marked);
     static const int HOW[] = { END_CRASHED, END_UNKNOWN };
     for (int i = 0; i < 2; i++) {
         logged[0] = 0; safe_end(HOW[i]); assert(MARK && !g_marked && has("the next start is a safe one"));
