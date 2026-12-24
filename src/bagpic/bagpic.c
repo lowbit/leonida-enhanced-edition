@@ -15,7 +15,7 @@ enum { ITEMS = 3 };
 struct shown {                                                   /* one item's picture; ../bagpic.h struct bp_shown */
     volatile u64 image, ui, texture;                             /* +00 the image; its texture as the UI and as the GPU know it */
     volatile u32 asked, handed, refused;                         /* +18 its marked key in requests; textures handed over, or not because it is gone */
-    u32 payload_name; u64 payloads[3];                           /* +24 the payload's own notes */
+    u32 a; u64 payloads[3];                                      /* +28 the payload's own notes */
 };
 struct state {                                                   /* ../bagpic.h struct bp_state reads and writes this */
     volatile u32 req, done;                                      /* +00 req: 1 = make the image, 3 = make its texture; done: 1, 3, 4 = failed */

@@ -35,7 +35,7 @@ static int own_gone(pid_t p) { return !proc_cr3(p); }
 /* the game's data: its list of files, its items with their pictures, its other records of them */
 struct item { uint32_t item, a; uint64_t b[3]; struct pic *list; uint16_t n, c[3]; };
 struct pic { uint64_t key, a; uint32_t b, size; };
-struct rec { uint32_t item, a[9]; uint64_t model; uint32_t name, b[13]; };
+struct rec { uint32_t item, a[9]; uint64_t model, b[7]; };
 #define NORMAL 0xAB4B056Du
 #define INVENT 0x3008C430u
 #define NOTNOW 0x88AA32FBu
@@ -44,7 +44,7 @@ static uint8_t fast; static uint16_t many[4096]; static uint64_t *files[4096], *
 static struct item items[ITEMS]; static struct rec recs[ITEMS]; static struct pic pics[ITEMS + 1][3], other_bag[3]; static int nkeys;
 static struct { uint8_t a[0x58]; struct rec *recs; uint16_t nrecs; uint8_t b[0x110 - 0x62]; struct item *items; uint16_t n; } db, db2, *the_db;
 _Static_assert(offsetof(__typeof__(db), nrecs) == 0x60 && offsetof(__typeof__(db), items) == 0x110 && sizeof(struct rec) == 0x68, "the game's");
-enum { AT_VITALITY = 30, AT_CIGS = 300, AT_PURE = 280, AT_BAG = 400, AT_VAPE = 500 };
+enum { AT_VITALITY = 30, AT_CIGS = 300, AT_PURE = 280, AT_BAG = 400 };
 #define CIGS (&items[AT_CIGS])
 #define BAG  (&items[AT_BAG])
 static const int WHERE[N] = { AT_BAG, AT_VITALITY, AT_PURE };
@@ -66,15 +66,12 @@ static uint8_t *at(uint64_t a) {
     fprintf(stderr, "no such place %llx\n", (unsigned long long)r); abort();
 }
 static int in_recs(uint64_t a) { return a >= (u64)recs && a < (u64)(recs + ITEMS); }
-static int things;                                               /* writes into the other records */
 static int phys_rw(uint64_t a, void *p, size_t n, int w) {
     assert(!gone);
     if (w) {
         if (write_fails && !--write_fails) return -1;
-        if (in_recs(a)) {                                        /* the thing for his hand: only a Manifestick's, only with the notes taken */
-            int k = (int)((a - (u64)recs) / sizeof recs[0]), o = (int)((a - (u64)recs) % sizeof recs[0]), i = k == AT_VITALITY ? 1 : 2;
-            assert((k == AT_VITALITY || k == AT_PURE) && ((o == 0x28 && n == 8) || (o == 0x30 && n == 4)) && S.item[i].payloads[2] && S.item[i].payload_name); things++;
-        } else if (a < g_base || a - g_base >= 0x10000000) {     /* a key: only with that picture ready, the way in open and the notes taken */
+        assert(!in_recs(a));
+        if (a < g_base || a - g_base >= 0x10000000) {            /* a key: only with that picture ready, the way in open and the notes taken */
             int i = 0; while (i < N && !(a >= (u64)OURS(i)->list && a < (u64)(OURS(i)->list + OURS(i)->n))) i++;
             assert(i < N && n == 8 && !(a & 7) && S.real && S.item[i].texture && (S.item[i].payloads[0] || S.item[i].payloads[1])); writes++;
         }
@@ -103,27 +100,26 @@ _Static_assert(sizeof(struct state) == sizeof(struct bp_state) && offsetof(struc
                offsetof(struct state, runs) == offsetof(struct bp_state, runs) && offsetof(struct state, which) == offsetof(struct bp_state, which) && offsetof(struct state, item) == offsetof(struct bp_state, item) &&
                sizeof(struct shown) == sizeof(struct bp_shown) && offsetof(struct shown, texture) == offsetof(struct bp_shown, texture) && offsetof(struct shown, ui) == offsetof(struct bp_shown, ui) &&
                offsetof(struct shown, asked) == offsetof(struct bp_shown, asked) && offsetof(struct shown, handed) == offsetof(struct bp_shown, handed) && offsetof(struct shown, refused) == offsetof(struct bp_shown, refused) &&
-               offsetof(struct shown, payload_name) == offsetof(struct bp_shown, name) && offsetof(struct shown, payloads) == offsetof(struct bp_shown, game) && (int)BP_N == N, "the same");
+               offsetof(struct shown, payloads) == offsetof(struct bp_shown, game) && (int)BP_N == N, "the same");
 
 static struct pic all[ITEMS + 1][3]; static struct rec all_recs[ITEMS]; static uint64_t cigs;
 static void hash(int i, uint32_t h) { items[i].item = recs[i].item = h; }
 static void game(void) {                                         /* a new start of the game */
-    memset(&S, 0, sizeof S); g_pid++; live = 0; images = textures = 0; filled = no_image = bad_texture = write_fails = gone = writes = things = nkeys = moment = 0; wanted = g_cfg[1] = g_own = 1;
+    memset(&S, 0, sizeof S); g_pid++; live = 0; images = textures = 0; filled = no_image = bad_texture = write_fails = gone = writes = nkeys = moment = 0; wanted = g_cfg[1] = g_own = 1;
     logged[0] = 0; memset(checked, 0, sizeof checked); the_manager = (u64)manager; memset(manager, 0, sizeof manager); memset(image, 0, sizeof image);
     for (int i = 0; i < N; i++) { AT((u64)image[i], 8, u32) = 1; AT((u64)gpu[i], 0x46, u16) = 1; }
     memset(many, 0, sizeof many); fast = 1; pack3[2] = (u64)keys3; packs[3] = pack3;
     for (int i = 0; i < ITEMS; i++) {
-        items[i] = (struct item){ .item = (uint32_t)i * 0x300000 + 1, .list = pics[i], .n = 3 }; recs[i] = (struct rec){ .item = items[i].item, .model = MODEL(i), .name = 5000 + (uint32_t)i };
+        items[i] = (struct item){ .item = (uint32_t)i * 0x300000 + 1, .list = pics[i], .n = 3 }; recs[i] = (struct rec){ .item = items[i].item, .model = MODEL(i) };
         for (int k = 0; k < 3; k++) pics[i][k] = (struct pic){ KEY(1000 + i * 3 + k), 77, 88, k == 0 ? NOTNOW : k == 1 ? INVENT : NORMAL };
     }
-    /* in order, as in the game: Vitality, Pure, cigarettes, baggie, vape */
+    /* in order, as in the game: Vitality, Pure, cigarettes, baggie */
     for (int i = AT_VITALITY; i < AT_PURE; i++) hash(i, 0x06210773 + (uint32_t)(i - AT_VITALITY) * 0x20000);
     for (int i = AT_PURE; i < AT_CIGS; i++) hash(i, 0x38586BE1 + (uint32_t)(i - AT_PURE) * 0x10000);
     for (int i = AT_CIGS; i < AT_BAG; i++) hash(i, 0x3C9C3511 + (uint32_t)(i - AT_CIGS) * 0x100000);
-    for (int i = AT_BAG; i < AT_VAPE; i++) hash(i, 0x86C4F67D + (uint32_t)(i - AT_BAG) * 0x100000);
-    for (int i = AT_VAPE; i < ITEMS; i++) hash(i, 0xDBECA8C0 + (uint32_t)(i - AT_VAPE) * 0x100000);
-    pics[AT_VITALITY][0].key = pics[AT_PURE][0].key = SHARED; recs[AT_BAG].model = 0; recs[AT_BAG].name = 0;
-    file(CIGS->list[2].key); file(CIGS->list[1].key); file(MODEL(AT_VAPE)); file(MODEL(AT_VITALITY)); file(MODEL(AT_PURE));
+    for (int i = AT_BAG; i < ITEMS; i++) hash(i, 0x86C4F67D + (uint32_t)(i - AT_BAG) * 0x100000);
+    pics[AT_VITALITY][0].key = pics[AT_PURE][0].key = SHARED; recs[AT_BAG].model = 0;
+    file(CIGS->list[2].key); file(CIGS->list[1].key); file(MODEL(AT_VITALITY)); file(MODEL(AT_PURE));
     memset(&db, 1, sizeof db); db.items = items; db.n = ITEMS; db.recs = recs; db.nrecs = ITEMS; the_db = &db; cigs = CIGS->list[2].key;
     memcpy(all, pics, sizeof all); memcpy(all_recs, recs, sizeof recs);
 }
@@ -150,7 +146,7 @@ int main(void) {
     seconds(3); assert(textures == 2 && mine(0) && mine(1) && own(2) && writes == 4); seconds(3); assert(textures == 3 && all_mine() && writes == 6 && images == 3);
     for (i = 0; i < N; i++) { assert(AT((u64)gpu[i], 0x46, u16) == 2 && AT((u64)image[i], 8, u32) == 2 && SAYS(i, "not asked for it yet")); for (int k = 1; k < 3; k++) all[WHERE[i]][k].key = MARKED(cigs, i); }
     assert(games() && OURS(1)->list[0].key == SHARED && OURS(2)->list[0].key == SHARED && MARKED(cigs, 0) != MARKED(cigs, 1) && MARKED(cigs, 1) != MARKED(cigs, 2));
-    seconds(5); assert(writes == 6 && images == 3 && textures == 3 && !things && recs_same());
+    seconds(5); assert(writes == 6 && images == 3 && textures == 3 && recs_same());
     S.item[1].asked = 1; second(); assert(SAYS(1, "not drawn yet") && strstr(checked[0], "not asked")); S.item[1].handed = 4; second(); assert(strstr(checked[1], "1 drawn;") && strstr(checked[1], "handed over 4 times") && strstr(checked[0], "2 ready"));
     /* switched off while it runs, and on again */
     game(); seconds(MADE); assert(all_mine()); g_cfg[1] = 0; second(); assert(games() && S.real == cigs); for (i = 0; i < N; i++) assert(SAYS(i, "Uncensored is off")); seconds(3); assert(writes == 12); g_cfg[1] = 1; second(); assert(all_mine());
@@ -172,7 +168,7 @@ int main(void) {
         g_cfg[1] = 1; second(); g_cfg[1] = 0; second(); assert(games());
     }
     /* off from the start: not a byte */
-    for (i = 0; i < 2; i++) { game(); file(1); if (i) wanted = 0; else g_cfg[1] = 0; seconds(MADE); assert(!live && !S.req && games() && recs_same() && !logged[0] && !things && !writes); }
+    for (i = 0; i < 2; i++) { game(); file(1); if (i) wanted = 0; else g_cfg[1] = 0; seconds(MADE); assert(!live && !S.req && games() && recs_same() && !logged[0] && !writes); }
     /* the size the wheel takes first, of a file that is there */
     game(); CIGS->list[2].key = KEY(7); cigs = CIGS->list[1].key; seconds(MADE); assert(S.real == cigs && all_mine()); game(); CIGS->list[2].size = 5; cigs = CIGS->list[1].key; seconds(MADE); assert(S.real == cigs && all_mine());
     /* as in this copy of the game: the baggie has one picture; a Manifestick two, of which the wheel takes one; and the other order of them */
@@ -236,29 +232,19 @@ int main(void) {
         if (i == 4) { assert(gone && !strstr(logged, "just now")); continue; }
         assert(SAYS(0, "changed just now")); the_db = &db; db.items = items; BAG->list = pics[AT_BAG]; BAG->item = 0x86C4F67D; seconds(2); assert(mine(0));
     }
-    /* the thing for his hand: the vape's when a Manifestick's own is not there, at the second look; its own back when it is switched off */
-    for (int lost = 1; lost < 4; lost++) {
-        game(); if (lost & 1) recs[AT_VITALITY].model = MODEL(900); if (lost & 2) recs[AT_PURE].model = MODEL(901); memcpy(all_recs, recs, sizeof recs);
-        seconds(3); assert(recs_same()); second(); seconds(MADE); int n = (lost & 1) + (lost >> 1);
-        for (i = 1; i < N; i++) { struct rec *r = &recs[WHERE[i]]; if (lost & i) assert(r->model == MODEL(AT_VAPE) && r->name == 5000 + AT_VAPE && S.item[i].payloads[2] == MODEL(899 + i)); else assert(!memcmp(r, &all_recs[WHERE[i]], sizeof *r)); }
-        assert(things == 2 * n && all_mine());
-        for (i = 1; i < N; i++) { char t[90]; const char *is = lost & i ? "the vape's model, its own is not in this copy" : "its own model"; sprintf(t, "%s Manifestick, in his hand: %s\n", i == 1 ? "Vitality" : "Pure", is); char *told = strstr(logged, t); assert(told && !strstr(told + 1, t) && strstr(checked[i], is)); }
-        assert(!strstr(checked[0], "in his hand"));
-        memcpy(recs, all_recs, sizeof recs); seconds(2); assert(things == 4 * n);   /* the game loaded its items again */
-        memset(&g_bp, 0, sizeof g_bp); seconds(MADE); assert(things == 4 * n); g_cfg[1] = 0; seconds(3); assert(recs_same() && things == 6 * n && games()); g_cfg[1] = 1; seconds(3); assert(things == 8 * n);
+    /* the model for his hand: told once, at the second look; nothing is written there, ever */
+#define HAND(i, is) (strstr(logged, i == 1 ? "Vitality Manifestick: the model for his hand is " is "\n" : "Pure Manifestick: the model for his hand is " is "\n") && strstr(checked[i], "times; the model for his hand is " is))
+    for (int lost = 0; lost < 4; lost++) {
+        game(); if (lost & 1) recs[AT_VITALITY].model = MODEL(900); if (lost & 2) recs[AT_PURE].model = 0; memcpy(all_recs, recs, sizeof recs);
+        seconds(3); assert(!strstr(logged, "his hand")); seconds(MADE); assert(lost & 1 ? !!HAND(1, "NOT in the game's list of files") : !!HAND(1, "in the game's list of files")); assert(lost & 2 ? !!HAND(2, "NOT in the game's list of files") : !!HAND(2, "in the game's list of files"));
+        assert(!strstr(checked[0], "his hand") && all_mine()); logged[0] = 0; seconds(5); assert(!strstr(logged, "his hand"));
+        for (i = 0; i < 3; i++) { fast = 0; second(); fast = 1; second(); assert(!strstr(logged, "his hand")); }   /* the list of files gone for one look */
+        if (lost == 1) { file(MODEL(900)); seconds(2); assert(HAND(1, "in the game's list of files")); }   /* it comes later */
+        assert(recs_same());
     }
-    game(); recs[AT_VITALITY].model = MODEL(900); recs[AT_VAPE].model = MODEL(902); memcpy(all_recs, recs, sizeof recs); seconds(MADE); assert(recs_same() && SAYS(1, "no model in this copy") && SAYS(2, "its own model"));   /* the vape's is not there either */
-    game(); recs[AT_VITALITY].model = 0; memcpy(all_recs, recs, sizeof recs); seconds(MADE); assert(recs_same() && all_mine());
-    game(); hash(AT_VAPE, 0xDBECA8C1); recs[AT_PURE].model = MODEL(900); memcpy(all_recs, recs, sizeof recs); seconds(MADE); assert(recs_same());
-    game(); recs[AT_VITALITY].model = MODEL(900); memcpy(all_recs, recs, sizeof recs); db.recs = 0; seconds(MADE); assert(recs_same() && all_mine()); db.recs = recs; db.nrecs = 0; seconds(2); assert(recs_same()); db.nrecs = ITEMS; seconds(2); assert(!recs_same());
-    game(); seconds(MADE); recs[AT_VITALITY].model = MODEL(900); memcpy(all_recs, recs, sizeof recs); for (i = 0; i < 4; i++) { second(); assert(recs_same()); recs[AT_VITALITY].model = MODEL(AT_PURE); second(); recs[AT_VITALITY].model = MODEL(900); }   /* missing at one look only */
-    /* its own file comes later: its own model again, also from the next Leonida; the list of files gone for one look changes nothing */
-    for (int next = 0; next < 2; next++) {
-        game(); recs[AT_PURE].model = MODEL(900); memcpy(all_recs, recs, sizeof recs); seconds(MADE); assert(things == 2); if (next) memset(&g_bp, 0, sizeof g_bp), seconds(MADE);
-        logged[0] = 0; for (i = 0; i < 3; i++) { fast = 0; second(); fast = 1; second(); assert(things == 2 && !strstr(logged, "in his hand")); }
-        fast = 0; seconds(4); assert(things == 2 && !strstr(logged, "Pure Manifestick, in")); fast = 1; second();
-        file(MODEL(900)); second(); assert(things == 2); second(); assert(things == 4 && recs_same() && SAYS(2, "in his hand: its own model")); seconds(5); assert(things == 4); g_cfg[1] = 0; seconds(3); assert(things == 4 && recs_same());
+    for (i = 0; i < 4; i++) {
+        game(); if (!i) recs[AT_PURE].item++; else if (i == 1) db.recs = 0; else if (i == 2) db.nrecs = 0; else db.nrecs = AT_PURE;
+        seconds(MADE); assert(all_mine() && !strstr(checked[2], "his hand") && !strstr(logged, "Pure Manifestick: ") && (i == 1 || i == 2 ? !strstr(logged, "his hand") : !!HAND(1, "in the game's list of files")));
     }
-    for (int nth = 1; nth <= 4; nth++) { game(); seconds(MADE); recs[AT_PURE].model = MODEL(900); second(); write_fails = nth; second(); assert(!write_fails); seconds(3); assert(recs[AT_PURE].model == MODEL(AT_VAPE) && recs[AT_PURE].name == 5000 + AT_VAPE); g_cfg[1] = 0; seconds(2); assert(recs[AT_PURE].model == MODEL(900) && recs[AT_PURE].name == 5000 + AT_PURE); }
     puts("ok");
 }
