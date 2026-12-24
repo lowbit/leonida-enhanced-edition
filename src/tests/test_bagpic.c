@@ -241,15 +241,24 @@ int main(void) {
         game(); if (lost & 1) recs[AT_VITALITY].model = MODEL(900); if (lost & 2) recs[AT_PURE].model = MODEL(901); memcpy(all_recs, recs, sizeof recs);
         seconds(3); assert(recs_same()); second(); seconds(MADE); int n = (lost & 1) + (lost >> 1);
         for (i = 1; i < N; i++) { struct rec *r = &recs[WHERE[i]]; if (lost & i) assert(r->model == MODEL(AT_VAPE) && r->name == 5000 + AT_VAPE && S.item[i].payloads[2] == MODEL(899 + i)); else assert(!memcmp(r, &all_recs[WHERE[i]], sizeof *r)); }
-        assert(things == 2 * n && all_mine() && !!strstr(logged, "Vitality Manifestick: the thing") == (lost & 1) && !!strstr(logged, "Pure Manifestick: the thing") == lost >> 1);
+        assert(things == 2 * n && all_mine());
+        for (i = 1; i < N; i++) { char t[90]; const char *is = lost & i ? "the vape's model, its own is not in this copy" : "its own model"; sprintf(t, "%s Manifestick, in his hand: %s\n", i == 1 ? "Vitality" : "Pure", is); char *told = strstr(logged, t); assert(told && !strstr(told + 1, t) && strstr(checked[i], is)); }
+        assert(!strstr(checked[0], "in his hand"));
         memcpy(recs, all_recs, sizeof recs); seconds(2); assert(things == 4 * n);   /* the game loaded its items again */
         memset(&g_bp, 0, sizeof g_bp); seconds(MADE); assert(things == 4 * n); g_cfg[1] = 0; seconds(3); assert(recs_same() && things == 6 * n && games()); g_cfg[1] = 1; seconds(3); assert(things == 8 * n);
     }
-    game(); recs[AT_VITALITY].model = MODEL(900); recs[AT_VAPE].model = MODEL(902); memcpy(all_recs, recs, sizeof recs); seconds(MADE); assert(recs_same());   /* the vape's is not there either */
+    game(); recs[AT_VITALITY].model = MODEL(900); recs[AT_VAPE].model = MODEL(902); memcpy(all_recs, recs, sizeof recs); seconds(MADE); assert(recs_same() && SAYS(1, "no model in this copy") && SAYS(2, "its own model"));   /* the vape's is not there either */
     game(); recs[AT_VITALITY].model = 0; memcpy(all_recs, recs, sizeof recs); seconds(MADE); assert(recs_same() && all_mine());
     game(); hash(AT_VAPE, 0xDBECA8C1); recs[AT_PURE].model = MODEL(900); memcpy(all_recs, recs, sizeof recs); seconds(MADE); assert(recs_same());
     game(); recs[AT_VITALITY].model = MODEL(900); memcpy(all_recs, recs, sizeof recs); db.recs = 0; seconds(MADE); assert(recs_same() && all_mine()); db.recs = recs; db.nrecs = 0; seconds(2); assert(recs_same()); db.nrecs = ITEMS; seconds(2); assert(!recs_same());
     game(); seconds(MADE); recs[AT_VITALITY].model = MODEL(900); memcpy(all_recs, recs, sizeof recs); for (i = 0; i < 4; i++) { second(); assert(recs_same()); recs[AT_VITALITY].model = MODEL(AT_PURE); second(); recs[AT_VITALITY].model = MODEL(900); }   /* missing at one look only */
+    /* its own file comes later: its own model again, also from the next Leonida; the list of files gone for one look changes nothing */
+    for (int next = 0; next < 2; next++) {
+        game(); recs[AT_PURE].model = MODEL(900); memcpy(all_recs, recs, sizeof recs); seconds(MADE); assert(things == 2); if (next) memset(&g_bp, 0, sizeof g_bp), seconds(MADE);
+        logged[0] = 0; for (i = 0; i < 3; i++) { fast = 0; second(); fast = 1; second(); assert(things == 2 && !strstr(logged, "in his hand")); }
+        fast = 0; seconds(4); assert(things == 2 && !strstr(logged, "Pure Manifestick, in")); fast = 1; second();
+        file(MODEL(900)); second(); assert(things == 2); second(); assert(things == 4 && recs_same() && SAYS(2, "in his hand: its own model")); seconds(5); assert(things == 4); g_cfg[1] = 0; seconds(3); assert(things == 4 && recs_same());
+    }
     for (int nth = 1; nth <= 4; nth++) { game(); seconds(MADE); recs[AT_PURE].model = MODEL(900); second(); write_fails = nth; second(); assert(!write_fails); seconds(3); assert(recs[AT_PURE].model == MODEL(AT_VAPE) && recs[AT_PURE].name == 5000 + AT_VAPE); g_cfg[1] = 0; seconds(2); assert(recs[AT_PURE].model == MODEL(900) && recs[AT_PURE].name == 5000 + AT_PURE); }
     puts("ok");
 }

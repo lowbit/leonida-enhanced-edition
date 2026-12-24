@@ -82,7 +82,7 @@ obj/ri_icon.h: $(ICON) mk_icon_h.py
 	mkdir -p $(@D)
 	python3 mk_icon_h.py $(ICON) $@ RI_ICON_RGBA
 
-BAGPICS := $(wildcard bagpic/*.rgba)
+BAGPICS := $(sort $(wildcard bagpic/*.rgba))
 obj/bagpic_rgba.h: $(BAGPICS) mk_icon_h.py
 	mkdir -p $(@D)
 	for p in $(BAGPICS); do python3 mk_icon_h.py $$p $@.part BAGPIC_$$(basename $$p .rgba | tr a-z A-Z) >&2 && cat $@.part || exit 1; done > $@.all
