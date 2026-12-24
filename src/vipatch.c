@@ -339,6 +339,12 @@ static int lines_in_own(const struct pline *l, int n) {
     return 0;
 }
 static int in_own(const struct pgroup *g) { return lines_in_own(g->l, g->n); }
+static uint64_t own_mmap(pid_t pid) {              /* libkernel's mmap in the game; 0 = not found (yet) */
+    static const char *const kl[] = { "libkernel.sprx", "libkernel_web.sprx", "libkernel_sys.sprx" };
+    uint64_t mm = 0; uint32_t h;
+    for (int i = 0; i < 3 && !mm; i++) if (!kernel_dynlib_handle(pid, kl[i], &h) && h) mm = (uint64_t)kernel_dynlib_dlsym(pid, h, "mmap");
+    return (int64_t)mm < 0 ? 0 : mm;
+}
 /* 1 = block ready, 0 = not (mods in it are skipped), OWN_LATER = not now: own_tick tries again with a backoff */
 static int own_ensure(pid_t pid, uint64_t base) {
     static uint8_t page[0x4000];
@@ -377,10 +383,7 @@ static int own_ensure(pid_t pid, uint64_t base) {
                 if (req == 2) { phys_rw(base + OL_S + 16, &r, 8, 0); lg("Own block: the earlier mmap call returned %llx", (unsigned long long)r); }
             }
             if (r != blk) {
-                static const char *const kl[] = { "libkernel.sprx", "libkernel_web.sprx", "libkernel_sys.sprx" };
-                uint32_t h;
-                for (int i = 0; i < 3 && !mm; i++) if (!kernel_dynlib_handle(pid, kl[i], &h) && h) mm = (uint64_t)kernel_dynlib_dlsym(pid, h, "mmap");
-                if (!mm || (int64_t)mm < 0) { lg("Own block: libkernel's mmap not found yet"); return OWN_LATER; }
+                if (!(mm = own_mmap(pid))) { lg("Own block: libkernel's mmap not found yet"); return OWN_LATER; }
                 lg_step("Own block: mmap by the pad thread now");
                 int lr = own_load(pid, base, mm, PROT_READ | PROT_WRITE | PROT_EXEC, &r);
                 if (lr == OWN_HUNG) g_own_claimed = 1;
@@ -741,7 +744,9 @@ static void late_note(const char *part) {
 }
 #include "baggie.h"
 static void bagpic_tick(void);   /* bagpic.h, which needs the radio's functions for its picture */
+static void sp_tick(void);       /* stickshop.h, which needs uc_wanted */
 #include "uncensored.h"
+#include "stickshop.h"
 static int hz_wanted(void) { int gi = cfg_index("120 Hz"); return gi >= 0 && g_on[gi]; }
 /* called right after the game appeared, with the game stopped (SIGSTOP); resumes it briefly while libs load */
 static void hz_install(pid_t pid, uint64_t base) {
@@ -1664,6 +1669,8 @@ static void own_tick(void) {
         lg("Own block: try %d of %d did not finish: again in %lld s", g_own_tries, OWN_TRIES, (long long)(d / 1000));
         return;
     }
+    if (r > 0) sp_memory(g_pid, g_base);                /* now: Gyro aim, put in below, takes the loader's place */
+    if (g_own_gone) return;
     if (r < 0) { lg("Own block: not made after %d tries: mods in the block are off this game", OWN_TRIES); r = 0; }
     g_own_pending = 0; g_own_last_n = -1;
     int ng = sizeof GROUPS / sizeof GROUPS[0], ok = 0, bad = 0, tab_on = 0;

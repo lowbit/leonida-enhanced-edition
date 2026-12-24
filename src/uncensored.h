@@ -76,6 +76,7 @@ static void uc_look(void) {
         if (ok == CHECK_OK) {                                  /* the baggie's animation and its picture are not in this copy */
             baggie_tick();
             if (!own_gone(g_pid)) bagpic_tick();
+            if (!own_gone(g_pid)) sp_tick();
             own_gone(g_pid);                                   /* game_loop leaves its turn when the game closed in here */
         }
         return;
