@@ -134,7 +134,7 @@ int main(void) {
 #define ITEM(i) (memcpy(&s, &S, sizeof s), pic_make(&s, i, "bag", bag))
     for (int start = 0; start < ALL; start++) for (int stops = 0; stops < 2; stops++) {
         game(); int r = 0; assert(!pic_code()); if (stops) ITEM(0);
-        for (i = 0; i < 40; i++) { drawn(); if (i >= start) ri_picture(); the_time += 250; if (i < start || !stops) { r = ITEM(0); assert(r <= 0 || S.item[0].texture); } }
+        for (i = 0; i < 40; i++) { drawn(); if (i >= start && !(i % 3)) ri_picture(); the_time += 250; if (i < start || !stops) { r = ITEM(0); assert(r <= 0 || S.item[0].texture); } }
         assert(right(1) && images == 2 && textures == 2 && S.item[0].texture != S.item[CUSTOM].texture && !memcmp((void *)AT(S.item[0].texture, 0x18, u64), bag, 65536) && AT(S.item[0].texture, 0x46, u16) == 2); if (!stops) assert(r == 1);
     }
     /* one that fails is no trouble for the other */
