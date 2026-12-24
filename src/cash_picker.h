@@ -25,7 +25,7 @@ static int32_t ca_min(int32_t a, int32_t b) { return a < b ? a : b; }
    numbers; the hash stays, so a class is found by it, from its last known number outward. */
 #define CA_REC 0x88u
 #define CA_NEAR 256u                      /* records to either side of the last known number */
-#define CA_FINALIZER 0x80u                /* flag: made on the path asm/cash_alloc.asm does not see */
+#define CA_FINALIZER 0x80u                /* flag: 01.003.001 makes it on a path asm/cash_alloc.asm does not see */
 enum { CA_C_ATM, CA_C_ATM_STEP, CA_C_BM, CA_C_BM_AMT, CA_NCLS };
 struct ca_cls { uint64_t h1; uint32_t h2, number; uint16_t size; const char *name; };
 static const struct ca_cls CA_CLS[CA_NCLS] = {
@@ -90,7 +90,7 @@ static int ca_fits(const struct ca_vm *vm, uint64_t obj, size_t n) {
    +0x5C room in the account, +0x64 mode, +0x68 amount, +0x80 / +0x81 open and active. The widget shows a withdrawal
    at +0x30 and a deposit at +0x38, and that is what Confirm pays; +0x20 is on, +0x21 / +0x22 are its arrows. The game
    keeps every step between min(10, max) and max; so do we.
-   Its step rule (script code 0x1EA297, every frame while the amount has the focus): another direction than +0x78 sets
+   Its step rule (script code 0x1EA297, in 01.002.001 0x1E99B6, every frame while the amount has the focus): another direction than +0x78 sets
    +0x78, +0x6C = now, +0x74 = 0 and +0x7C = 200 (no key: +0x6C = 0, done). With a key down, and +0x74 = 0 or more than
    +0x7C ms ago, the amount moves by $1, or by CA_SIZES[seconds since +0x6C] once that is half a second, up to the
    limits; it goes on screen, and +0x74 = now. */

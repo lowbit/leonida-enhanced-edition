@@ -392,6 +392,8 @@ int main(void) {
     syscall(SYS_thr_set_name, -1, "leonida-ee.elf");
     mkdir(DIR_, 0777);
     log_open();
+    /* the test builds 2.2.0-test1 to 3.0.0-rc2b left 4.7 MB of 01.002.001's scripts here, which nothing reads any more */
+    unlink(DIR_ "/ui-module-01.002.001.bin"); unlink(DIR_ "/ui-module-01.002.001.bin.tmp");
     {
         /* the offset of the times lg() writes, worked out by hand from local_tm (no %Z / %z: the libc may not fill
            tm_zone or tm_gmtoff) */

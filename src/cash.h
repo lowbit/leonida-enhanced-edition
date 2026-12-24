@@ -38,7 +38,7 @@
 #define CA_HQ_MAGIC 0x48534143u
 #define CA_HQ_HOOK  0x100u                /* its pad hook's offset in its block (CASH_OWN_PAD_OFF) */
 #define CA_NURSERY  0x200000u             /* the heap's first 2 MB: new objects, moved out by the next clean-up */
-#define CA_MOD_VA   0x080414000000ull     /* the UI module where it usually is */
+#define CA_MOD_VA   0x080414000000ull     /* where 01.003.001 usually has its UI module: looked at first (01.002.001: found through the heap) */
 #include "cash_picker.h"
 #define CA_GAP_MS 35                      /* after the game made a step, before the next one */
 #define CA_TAKE_MS 500                    /* a press the game does not read in this time is withdrawn */
@@ -202,6 +202,7 @@ static int ca_on(void) {
     ca_reset();
     g_ca.hint_shown = hint;
     int r = ca_apply();
+    if (own_gone(g_pid)) return -1;       /* it closed meanwhile: nothing more through its page tables */
     if (r == 0 || r == 1) {
         if (ca_watch_in()) { ca_unhook(); return -1; }
         g_ca.on = 1;
@@ -411,6 +412,7 @@ static void ca_op_start(const struct ca_pick *p, int64_t by, const struct ca_st 
     int64_t goal = p->amount + by;
     if (goal < p->min) goal = p->min;
     if (goal > p->max) goal = p->max;
+    if (ca_hq_running()) { g_ca.health_at = 0; return; }   /* it came with the picker open: no step, and ca_tick hands over now */
     if (goal == p->amount || ca_mask(CA_MASK_ALL)) return;   /* no button or stick reaches the game until the step is done */
     memset(&g_ca.op, 0, sizeof g_ca.op);
     g_ca.op.phase = OP_HIDE; g_ca.op.start = p->amount; g_ca.op.goal = (int32_t)goal; g_ca.op.size = (int32_t)(by < 0 ? -by : by); g_ca.op.seq = s->seq; g_ca.op.t = t;

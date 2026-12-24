@@ -1,7 +1,7 @@
 ; ATM cash steps (payload only, own memory block 0xE803900). Pad read hook after the idea of Amirreza-HQ's
 ; hq-cash-control (MIT, third_party/hq-cash-control/LICENSE): same masking and one-read pulse.
 ;
-; Entered through the scePadReadState GOT slot (RVA 0xA346878, the PLT's jmp [GOT]), so rsp = 8 mod 16 and the
+; Entered through the scePadReadState GOT slot (RVA 0xA346878, in 01.002.001 0xA3EA780, the PLT's jmp [GOT]), so rsp = 8 mod 16 and the
 ; arguments are the game's: edi = pad handle, rsi = ScePadData* (+0 u32 buttons, +4 left stick X, Y, right stick X, Y,
 ; +8 / +9 analog L2 / R2). Calls what was in the slot before (state +0: libScePad's scePadReadState, or another mod's
 ; hook), then, only when the read succeeded and the payload has a cash picker open (state +0x08 non-zero) or a button

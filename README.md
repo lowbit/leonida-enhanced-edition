@@ -54,7 +54,8 @@ Updating while GTA VI runs: restart the game, or parts of the old version stay i
 - Custom radio needs its own player, which Leonida starts on the home screen, while no game or app is open. If you switch Custom radio
   on in the game, or load Leonida while the game runs, close the game and wait for the message that Custom radio is ready.
   New songs are found at the next start of the game.
-- Do not run HQ Cash Control together with Cash Steps: both would step the amount.
+- Do not run HQ Cash Control together with Cash Steps. When Leonida sees it, it leaves the cash screens to it until GTA VI is
+  started again.
 - Log: `/data/leonida-ee/payload.log`. The five logs before it are `payload.log.1` to `payload.log.5`.
 
 ## Update check

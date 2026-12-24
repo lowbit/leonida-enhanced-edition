@@ -3,7 +3,8 @@
 ; The game's main loop calls its keyboard's update (0x244D250: is the dialog done, take its result, close it) once a
 ; frame at 0xD17775; that call comes here instead. 0x6E70140 opens the keyboard, as the update itself does when a text
 ; has to be typed again, so it runs on the same thread and from the same place as in the game. No arguments go in and the
-; caller uses no result; the update runs every time.
+; caller uses no result; the update runs every time. The addresses are 01.003.001's; in 01.002.001: update 0x2567FA0, its call
+; 0xE8FEC5, opening 0x6F55D20.
 ;
 ; State (at 0xE81C300, zero when the own block is made):
 ;   +0x00 u32 request number (payload)    +0x04 u32 last number answered (here)

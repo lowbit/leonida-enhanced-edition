@@ -31,6 +31,8 @@ static int phys_rw(uint64_t a, void *v, size_t n, int write) {
     memcpy(write ? (void *)a : v, write ? v : (void *)a, n);
     return 0;
 }
+static int closed;                        /* the game is gone as soon as somebody asks */
+static int own_gone(pid_t pid) { (void)pid; return g_own_gone |= closed; }
 static int own_site_write(pid_t pid, uint64_t a, const void *b, size_t n) { (void)pid; return phys_rw(a, (void *)b, n, 1); }
 static void hex(const char *h, uint8_t *b, int n) { for (int i = 0; i < n; i++) { unsigned v; sscanf(h + 2 * i, "%2x", &v); b[i] = (uint8_t)v; } }
 static int lines_state(const struct pline *l, int n) {
@@ -459,8 +461,33 @@ static void test_hq(void) {
         press(CA_R1); run(50); let_go(); run(50); press(CROSS); run(50);
         assert(screen == left && presses[11] == 1 && presses[14] == 1);   /* the keys are the game's, and HQ's, again */
     }
+    for (int typed = 0; typed < 2; typed++) {   /* it came while the picker was open: the next key or typed amount makes no step, and HQ has it at once */
+        *(uint32_t *)(image + CA_HQ_STATE) = 0;
+        open_atm(4, 5000); if (typed) ask();
+        g_ca.health_at = now + 2000;
+        *(uint32_t *)(image + CA_HQ_STATE) = magic;
+        if (typed) answer(1, "1234", CROSS, 20); else press(CA_R2);
+        for (int i = 0; i < 600 && !g_ca.hq; i++) { run(1); assert(!g_ca.op.phase); }
+        assert(g_ca.hq && !g_ca.drive && screen == 5000 && to_pay() == 5000 && notes == typed);
+    }
     *(uint32_t *)(image + CA_HQ_STATE) = 0;
 #endif
+    open_atm(4, 5000);                    /* seen when a step is about to begin: there is none */
+    put64((uint64_t)heap + 0x3000, magic); put64(g_base + CA_GOT, (uint64_t)heap + 0x3100);
+    ca_op_start(&g_ca.pk, 1000, &(struct ca_st){0}, now);
+    assert(!g_ca.op.phase && !g_ca.health_at);
+    put64(g_base + CA_GOT, was); assert(!ca_hq_running());
+    ca_op_start(&g_ca.pk, 1000, &(struct ca_st){0}, now); assert(g_ca.op.phase == OP_HIDE);
+}
+
+/* the game closes right after the pad hook went in: nothing more is written to it */
+static void test_closed(void) {
+    uint8_t was[sizeof(struct ca_al)];
+    clean(); lines_write(gCAL, 2, 0); memset(image + CA_AL_ST, 0x5A, sizeof was); memcpy(was, image + CA_AL_ST, sizeof was);
+    closed = 1;
+    assert(ca_on() == -1 && !g_ca.on && lines_state(gCAL, 2) == S_ORIG);
+    assert(!memcmp(was, image + CA_AL_ST, sizeof was));
+    closed = g_own_gone = 0;
 }
 
 int main(int argc, char **argv) {
@@ -485,6 +512,7 @@ int main(int argc, char **argv) {
     test_keypad();
     test_limits();
     test_input_comes_back();
+    test_closed();
     test_hq();
     puts("Cash steps from pad to amount passed");
     return 0;
