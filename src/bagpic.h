@@ -188,8 +188,7 @@ static const char *bp_record(struct bp_state *s, int i, int on, uint64_t db, uin
     return NULL;
 }
 /* Only for the log: a Manifestick is smoked with the vape's action, which puts the item's own model into his hand. Is a file of its key in this copy?
-   If a stick does nothing, that is the first thing to know. Another item's model in its record is no way out: the game knows a used item by its model, too,
-   in a list that goes into the saves. */
+   If a stick does nothing, that is the first thing to know. Nothing is written there: the game also finds items by their model. */
 static const char *const BP_HAND[] = { "", "in the game's list of files", "NOT in the game's list of files" };
 static void bp_hand(int i, uint64_t db) {
     struct bp_main r = {0}; uint64_t list; uint16_t n;
