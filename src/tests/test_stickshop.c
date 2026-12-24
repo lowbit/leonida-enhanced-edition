@@ -109,6 +109,7 @@ static uint8_t *at(uint64_t a) {
 }
 static struct list *swaps;                                       /* the game changes this list for one look, when ours has been made */
 static uint64_t pointer_at; static size_t pointer_n; static int pointer_slept;
+static uint64_t spoils;                                        /* what is written here arrives wrong, once */
 static int phys_rw(uint64_t a, void *p, size_t n, int w) {
     assert(!gone || (!w && ++late < 16));
     if (a >= g_base && a < g_base + 0x10000000 && a - g_base >= 0xE82C000) assert(a - g_base + n <= 0xE82E000);
@@ -129,6 +130,7 @@ static int phys_rw(uint64_t a, void *p, size_t n, int w) {
             }
         }
         memcpy(at(a), p, n);
+        if (spoils && a == spoils) { at(a)[n - 1] ^= 1; spoils = 0; }
         if (!ours) readers();
         if (closes && !--closes) gone = 1;
         return 0;
@@ -214,6 +216,12 @@ int main(void) {
     /* the game changes a list while we look at it: left alone; more places than we can note: nothing stays half done */
     fresh(1); swaps = &W->stock[200].items; sp_tick(); assert(!swaps && sum(W) == pristine_sum); sp_tick(); assert(all_in(1) && sold(VIT, 0x848E393D)); g_cfg[1] = 0; sp_tick(); assert(sum(W) == pristine_sum);
     fresh(1); for (int i = 20; i < 40; i++) { W->stock[i].type = 0x154B9850; W->stock[i].items = L(W->pair[0], 1); } pristine_sum = sum(W); for (int i = 0; i < 9; i++) sp_tick(); assert(sum(W) == pristine_sum && strstr(logged, "could not be made longer") && g_sp.tries == 5);
+    /* what we wrote reads back wrong: out again, and in at the next look */
+    for (int k = 0; k < 2; k++) { fresh(1); spoils = k ? (uint64_t)mem : g_base + 0xE82C400; sp_tick(); assert(!spoils && sum(W) == pristine_sum && !seen() && strstr(logged, k ? "our price list could not" : "menu is not as")); sp_tick(); assert(all_in(1)); }
+    /* more than the block has room for: nothing past its end (phys_rw asserts), nothing stays half done */
+    fresh(1); for (int i = 0; i < 4; i += 2) { for (int k = 3; k < 64; k++) W->in[i][k] = (struct item){ WATER, { 0 } }; W->node[2 * i + 1].items = L(W->in[i], 64); }
+    W->pair[3][0][0] = VAPE; for (int i = 20; i < 26; i++) { W->stock[i].type = 0x154B9850; W->stock[i].items = L(W->pair[3], 64); } pristine_sum = sum(W); sp_tick(); assert(seen() == 3); g_cfg[1] = 0; sp_tick(); assert(sum(W) == pristine_sum);
+    g_cfg[1] = 1; for (int i = 0; i < 3; i++) W->stock[i < 2 ? 3 + 197 * i : 399].items = L(W->pair[3], 64); pristine_sum = sum(W); odd = 1; for (int i = 0; i < 9; i++) sp_tick(); assert(sum(W) == pristine_sum && !seen() && strstr(logged, "could not be made longer"));
     /* a copy where Pure has a price: not one we know */
     fresh(1); for (int i = 0; i < MANY; i++) if (W->price[i].item > PURE) { W->price[i - 1] = (struct price){ PURE, 0, 9, PURE, 0, L(&W->act[2], 1) }; break; } pristine_sum = sum(W); sp_tick(); assert(prices->all.at == W->price && sum(W) == pristine_sum && !seen() && strstr(logged, "Pure Manifestick has a price already"));
     /* the code: another build's is left alone, and one that cannot be written ends it after five looks; nothing of the lists is touched, no stick is seen */
