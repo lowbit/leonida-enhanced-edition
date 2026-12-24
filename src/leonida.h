@@ -37,6 +37,8 @@ extern char g_gta_title[16];         /* find_gta: its title ID (game_titles in g
 extern int g_found_running;          /* the game was already running when this payload started (late load or restart) */
 pid_t find_gta(void);
 int64_t gta_age_ms(void);
+enum { END_CLOSED, END_CRASHED, END_UNKNOWN };
+int game_end(void);                  /* game_end.h: how the game that is gone now ended, said in the log */
 int dropped_key(const char *k);      /* 1 = a feature VI-Patch had and Leonida Enhanced dropped */
 #pragma GCC visibility pop
 

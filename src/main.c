@@ -123,6 +123,8 @@ static void gta_dated(int running) {
     lg("GTA VI was already running, for %lld ms", (long long)age);
 }
 
+#include "game_end.h"
+
 static int game_read(uint64_t va, void *buf, size_t len) {
     return phys_rw(va, buf, len, 0);
 }
@@ -414,6 +416,7 @@ int main(void) {
             gta_dated(0);
         }
         after_game = 1;
+        end_watch(pid);
         uint64_t base;
         const struct game_core *core = identify_game(pid, &base);
         if (!core) {

@@ -7,7 +7,6 @@
 #define LEONIDA_UNCENSORED_H
 #define UC_TITLE "PPSA38500"
 #define UC_BLOCK 0x00040200u            /* bit 9: AU/NZ release, bit 18: the items are hidden */
-static void safe_asked(void);           /* safe_start.h */
 static const char *g_uc_off;            /* why its code is not in this game; NULL = it is */
 static const char UC_SHOWN[] = "the items are not hidden in this game", UC_OTHER[] = "another mod's code is in its place";
 /* in_at = since when the word is watched: our code is in, or another mod's, which may bring the items back too. 0 = it is not.
@@ -25,12 +24,10 @@ static int uc_lost(void) {
     int i = cfg_index("Uncensored");
     return i >= 0 && g_cfg[i] && uc_here() && (g_uc.in_at ? (g_uc.word & UC_BLOCK) != 0 : g_uc_off != UC_SHOWN);
 }
-/* Said by itself and early, so that the player can close the game before it loads a save. Returns 1 = said. */
-static int uc_tell(void) {
-    if (!uc_lost()) return 0;
-    notify("Uncensored is not on this time, and a save you load now loses its items. Close GTA now and start it again. If this "
-           "comes back, see payload.log.");
-    return 1;
+/* Said by itself and early, so that the player can close the game before it loads a save. */
+static void uc_tell(void) {
+    if (uc_lost()) notify("Uncensored is not on this time, and a save you load now loses its items. Close GTA now and start it again. "
+                          "If this comes back, see payload.log.");
 }
 /* called right after the game appeared, with the game stopped (SIGSTOP); resumes it briefly while its code loads */
 static void uc_install(pid_t pid, uint64_t base) {
@@ -84,7 +81,7 @@ static void uc_look(void) {
     g_uc.said = 1;
     lg("Uncensored: title %s, region word 0x%x, %s", g_gta_title, w, what);
     if (g_uc_off && ok == CHECK_OK) g_uc_off = UC_SHOWN;
-    if (ok == CHECK_WRONG && uc_tell()) safe_asked();
+    if (ok == CHECK_WRONG) uc_tell();
 }
 /* the game is gone */
 static void uc_end(void) {

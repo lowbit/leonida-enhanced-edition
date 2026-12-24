@@ -37,6 +37,7 @@ static int64_t clock_ms = 1000000, age_ms = 1000, runs_ms;
 static int gone, gone_in, dead_reads;                          /* the game closes after gone_in reads */
 static char logged[1 << 20], last_note[512];
 static const char g_build[] = "test build";
+enum { END_CLOSED, END_CRASHED, END_UNKNOWN };
 static void lg(const char *f, ...) {
     size_t k = strlen(logged);
     va_list a; va_start(a, f); int n = vsnprintf(logged + k, sizeof logged - k - 2, f, a); va_end(a);
@@ -292,45 +293,45 @@ int main(void) {
     logged[0] = 0; score_tick(); assert(!logged[0]);
     s = -40; memcpy(g2 + 0x10 + 3 * 0x170 + 0x14C, &s, 4); score_tick(); assert(has("Jason -40.0, was -20.0"));
 
-    /* safe start: a crash, or a game closed early, costs one start; the ones after it have everything, however short they are */
+    /* safe start: a crash costs one start, a game that was closed none; the ones after a safe start have everything, however short they are */
     fresh(); look_new_game(); put(0, 1);
     int tab = cfg_index("Unlock hidden settings"), closefix = cfg_index("Close game fix");
 #define ALL_ON() (g_on[0] = g_on[tab] = g_on[closefix] = 1)
-    ALL_ON(); safe_begin(); assert(!g_only_tab && g_marked && !notes && g_on[0] && !access(SAFE_FILE, F_OK));
+#define MARK (!access(SAFE_FILE, F_OK))
+    ALL_ON(); safe_begin(); assert(!g_only_tab && g_marked && !notes && g_on[0] && MARK);
     g_found_running = 1; safe_begin(); assert(!g_only_tab && g_marked && !notes);         /* the payload again, same game */
-    g_found_running = 0; safe_begin();                                                    /* that game ended early */
-    assert(g_only_tab && notes == 1 && !g_on[0] && g_on[tab] && g_on[closefix] && !g_marked && access(SAFE_FILE, F_OK));
-    assert(strstr(last_note, "a crash, or closed early") && strstr(last_note, "Your options are back at the next start"));
-    for (int early = 0; early < 4; early++) {                                             /* closed early again and again: every other one at worst */
-        int was = g_only_tab;
-        ALL_ON(); safe_begin(); assert(g_only_tab == !was && g_on[0] == was && g_marked == was);
+    g_found_running = 0; safe_begin();                                                    /* nobody saw that game end: the console went off */
+    assert(g_only_tab && notes == 1 && !g_on[0] && g_on[tab] && g_on[closefix] && !g_marked && !MARK);
+    assert(strstr(last_note, "GTA VI crashed at its last start, or the console went off") && strstr(last_note, "Your options are back at the next start"));
+    safe_end(END_CRASHED); assert(!MARK);                                                 /* a safe start leaves no mark, whatever becomes of it */
+    ALL_ON(); safe_begin(); assert(!g_only_tab && g_on[0] && g_marked);
+    static const int HOW[] = { END_CRASHED, END_UNKNOWN };
+    for (int i = 0; i < 2; i++) {
+        logged[0] = 0; safe_end(HOW[i]); assert(MARK && !g_marked && has("the next start is a safe one"));
+        safe_end(END_CLOSED); assert(MARK);                                               /* a game that wrote no mark takes none away */
+        ALL_ON(); safe_begin(); assert(g_only_tab && !g_on[0] && !g_marked);
+        ALL_ON(); safe_begin(); assert(!g_only_tab && g_marked);
     }
-    ALL_ON(); safe_begin(); assert(!g_only_tab && g_marked);
-    g_play_s = SAFE_PLAY_S - 1; safe_tick(); assert(!access(SAFE_FILE, F_OK));
-    g_play_s++; safe_tick(); assert(access(SAFE_FILE, F_OK) && !g_marked);
-    ALL_ON(); safe_begin(); assert(!g_only_tab && g_on[0]);                               /* and back to everything */
-    g_play_s = 0; age_ms = SAFE_LONG_MS; safe_tick(); assert(access(SAFE_FILE, F_OK));
+    for (int i = 0; i < 3; i++) {                                                         /* closed early again and again */
+        logged[0] = 0; safe_end(END_CLOSED); assert(!MARK && !g_marked && has("closed before 90 s of play, mark removed"));
+        ALL_ON(); safe_begin(); assert(!g_only_tab && g_on[0] && g_marked);
+    }
+    g_play_s = SAFE_PLAY_S - 1; safe_tick(); assert(MARK);
+    g_play_s++; safe_tick(); assert(!MARK && !g_marked);
+    logged[0] = 0; safe_end(END_CRASHED); assert(!logged[0]);                             /* it ran long enough: a crash now says nothing about the start */
+    ALL_ON(); safe_begin(); assert(!g_only_tab && g_on[0]);
+    g_play_s = 0; age_ms = SAFE_LONG_MS; safe_tick(); assert(!MARK);
     fclose(fopen(SAFE_FILE, "w")); ALL_ON(); safe_begin(); assert(!g_only_tab);           /* an empty mark is none */
-    assert(!safe_unmark());
+    { FILE *g = fopen(SAFE_FILE, "w"); fputs("no number", g); fclose(g); } ALL_ON(); safe_begin(); assert(!g_only_tab && g_marked);
+    age_ms = 1000; g_found_running = 1; ALL_ON(); safe_begin(); assert(g_only_tab && !g_marked);                /* the payload came late, and the mark is an older game's */
+    g_found_running = 0;
     ALL_ON(); g_on[tab] = g_on[closefix] = 0; safe_begin();                               /* both off in settings.txt: a safe start has them all the same */
     assert(g_marked && !g_on[tab]); g_on[tab] = g_on[closefix] = 0; safe_begin(); assert(g_only_tab && g_on[tab] && g_on[closefix] && !g_on[0]);
     sync_fails = 1;                                                                       /* a write that reports an error leaves no mark behind */
-    for (int i = 0; i < 3; i++) { ALL_ON(); safe_begin(); assert(!g_only_tab && !g_marked && access(SAFE_FILE, F_OK)); }
+    for (int i = 0; i < 3; i++) { ALL_ON(); safe_begin(); assert(!g_only_tab && !g_marked && !MARK); }
     sync_fails = 0; g_play_s = 0; age_ms = 1000; ALL_ON(); safe_begin(); assert(g_marked);
     age_ms = 299000; safe_tick(); assert(g_marked);                                       /* five minutes in the main menu are enough */
-    age_ms = 301000; safe_tick(); assert(!g_marked && access(SAFE_FILE, F_OK));
-    /* a game the player was asked to close: its early end is forgiven when it outlived the message by 5 s, and only once in a row */
-    g_play_s = 0; age_ms = 1000; notes = 0;
-#define ASKED(ms) (safe_asked(), clock_ms += (ms), safe_tick())
-    ALL_ON(); safe_begin(); ASKED(5000); assert(g_marked && g_asked == 1); ALL_ON(); safe_begin(); assert(!g_only_tab && g_on[0] && g_marked && g_asked == 2 && !notes);
-    ASKED(9000); ALL_ON(); safe_begin(); assert(g_only_tab && !g_marked && notes == 1);                    /* asked again and gone again: a safe start */
-    ASKED(9000); assert(access(SAFE_FILE, F_OK));                                                          /* which leaves no mark, asked or not */
-    ALL_ON(); safe_begin(); ASKED(4000); ALL_ON(); safe_begin(); assert(g_only_tab);                       /* gone at once: a crash */
-    ALL_ON(); safe_begin(); ASKED(5000); ALL_ON(); safe_begin(); assert(!g_only_tab); ALL_ON(); safe_begin(); assert(g_only_tab);   /* the one after it crashes */
-    ALL_ON(); safe_begin(); ASKED(5000); g_found_running = 1; ALL_ON(); safe_begin(); assert(g_marked && g_asked == 1); g_found_running = 0;   /* the payload again, same game */
-    ALL_ON(); safe_begin(); assert(!g_only_tab && g_asked == 2);
-    g_play_s = SAFE_PLAY_S; safe_tick(); assert(access(SAFE_FILE, F_OK)); g_play_s = 0;                    /* played: all is forgotten */
-    ALL_ON(); safe_begin(); assert(!g_asked); ASKED(5000); ALL_ON(); safe_begin(); assert(!g_only_tab && g_asked == 2); assert(!safe_unmark());
+    age_ms = 301000; safe_tick(); assert(!g_marked && !MARK);
 
 #ifdef SCRIPT_MODULE_VT
     /* the UI module: through the script heap, at an unusual address, among other class records; one file, once */

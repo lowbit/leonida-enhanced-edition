@@ -271,7 +271,7 @@ static int g_own_claimed;                     /* 1 = the pad thread took the las
 static int g_own_gone;
 static int g_ol_taken;   /* another mod's code is in the loader's place (cleared with g_own) */
 static int own_gone(pid_t pid) {
-    if (!g_own_gone && proc_cr3(pid) != g_cr3) { g_own_gone = 1; lg("GTA VI closed: Leonida stops its work in it"); }
+    if (!g_own_gone && proc_cr3(pid) != g_cr3) { g_own_gone = 1; lg("GTA VI is gone: Leonida stops its work in it"); }
     return g_own_gone;
 }
 /* the CPad::Update site is code the pad thread runs every frame: written only with the game's threads stopped */
@@ -1837,7 +1837,6 @@ static void game_loop(pid_t pid, uint64_t base, const struct pgroup *fovg) {
     look_end();
     g_game = g_cave = 0; g_mem_t = g_mem_p = 0; g_own = g_own_pending = g_own_tries = g_own_mapped = g_own_claimed = g_own_gone = 0;
     radio_game_closed();
-    lg("GTA VI closed: waiting for the next launch");
 }
 
 static int patch_game(uint64_t base, int n) {
@@ -1863,7 +1862,6 @@ static int patch_game(uint64_t base, int n) {
     while (now_ms() - w0 < 60000) {
         if (proc_cr3(g_pid) != g_cr3) return -1;
         uc_look();                                             /* too late is said now, not after the wait */
-        safe_asked_tick();                                     /* and the safe start knows it if the player closes the game in here */
         int fail = 0, mixed = 0;
         for (int i = 0; i < n; i++) {
             if (!g_on[i] || !GROUPS[i].n || GROUPS[i].l == gHZ || GROUPS[i].l == gUC || in_own(&GROUPS[i])) continue;
@@ -1969,9 +1967,9 @@ static int patch_game(uint64_t base, int n) {
 }
 
 static int g_cash_told;                  /* once per payload run */
-/* One launch of the game, from its version check to its end. Every launch is patched again, and fov.txt is followed while
+/* One launch of the game, from its version check until it is gone. Every launch is patched again, and fov.txt is followed while
    the game runs. */
-static void run_game(pid_t pid, uint64_t base, uint64_t cr3) {
+static void play_game(pid_t pid, uint64_t base, uint64_t cr3) {
     const int ng = sizeof GROUPS / sizeof GROUPS[0];
     const struct pgroup *fovg = NULL;
     for (int i = 0; i < ng; i++) if (!strcmp(GROUPS[i].name, "FOV")) fovg = &GROUPS[i];
@@ -2018,7 +2016,7 @@ static void run_game(pid_t pid, uint64_t base, uint64_t cr3) {
             if (look == LOOK_OLDER) notify("Leonida 1.2.0 has already changed this GTA VI. Take 1.2.0 out of the autoload list and restart GTA VI.");
             else notify("this GTA VI is not as expected in several places, so nothing was changed. Take other mods and older versions "
                    "of Leonida out, then restart the console (see payload.log).");
-            uc_tell();                                         /* no safe_asked: nothing went in, and the mark, if any, is an older game's */
+            uc_tell();
             while (find_gta() == pid) usleep(100000);
             return;
         }
@@ -2032,10 +2030,14 @@ static void run_game(pid_t pid, uint64_t base, uint64_t cr3) {
     }
     if (proc_cr3(pid) != g_cr3 || eboot_base(pid) != base) return;
     g_base = base;
-    if (!g_uc.in_at && uc_tell()) safe_asked();                /* patch_game may wait up to a minute for the game's code */
+    if (!g_uc.in_at) uc_tell();                                /* patch_game may wait up to a minute for the game's code */
     if (!g_hz_off && !hz_installed()) g_hz_off = "screen hook unavailable";
     if (!patch_game(base, ng)) game_loop(pid, base, fovg);
     uc_end();
+}
+static void run_game(pid_t pid, uint64_t base, uint64_t cr3) {
+    play_game(pid, base, cr3);
+    safe_end(game_end());
 }
 static int settings_here(void) {
     int n = 0;

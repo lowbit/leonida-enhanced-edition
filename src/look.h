@@ -379,7 +379,7 @@ static void look_tick(void) {                                  /* once a second,
     if (t >= g_check_at && !g_ck.part) { g_check_at = t + CHECK_EVERY_MS; check_start(); }
     check_step();                                               /* and in the 50 ms rounds */
 }
-static void look_end(void) {                                   /* which of the two it was, a crash or a close, the payload cannot see */
+static void look_end(void) {                                   /* how it ended comes after this (game_end.h) */
     if (g_row_last[0]) lg("GTA VI is gone, after %ld s in the game. Last row changed: %s, %lld s before", g_play_s, g_row_last, (long long)((now_ms() - g_row_at) / 1000));
     else lg("GTA VI is gone, after %ld s in the game. No row was changed", g_play_s);
 }

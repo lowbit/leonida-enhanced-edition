@@ -19,7 +19,7 @@ static uint8_t code[8];
 static uint32_t word, param;
 static int64_t clock_ms, runs_ms, start_ms, loads_ms, bss_ms;  /* now, how long the game has run, when its start code runs, when its code and the word are there */
 static uint64_t g_base = 0x400000, g_cr3 = 1;
-static int g_on[48], g_cfg[48], g_late, stopped, stops, writes, notes, gone, write_fails, asked, baggies;
+static int g_on[48], g_cfg[48], g_late, stopped, stops, writes, notes, gone, write_fails, baggies;
 static char g_gta_title[16], logged[8192], note[512];
 static const char HZ_LATE[] = "late";
 static void lg(const char *f, ...) {
@@ -27,7 +27,6 @@ static void lg(const char *f, ...) {
     va_list a; va_start(a, f); vsnprintf(logged + k, sizeof logged - k, f, a); va_end(a);
 }
 static void notify(const char *f, ...) { snprintf(note, sizeof note, "%s", f); notes++; }
-static void safe_asked(void) { asked++; }
 static int64_t now_ms(void) { return clock_ms; }
 static int64_t gta_age_ms(void) { return clock_ms; }
 static uint32_t joaat_l(const char *s) { return (uint32_t)strlen(s); }
@@ -81,7 +80,7 @@ static int fake_kill(pid_t pid, int sig) { (void)pid; stopped = sig == SIGSTOP; 
 /* one start: Leonida finds the game after `found` ms, `start` = when the game's own code runs */
 static void start(const char *title, uint32_t from_param, int start, int found) {
     strcpy(g_gta_title, title); param = from_param; start_ms = start; hexb(gUC[0].orig, code);
-    word = 0; clock_ms = runs_ms = loads_ms = bss_ms = asked = baggies = pictures = stops = writes = notes = stopped = gone = write_fails = g_late = 0; logged[0] = 0;
+    word = 0; clock_ms = runs_ms = loads_ms = bss_ms = baggies = pictures = stops = writes = notes = stopped = gone = write_fails = g_late = 0; logged[0] = 0;
     memset(g_notes, 0, sizeof g_notes);
     g_on[cfg_index("Uncensored")] = g_cfg[cfg_index("Uncensored")] = 1;
     passes(found);
@@ -89,10 +88,10 @@ static void start(const char *title, uint32_t from_param, int start, int found) 
 static void install(void) {                                    /* as run_game */
     uc_new_game();
     if (uc_wanted()) { fake_kill(1, SIGSTOP); uc_install(1, g_base); fake_kill(1, SIGCONT); }
-    if (!g_uc.in_at && uc_tell()) safe_asked();
+    if (!g_uc.in_at) uc_tell();
 }
-static int told(int times) {                                   /* the one message, so often, and each time the safe start knows */
-    return notes == times && asked == times && uc_lost() == !!times && (!times || (strstr(note, "a save you load now loses its items") && strstr(note, "Close GTA now and start it again")));
+static int told(int times) {                                   /* the one message, so often */
+    return notes == times && uc_lost() == !!times && (!times || (strstr(note, "a save you load now loses its items") && strstr(note, "Close GTA now and start it again")));
 }
 static void play(int ms) { for (; ms > 0; ms -= 50) { passes(50); uc_look(); } }
 static int has(const char *s) { return strstr(logged, s) != NULL; }
