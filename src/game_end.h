@@ -55,7 +55,7 @@ int game_end(void) {                    /* called when the game is gone; waits f
         lg("GTA VI crashed (%s, %s): waiting for the next launch", st, dump > 0 ? "a crash dump" : "no crash dump");
         return END_CRASHED;
     }
-    if (dump < 0 || (status > 0 && !(status & 0x7f))) {                       /* the second: it ended itself with an error */
+    if (dump < 0 || status < 0 || (status && !(status & 0x7f))) {             /* a sign is missing, or it ended itself with an error */
         lg("GTA VI ended, not known why (%s, %s): waiting for the next launch", st, dump < 0 ? "crash dumps not readable" : "no crash dump");
         return END_UNKNOWN;
     }

@@ -34,6 +34,7 @@ int kevent(int kq, const struct kevent *in, int nin, struct kevent *out, int nou
     waits++;
     if (late) assert(!mkdir(late, 0755));
     if (early) assert(!rmdir(early));
+    out->data = 9;
     if (status < 0) return 0;
     out->data = status;
     return 1;
@@ -57,14 +58,14 @@ int main(void) {
     /* closed */
     status = 9; assert(ends(END_CLOSED) && watched == 77 && waits == 3 && said("GTA VI was closed (exit status 0x9, no crash dump)"));
     status = 0; assert(ends(END_CLOSED) && said("exit status 0x0")); status = 15; assert(ends(END_CLOSED));
-    status = -1; assert(ends(END_CLOSED) && said("exit status not known"));
-    /* the process could not be watched: nothing is waited for, the dump alone tells */
+    status = -1; assert(ends(END_UNKNOWN) && said("GTA VI ended, not known why (exit status not known, no crash dump)"));
+    /* the process could not be watched: nothing is waited for, and only a dump tells */
     waits = 0;
-    for (no_watch = 1; no_watch < 3; no_watch++) assert(ends(END_CLOSED) && said("exit status not known"));
+    for (no_watch = 1; no_watch < 3; no_watch++) assert(ends(END_UNKNOWN) && said("exit status not known"));
     assert(!waits);
     assert(!mkdir(strcpy(old, folder("PPSA38500", -3)), 0755));
     for (no_watch = 1; no_watch < 3; no_watch++) assert(ends(END_CRASHED) && said("GTA VI crashed (exit status not known, a crash dump)"));
-    no_watch = 0; assert(!rmdir(old));
+    no_watch = 0; status = -1; assert(ends(END_CRASHED) && !rmdir(old));
     /* a fault's signal, or the game's own exit with 128 + the signal; ended itself with something else: not known */
     static const int faults[] = { 4, 5, 6, 8, SIGBUS, 11, SIGSYS };
     for (size_t i = 0; i < sizeof faults / sizeof *faults; i++) {
