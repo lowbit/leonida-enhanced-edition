@@ -13,7 +13,6 @@ text   | 0x8F6A220 | 0x8F6A26C   | Ultrawide 32:9         | uw       |
 text   | 0x8F6A270 | 0x8F6A39E   | FOV                    |          | asm/fov.asm (hook 0x8F6A2C1)
 text   | 0x8F6A400 | 0x8F6A5FA   | Weather fix            |          |
 text   | 0x8F6AB60 | 0x8F6ABBA   | No criminal profile    |          | score >= 0 = tier 7 at every store, zero on the stack (VI-Patch's tier line 0x1642672 dropped), payload: asm/profile_clamp_set.asm 0x8F6AB60 (SET native site 0x6CADD7A), asm/profile_clamp_load.asm 0x8F6AB80 (save restore site 0x65B5823), asm/profile_lock.asm 0x8F6ABA0 (crime site 0x5E29B10)
-text   | 0x8F6AE70 | 0x8F6AFE0   | Custom radio           |          | radioinject/icon.ld icon hook, 279 B used. Stays here: in the own block the game closed on wheel scroll (it starts a game thread)
 text   | 0x8F6BE00 | 0x8F6BEF0   | 120 Hz                 |          | hz120/hzopen.asm
 text   | 0x8F6BF00 | 0x8F6BF5A   | No Bloom               |          |
 text   | 0x8F6BFA8 | 0x8F6BFF8   | FOV                    |          | asm/fov_fp.asm
@@ -28,7 +27,7 @@ text   | 0x8F6A800 | 0x8F6C000   | vice-mod-menu-ps5      | ext      | 0x1800 B
 text   | 0x8F69300 | 0x8F6A7B0   | CheatRunner            | ext      | per ViceTuner's README
 text   | 0x8F692DC | 0x8F6C000   | GTA VI TR              | ext      | Turkish language payload (issue #133): needs the whole area zero, blob at 0x8F69300
 text   | 0x8F6A940 | 0x8F6AB60   | gta6-blinker           | ext      | haki6661/gta6-blinker: 541 B block (payload build; 537 B in its XML build), 544 B reserved. Call site outside these areas: rel32 of the lock-function call at 0x6C7C1FB. See the PR note on #178, which proposes the same bytes
-text   | 0x8F6AFE0 | 0x8F6B000   | gta6-blinker           | ext      | its 10 B chain cave (call block / jmp lock fn), in the gap between Custom radio and Freecam
+text   | 0x8F6AFE0 | 0x8F6B000   | gta6-blinker           | ext      | its 10 B chain cave (call block / jmp lock fn), in the gap before Freecam
 text   | 0x8F6A940 | 0x8F6AA78   | Smooth steering XML    | ext      | Diner0l/GTA6-Car-Smooth-Control: 312 B, hook 0x8412D39. Overlaps gta6-blinker (ext against ext is not listed by --compat)
 text   | 0x8F69C00 | 0x8F69D00   | HQ Cash Control        | ext      | Amirreza-HQ/hq-cash-control 1.1.2 (read): its pad read hook (about 0xE0 B) prefers 0x8F69C00; it and its sceSystemServiceGetStatus hook go into any zero run of 0x8F69300..0x8F6C000 with 16 B of zeros around, chosen at run time
 #
@@ -36,7 +35,7 @@ bss    | 0xE7C5500 | 0xE7C5518   | Own block loader       |          | {u64 mmap
 bss    | 0xE7C5518 | 0xE7C5600   | gta6-blinker           | ext      | the whole 232 B gap: 28 B of state at 0xE7C5520 (fraction, state, run-on, deadline, announcement distance, lock, tick); its measuring mode (file /data/gta6-blinker/measure) keeps a thread table of up to 128 B at 0xE7C5540; the rest is used by its test builds
 bss    | 0xE7C5600 | 0xE7C56D0   | Unlock hidden settings |          | row blocks 21-22 (former Gore rows, inert since Leonida Enhanced 1.0.0)
 bss    | 0xE7C6000 | 0xE7C6B00   | Custom radio           |          | clone station (0x670) + asset copy (+0x700, up to 0x400)
-bss    | 0xE7C6CC0 | 0xE7C6F60   | Custom radio           |          | song text, old labels A/B (read only since the own-block labels), inject state, icon, counters
+bss    | 0xE7C6CC0 | 0xE7C6F60   | Custom radio           |          | song text, old labels A/B (read only since the own-block labels), inject state, counters
 bss    | 0xE7C7020 | 0xE7C70F0   | Unlock hidden settings |          | row blocks 17-18 (No Camera Shake, Gyro Sensitivity Y)
 bss    | 0xE7C7180 | 0xE7C7200   | Custom radio           |          | name capture result (ptr, hits, 0x30 copy)
 bss    | 0xE7C7380 | 0xE7C7450   | Unlock hidden settings |          | row blocks 19-20 (Gyro Invert X / Y)

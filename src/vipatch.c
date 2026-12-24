@@ -1789,7 +1789,6 @@ static void game_loop(pid_t pid, uint64_t base, const struct pgroup *fovg) {
         if (g_own_gone) break;                         /* the set-up saw the game close: no tick may walk its page tables */
         guard_tick();
         hz_guard();
-        ic_guard();
         rain_tick();   /* data only, checks the filtered Rain fix setting */
         wf_tick();     /* also checks the filtered Weather fix setting */
         hz_tick();

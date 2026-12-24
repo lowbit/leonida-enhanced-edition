@@ -1,4 +1,4 @@
-/* Uncensored, our pictures for items (bagpic.c) */
+/* Our own pictures in the game's UI (bagpic.c) */
 DRAW_FIRST = BP_DRAW_FIRST;    SORT = BP_SORT;    WRAP = BP_WRAP;
 make_image = RI_IMAGE_CREATE;  make_texture = RI_IMAGE_TEXTURE;
 S = 0xE81A000;

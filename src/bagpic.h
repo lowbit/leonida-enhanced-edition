@@ -1,12 +1,8 @@
-/* Uncensored, the pictures of the Coke Baggie and the two Manifesticks: the payload's side of bagpic/bagpic.c.
+/* Uncensored, the pictures of the Coke Baggie and the two Manifesticks: which keys the game's items get, own_pic.h makes and shows them.
    uncensored.h calls bagpic_tick once a second while the game shows the items (region word without its two bits); that call is
-   all the option knows of it. Included by vipatch.c, after the radio's own picture, whose functions it uses for its textures. */
+   all the option knows of it. Included by vipatch.c, after the radio, which has own_pic.h. */
 #ifndef LEONIDA_BAGPIC_H
 #define LEONIDA_BAGPIC_H
-#include "data_bagpic.h"
-
-#define BP_MARK(i) (0x1000ull << (i))              /* bagpic/stub.asm MARKS: the game's list of files does not look at these bits of a key */
-#define BP_S    0xE81A000u
 #define BP_CIGS 0x3C9C3511u
 #define BP_PICS 8                                  /* an item with more pictures is not what we know */
 static const struct { uint32_t item; const char *name; const unsigned char *rgba; int held; } BP_OURS[] = {   /* held: bp_hand */
@@ -14,28 +10,15 @@ static const struct { uint32_t item; const char *name; const unsigned char *rgba
     { 0x06210773, "Vitality Manifestick picture", BAGPIC_VITALITY, 1 },
     { 0x38586BE1, "Pure Manifestick picture", BAGPIC_PURE, 1 },
 };
-enum { BP_N = sizeof BP_OURS / sizeof BP_OURS[0] };
+_Static_assert(sizeof BP_OURS / sizeof BP_OURS[0] == BP_N, "own_pic.h BP_N");
 static const uint32_t BP_SIZES[2] = { 0xAB4B056Du, 0x3008C430u };   /* the wheel's own, "inventory": the sizes it takes, in this order. A third, for an item
                                                                        that cannot be used just now, it asks for first and goes on when the file is missing, as here */
-struct bp_shown {                                  /* bagpic/bagpic.c struct shown */
-    uint64_t image, ui, texture;
-    uint32_t asked, handed, refused, a;
-    uint64_t game[2], b;                           /* only the payload's: the game's own keys of the item's pictures, by BP_SIZES */
-};
-struct bp_state {                                  /* bagpic/bagpic.c struct state */
-    uint32_t req, done;
-    uint64_t real, manager;
-    uint32_t runs, which;
-    uint64_t free[4];
-    struct bp_shown item[BP_N];
-};
-_Static_assert(offsetof(struct bp_state, item) == 0x40 && sizeof(struct bp_shown) == 0x40 && sizeof(struct bp_state) == 0x100, "bagpic.c struct state");
 struct bp_item { uint32_t item, a; uint64_t b[3], list; uint16_t n, c[3]; };   /* the game's; sorted by item */
 struct bp_pic { uint64_t key, a; uint32_t b, size; };
 struct bp_main { uint32_t item, a[9]; uint64_t model, b[7]; };   /* the game's other record of an item, sorted too */
 _Static_assert(sizeof(struct bp_item) == 0x30 && sizeof(struct bp_pic) == 0x18 && sizeof(struct bp_main) == 0x68 && offsetof(struct bp_main, model) == 0x28, "the game's item database");
 static struct {                                    /* the game this belongs to */
-    pid_t pid; int in, which, step, failed;        /* in: 1 = its code is in, -1 = not possible (told). which: whose picture is made now, those before it are ready */
+    pid_t pid; int in, which, failed;              /* in: 1 = its code is in, -1 = not possible (told). which: whose picture is made now, those before it are ready */
     uint64_t items; uint16_t n;                    /* the database as last walked through, and in it: */
     uint64_t cigs_at;
     struct { uint64_t at, list; const char *not, *said; int hand, seen; } of[BP_N];   /* not: why this record cannot be used. hand: BP_HAND as told, seen: as at the last look */
@@ -43,10 +26,6 @@ static struct {                                    /* the game this belongs to *
 } g_bp;
 
 static const char BP_SHARED[] = "another item has the same pictures, so they stay", BP_NO_FILE[] = "the cigarettes have no picture in this copy";
-static int bp_rd(uint64_t a, void *v, size_t n) { return phys_rw(a, v, n, 0); }
-static int bp_put(size_t off, const void *v, size_t n) { return phys_rw(g_base + BP_S + off, (void *)(uintptr_t)v, n, 1); }
-#define BP_PUT(field, v) bp_put(offsetof(struct bp_state, field), &(v), sizeof(v))
-#define BP_PUT_OF(i, field, v) bp_put(offsetof(struct bp_state, item) + (i) * sizeof(struct bp_shown) + offsetof(struct bp_shown, field), &(v), sizeof(v))
 static void bp_say(int i, const char *why) {       /* why the tile is as it is; each once in a row */
     if (g_bp.of[i].said != why) lg("%s: %s", BP_OURS[i].name, why);
     g_bp.of[i].said = why;
@@ -58,50 +37,6 @@ static void bp_not(const char *why) {
         bp_say(i, why);
         check_value(BP_OURS[i].name, CHECK_WRONG, "none: %s", why);
     }
-}
-/* image, its pixels, its texture, one more owner for that so that the game never frees it: each step once its answer is there */
-static int bp_step(const struct bp_state *s, int i) {
-    static const uint32_t none = 0, make = 1, texture = 3;
-    const struct bp_shown *t = &s->item[i];
-    uint32_t which = (uint32_t)i; uint16_t owners; uint64_t manager, tex;
-    switch (g_bp.step) {
-    case 0:
-        if (!(manager = ic_tm())) return 0;        /* the game's UI is not up yet */
-        if (BP_PUT(manager, manager) || BP_PUT(which, which) || BP_PUT(done, none) || BP_PUT(req, make)) return -1;
-        return 1;
-    case 1:
-        if (!s->done) return 0;
-        return s->done == 1 && !ic_fill_with(BP_OURS[i].name, t->image, BP_OURS[i].rgba) && !BP_PUT(req, texture) ? 1 : -1;
-    case 2:
-        if (s->done != 3) return 0;
-        if (!(tex = ic_check_tex_of(BP_OURS[i].name, t->image, t->ui)) || rc_rd(tex + 0x46, &owners, 2)) return -1;
-        owners++;
-        return rc_wr(tex + 0x46, &owners, 2) || BP_PUT_OF(i, texture, tex) ? -1 : 1;
-    }
-    return 0;
-}
-static void bp_make(struct bp_state *s) {          /* the next step of the next picture. A Leonida before this one may have done some of it */
-    if (g_bp.failed) return;
-    while (!g_bp.step && g_bp.which < BP_N && s->item[g_bp.which].texture) g_bp.which++;
-    if (g_bp.which >= BP_N) return;
-    if (!g_bp.step && s->req && s->which == (uint32_t)g_bp.which) g_bp.step = s->req >= 3 ? 2 : 1;
-    int r = bp_step(s, g_bp.which);
-    if (r < 0) { g_bp.failed = !own_gone(g_pid); return; }
-    if ((g_bp.step += r) < 3) return;
-    g_bp.step = 0;
-    g_bp.which++;
-}
-/* Is the file of a key in this copy? As the game finds it. 0 also when it is not to be read just now */
-static int bp_file(uint64_t key) {
-    static uint64_t part[4096];
-    uint32_t i = key & 0xFFF; uint16_t n; uint8_t fast; uint64_t at, pack, keys, real;
-    if (bp_rd(g_base + BP_FILES_FAST, &fast, 1) || !fast || bp_rd(g_base + BP_FILES_N + 2 * i, &n, 2) || !n || n > 4096 ||
-        bp_rd(g_base + BP_FILES + 8 * i, &at, 8) || !at || bp_rd(at, part, 8u * n)) return 0;
-    for (int k = 0; k < n; k++)
-        if ((part[k] & 0x1FFFFFFFFFFull) == key >> 23)
-            return bp_rd(g_base + BP_PACKS + 8 * (part[k] >> 41 & 0xFF), &pack, 8) || !pack || bp_rd(pack + 0x10, &keys, 8) || !keys ||
-                   bp_rd(keys + 8 * (part[k] >> 49), &real, 8) || (real ^ key) & ~0x7FF000ull ? 0 : 1;
-    return 0;
 }
 /* The database, walked through whenever it is not the one of the last look: all sorted, the cigarettes there, and for each of our items
    its record, with pictures that are no other item's. */
@@ -214,14 +149,17 @@ static void bagpic_tick(void) {
     if (g_bp.in < 0 || !g_own) return;             /* no memory block: baggie.h tells */
     if (!g_bp.in) {
         if (!on) return;
-        int was = live_state(gBP, N_LINES(gBP));
-        if (!was) lg_step("Coke Baggie: writing its picture's code now");
-        if (was < 0 || (!was && live_write(gBP, N_LINES(gBP), 1))) { bp_not(was < 0 ? "other code is in its place, another mod's or another Leonida build's" : "its code could not be written"); return; }
+        const char *not = pic_code();
+        if (not) { bp_not(not); return; }
         g_bp.in = 1;
-        lg_step(was ? "Coke Baggie: its picture's code is still in" : "Coke Baggie: its picture's code is in");
     }
     if (bp_rd(g_base + BP_S, &s, sizeof s)) return;
-    bp_make(&s);
+    while (!g_bp.failed && g_bp.which < BP_N) {    /* the next step of the next picture */
+        int i = g_bp.which, had = s.item[i].texture != 0, r = pic_make(&s, i, BP_OURS[i].name, BP_OURS[i].rgba);
+        if (r > 0) g_bp.which++;
+        g_bp.failed = r < 0;
+        if (!had) break;
+    }
     const char *all = g_bp.which ? bp_ready(&db, &items) : NULL;
     for (int i = 0; i < BP_N && !own_gone(g_pid); i++) {
         const struct bp_shown *t = &s.item[i];

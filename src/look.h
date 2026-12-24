@@ -35,8 +35,8 @@ static int line_look(uint64_t base, const struct pline *group, const struct plin
         line_new(base, l, b, sizeof b);
         if (tab_obj_ours(base, l, cur, b)) return L_OURS;
 #if HAS_RADIO
-        int capture, icon;
-        if (l->rva == CAP_SITE && !names_site_read(base, &capture, &icon)) return L_OURS;   /* the radio borrows it */
+        int capture;
+        if (l->rva == CAP_SITE && !names_site_read(base, &capture)) return L_OURS;   /* the radio borrows it */
 #endif
     }
     return line_of_ours(base, l, cur) ? L_SHARED : L_OTHER;

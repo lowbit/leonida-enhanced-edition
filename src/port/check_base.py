@@ -113,7 +113,7 @@ def check(folder):
     if moved != len(listed):
         errs.append(f"g_names_ptrs names {len(listed) - moved} places that are in no patch line")
     built = SRC / "obj" / Path(folder).name
-    more = text + "\n".join((built / f).read_text(encoding="utf-8") for f in ("ri_cave.h", "ri_iconhook.h") if (built / f).exists())
+    more = text + ((built / "ri_cave.h").read_text(encoding="utf-8") if (built / "ri_cave.h").exists() else "")
     code += [(name, 0, bytes.fromhex(h)) for name, h in HEX.findall(more)]
     code += [(name, 0, bytes(int(b, 16) for b in re.findall(r"0x[\da-fA-F]+", h))) for name, h in BYTES.findall(text)]
     small = {v for v in names.values() if game_addr.ADDRESS <= v < SMALLEST}

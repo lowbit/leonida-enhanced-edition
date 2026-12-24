@@ -5,7 +5,7 @@
 #                   player.c embeds the radio player radio/player/ (obj/vi-radio.elf), one for all versions.
 #                   A core is vipatch.c compiled with game/<version>/ on the include path (its patches and addresses),
 #                   with the parts it embeds built for the same version, all in obj/<version>/:
-#                     in-game caves radioinject/ri.c, icon.c (host gcc / ld)  -> ri_cave.h, ri_iconhook.h
+#                     in-game cave radioinject/ri.c (host gcc / ld)  -> ri_cave.h
 #                   A version whose data_radio.h says HAS_RADIO 0 gets none of them.
 #                   icon/*.rgba (Custom wheel icon)                           -> obj/ri_icon.h, for all
 #                   the update check (update_check.c) with BearSSL, ../third_party/bearssl
@@ -24,7 +24,7 @@ BEARSSL_O := $(patsubst $(BEARSSL)/src/%.c,obj/bearssl/%.o,$(wildcard $(BEARSSL)
 
 GAMES := $(notdir $(wildcard game/*))
 RADIO_GAMES := $(foreach g,$(GAMES),$(if $(shell grep '^\#define HAS_RADIO 1' game/$(g)/data_radio.h),$(g)))
-radio_parts = $(addprefix obj/$(1)/,ri_cave.h ri_iconhook.h)
+radio_parts = obj/$(1)/ri_cave.h
 RADIO_PARTS := $(foreach g,$(RADIO_GAMES),$(call radio_parts,$(g)))
 SHARED_H := $(wildcard *.h radio/*.h)
 PLAYER := $(sort $(wildcard radio/player/*.[ch] radio/third_party/*)) radio/game_data.h player.h phys_mem.h proc_list.h
@@ -93,7 +93,7 @@ obj/$(1)/core.o: vipatch.c $(SHARED_H) $(wildcard game/$(1)/*.h) obj/ri_icon.h o
 	mkdir -p $$(@D)
 	$(CC) $(CFLAGS) -I. -Igame/$(1) -Iobj/$(1) -Iobj -c -o $$@ vipatch.c
 
-obj/$(1)/ri_cave.h obj/$(1)/ri_iconhook.h &: $(wildcard radioinject/*) $(wildcard game/$(1)/*.h) game_addr.py
+obj/$(1)/ri_cave.h: $(wildcard radioinject/*) $(wildcard game/$(1)/*.h) game_addr.py
 	mkdir -p $$(@D)
 	bash radioinject/build.sh game/$(1) obj/$(1)
 endef

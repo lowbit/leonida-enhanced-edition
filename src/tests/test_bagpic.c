@@ -1,4 +1,4 @@
-/* bagpic/bagpic.c and bagpic.h: our pictures for the baggie and the two Manifesticks. The game's functions, its memory and the radio's helpers are
+/* bagpic/bagpic.c, own_pic.h and bagpic.h: our pictures for the baggie and the two Manifesticks. The game's functions, its memory and the radio's helpers are
    stand-ins; the ways in (stub.asm) are not compiled here. */
 #include <assert.h>
 #include <stdarg.h>
@@ -95,7 +95,9 @@ static int ic_fill_with(const char *w, uint64_t im, const uint8_t *px) { int i =
 static uint64_t ic_check_tex_of(const char *w, uint64_t im, uint64_t t) { int i = who(w); return im == (u64)image[i] && t == (u64)ui[i] && bad_texture != i + 1 ? (u64)gpu[i] : 0; }
 static int uc_wanted(void) { return wanted; }
 static int cfg_index(const char *n) { assert(!strcmp(n, "Uncensored")); return 1; }
+#include "../own_pic.h"
 #include "../bagpic.h"
+#define NEXT_LEONIDA() (memset(&g_bp, 0, sizeof g_bp), memset(&g_pic, 0, sizeof g_pic))
 _Static_assert(sizeof(struct state) == sizeof(struct bp_state) && offsetof(struct state, real) == offsetof(struct bp_state, real) && offsetof(struct state, manager) == offsetof(struct bp_state, manager) &&
                offsetof(struct state, runs) == offsetof(struct bp_state, runs) && offsetof(struct state, which) == offsetof(struct bp_state, which) && offsetof(struct state, item) == offsetof(struct bp_state, item) &&
                sizeof(struct shown) == sizeof(struct bp_shown) && offsetof(struct shown, texture) == offsetof(struct bp_shown, texture) && offsetof(struct shown, ui) == offsetof(struct bp_shown, ui) &&
@@ -163,8 +165,8 @@ int main(void) {
     }
     /* the next Leonida in the same game goes on, wherever the last one was, and still knows the game's own keys */
     for (int stop = 1; stop < MADE; stop++) {
-        game(); seconds(stop); memset(&g_bp, 0, sizeof g_bp); seconds(MADE); assert(images == 3 && textures == 3 && all_mine()); for (i = 0; i < N; i++) assert(AT((u64)gpu[i], 0x46, u16) == 2);
-        memset(&g_bp, 0, sizeof g_bp); g_cfg[1] = 0; seconds(2); assert(!g_bp.in && all_mine());   /* started with the option off: writes nothing at all */
+        game(); seconds(stop); NEXT_LEONIDA(); seconds(MADE); assert(images == 3 && textures == 3 && all_mine()); for (i = 0; i < N; i++) assert(AT((u64)gpu[i], 0x46, u16) == 2);
+        NEXT_LEONIDA(); g_cfg[1] = 0; seconds(2); assert(!g_bp.in && all_mine());   /* started with the option off: writes nothing at all */
         g_cfg[1] = 1; second(); g_cfg[1] = 0; second(); assert(games());
     }
     /* off from the start: not a byte */
@@ -222,7 +224,7 @@ int main(void) {
         seconds(MADE); assert(g_bp.failed && g_bp.which == i && images == i + 1 && textures == i + bad);
         for (int k = 0; k < N; k++) assert(k < i ? mine(k) && checked[k][0] == '2' : own(k) && SAYS(k, "made no texture") && checked[k][0] == '0' && !S.item[k].texture);
     }
-    game(); the_manager = 0; seconds(MADE); assert(!images && !g_bp.step && g_bp.in == 1); the_manager = (u64)manager; seconds(MADE); assert(all_mine());
+    game(); the_manager = 0; seconds(MADE); assert(!images && !g_pic.step && g_bp.in == 1); the_manager = (u64)manager; seconds(MADE); assert(all_mine());
     game(); live = -1; second(); assert(g_bp.in < 0 && !S.req && strstr(logged, "another mod")); for (i = 0; i < N; i++) assert(strstr(checked[i], "0 none: "));
     game(); g_own = 0; second(); assert(!g_bp.in && !live);
     game(); the_db = 0; seconds(MADE); the_db = &db; gone = 1; g_bp.items = 0; assert(strstr(bp_walk((u64)items, ITEMS), "not be read"));   /* the game is gone: its page tables are not used */

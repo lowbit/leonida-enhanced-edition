@@ -11,7 +11,6 @@
 #define RADIO_STATE        0xE7C6E00u   /* shared player state */
 #define NOTRACK_SITE       0x1B482B0u
 #define CAP_SITE           0x1F6B340u
-#define RI_ICONHOOK        0x8F6AE70u   /* stays in the eboot cave: moved to the own block, the game closed when the wheel was scrolled (console 2026-12-02); it starts a game thread (icon_worker) */
 #define CAP_RES            0xE7C7180u
 #define RW_CB_VT           0xA2EE5A8u   /* vtable of a callback entry */
 #define RW_CB_FN           0x10A92Eu   /* wheel script reference (console 2026-12-04) */
@@ -24,12 +23,10 @@
 #define RI_STAY_SLOT       0xA350FC0u
 #define RI_STAY_ORIG       0x1715B40u
 #define LV_EVENTS          0xE7688E0u
-#define RI_IC              0xE7C6E50u   /* {u32 req, u32 done, u64 img, u64 tm, u64 pthread_create, u64 tex} 0x28 B */
 #define RI_HAL_A           0xAF8D9F0u   /* bss pointers to the two UI HALs; HAL +0x9E80 = texture manager */
 #define RI_HAL_B           0xAF8D9F8u
 #define RI_TM_VT           0xA3E59A8u   /* texture manager vtable (RVA) */
 #define RI_TEX_VT          0xA3E5C50u   /* UI texture vtable (RVA; VA 0xA7E5C50) */
-#define IP_SITE            0x2402FB0u
 #define RC_RANDOM_HITS     0xE7C6F3Cu   /* u32 counters of asm/radio_station.asm */
 #define RC_SKIP_HITS       0xE7C6F50u
 #define RVA_GAME_MS        0xAD9857Cu
@@ -37,7 +34,6 @@
 #define RI_MIXER_OUT       0xDD42B98u
 #define RI_IMAGE_CREATE    0x8EE1900u
 #define RI_IMAGE_TEXTURE   0x8EF1290u
-#define RI_ICONHOOK_END    0x8F6AFE0u   /* caves:ignore: exclusive upper bound */
 #define MR_RADIO_DISABLED  0xD750178u
 #define MR_LEVEL_BACK      0x66A024Bu
 #define MR_BY_HANDLE       0xE66EE0u
@@ -101,8 +97,4 @@ static const uint8_t RI_STAY_CODE[50] = { 0x55, 0x48, 0x89, 0xe5, 0x53, 0x50, 0x
                                           0xc0, 0x74, 0x19, 0x48, 0x8b, 0x0d, 0xdf, 0x49, 0xfc, 0xff, 0x48, 0x85, 0xc9, 0x74, 0x0d,
                                           0x48, 0x39, 0xcb, 0x75, 0x08, 0xff, 0x05, 0x0f, 0x00, 0x00, 0x00, 0x31, 0xc0, 0x48, 0x83,
                                           0xc4, 0x08, 0x5b, 0x5d, 0xc3 };
-/* iconpick v2 cave (runs/iconhold/iconpick2.s, check_iconpick2.py ALL OK): code at RVA 0xE802D00 (own block), 0x73 B;
-   data +0x80..+0xC0, entries {grc, img, uitex} x 16 at +0xC0..+0x240 (whole block 0xE802D00..0xE802F40) */
-#define IP2_CAVE_LEN 0x73u   /* same in every version */
-#define IP2_CAVE_HEX "488b314885f67466f0ff05890000004c89258a0000004c3b25630000007548f0ff056a000000488b055b0000004885c07435488b5008488b5210483b50107520488b004885c07418668378460272114889c6f0ff053b00000031d2e95802c0f3f0ff053500000031d2e94a02c0f3e96d02c0f3"
 #endif

@@ -28,8 +28,6 @@ own    | 0xE802480 | 0xE8024C0   | Custom radio           |          | stay
 own    | 0xE802600 | 0xE802C00   | Custom radio           |          | player
 own    | 0xE802C00 | 0xE802C80   | Custom radio           |          | station bitmap
 own    | 0xE802C80 | 0xE802CA0   | Custom radio           |          | wave player
-own    | 0xE802CA0 | 0xE802CB0   | Custom radio           |          | icon hook: the cave behind it, sceKernelUsleep
-own    | 0xE802D00 | 0xE802F40   | Custom radio           |          | icon selection
 own    | 0xE803100 | 0xE8031E0   | Offline Store notice   |          | selection and state
 own    | 0xE8031E0 | 0xE803600   | Offline Store notice   |          | button and text
 own    | 0xE803600 | 0xE803640   | Offline Store notice   |          | wait
@@ -44,7 +42,7 @@ own    | 0xE813000 | 0xE813800   | No clothing            |          | state (un
 own    | 0xE814000 | 0xE816000   | No clothing            |          | undress/link.ld .text
 own    | 0xE816000 | 0xE817000   | Coke Baggie            |          | baggie/link.ld .text
 own    | 0xE817000 | 0xE817200   | Coke Baggie            |          | state (baggie.c struct state)
-own    | 0xE819000 | 0xE81A000   | Uncensored pictures    |          | bagpic/link.ld .text
+own    | 0xE819000 | 0xE81A000   | Uncensored pictures    |          | bagpic/link.ld .text, Custom radio's picture too
 own    | 0xE81A000 | 0xE81A800   | Uncensored pictures    |          | state (bagpic.c struct state)
 own    | 0xE818000 | 0xE8183D0   | Freecam                |          | pad and camera hooks
 own    | 0xE818400 | 0xE818600   | World rows             |          | weather and clock requests

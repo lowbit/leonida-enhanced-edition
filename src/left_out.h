@@ -16,7 +16,6 @@ static void rc_pad(void) {}
 static void rc_fast(void) {}
 static void ri_label(void) {}
 static void lv_tick(void) {}
-static void ic_guard(void) {}
 #endif
 #if !HAS_WORLD
 static void world_new_game(void) {}

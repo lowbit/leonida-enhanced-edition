@@ -15,7 +15,6 @@ text   | 0x8ECA270 | 0x8ECA39E   | FOV                    |          | third per
 text   | 0x8ECA400 | 0x8ECA4F0   | 120 Hz                 |          |
 text   | 0x8ECA500 | 0x8ECA580   | Own block loader       |          |
 text   | 0x8ECAB60 | 0x8ECABBA   | No criminal profile    |          | set, load and update
-text   | 0x8ECAE70 | 0x8ECAFE0   | Custom radio           |          | wheel icon
 text   | 0x8ECB700 | 0x8ECB744   | Custom radio           |          | off
 text   | 0x8ECB780 | 0x8ECB880   | Custom radio           |          | skip
 text   | 0x8ECBF00 | 0x8ECBF5A   | No Bloom               |          |
@@ -23,7 +22,7 @@ text   | 0x8ECBFA8 | 0x8ECBFF8   | FOV                    |          | first per
 bss    | 0xE6E1E00 | 0xE6E1E18   | Own block loader       |          | state
 bss    | 0xE6E1F00 | 0xE6E1FD0   | Unlock hidden settings |          | row blocks 21 and 22
 bss    | 0xE6E2000 | 0xE6E2B00   | Custom radio           |          | station and asset copy
-bss    | 0xE6E2CC0 | 0xE6E2F60   | Custom radio           |          | song text, state, icon and counters
+bss    | 0xE6E2CC0 | 0xE6E2F60   | Custom radio           |          | song text, state and counters
 bss    | 0xE6E3010 | 0xE6E3014   | Unlock hidden settings |          | label lookup counter
 bss    | 0xE6E3020 | 0xE6E30F0   | Unlock hidden settings |          | row blocks 17 and 18
 bss    | 0xE6E3180 | 0xE6E3200   | Custom radio           |          | name capture
