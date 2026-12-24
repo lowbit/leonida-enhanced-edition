@@ -1102,7 +1102,7 @@ static void gy_tick(void) {
 }
 #if HAS_RADIO
 #include "radio_runtime.h"
-#include "bagpic_rgba.h"   /* bagpic/baggie.rgba, drawn by bagpic/mk_picture.py */
+#include "bagpic_rgba.h"   /* bagpic/ .rgba, drawn by bagpic/mk_picture.py */
 #include "bagpic.h"
 #endif
 /* Color filter (PR #105, SoftCastleCode): rows 15 / 16 of the LEONIDA tab (runs/owntab TOG_ROWS) */

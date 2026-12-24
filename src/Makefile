@@ -82,9 +82,11 @@ obj/ri_icon.h: $(ICON) mk_icon_h.py
 	mkdir -p $(@D)
 	python3 mk_icon_h.py $(ICON) $@ RI_ICON_RGBA
 
-obj/bagpic_rgba.h: bagpic/baggie.rgba mk_icon_h.py
+BAGPICS := $(wildcard bagpic/*.rgba)
+obj/bagpic_rgba.h: $(BAGPICS) mk_icon_h.py
 	mkdir -p $(@D)
-	python3 mk_icon_h.py $< $@ BAGPIC_RGBA
+	for p in $(BAGPICS); do python3 mk_icon_h.py $$p $@.part BAGPIC_$$(basename $$p .rgba | tr a-z A-Z) >&2 && cat $@.part || exit 1; done > $@.all
+	rm $@.part; mv $@.all $@
 
 define game_rules
 obj/$(1)/core.o: vipatch.c $(SHARED_H) $(wildcard game/$(1)/*.h) obj/ri_icon.h obj/bagpic_rgba.h $(if $(filter $(1),$(RADIO_GAMES)),$(call radio_parts,$(1)))
