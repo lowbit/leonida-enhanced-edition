@@ -14,9 +14,9 @@ struct bp_state {                                  /* bagpic/bagpic.c struct sta
     uint32_t req, done;
     uint64_t marked, image, manager, ui, texture;
     uint32_t runs, asked, handed, refused;
-    uint64_t ours, game[BP_PICS];                  /* only the payload's: the key it put in the baggie's record, and the game's own ones */
+    uint64_t game[BP_PICS];                        /* only the payload's: the game's own keys in the baggie's record */
 };
-_Static_assert(offsetof(struct bp_state, ours) == 0x40 && sizeof(struct bp_state) == 0x88, "bagpic.c struct state");
+_Static_assert(offsetof(struct bp_state, game) == 0x40 && sizeof(struct bp_state) == 0x80, "bagpic.c struct state");
 struct bp_item { uint32_t item, a; uint64_t b[3], list; uint16_t n, c[3]; };   /* the game's; sorted by item */
 struct bp_pic { uint64_t key, a; uint32_t b, size; };
 _Static_assert(sizeof(struct bp_item) == 0x30 && sizeof(struct bp_pic) == 0x18, "the game's item database");
@@ -60,8 +60,8 @@ static int bp_step(struct bp_state *s) {
     }
     return 0;
 }
-/* The real key of the file that the game finds for a key, 0 = not in this copy (or not to be read just now). */
-static uint64_t bp_file(uint64_t key) {
+/* Is the file of a key in this copy? As the game finds it. 0 also when it is not to be read just now */
+static int bp_file(uint64_t key) {
     static uint64_t part[4096];
     uint32_t i = key & 0xFFF; uint16_t n; uint8_t fast; uint64_t at, pack, keys, real;
     if (bp_rd(g_base + BP_FILES_FAST, &fast, 1) || !fast || bp_rd(g_base + BP_FILES_N + 2 * i, &n, 2) || !n || n > 4096 ||
@@ -69,7 +69,7 @@ static uint64_t bp_file(uint64_t key) {
     for (int k = 0; k < n; k++)
         if ((part[k] & 0x1FFFFFFFFFFull) == key >> 23)
             return bp_rd(g_base + BP_PACKS + 8 * (part[k] >> 41 & 0xFF), &pack, 8) || !pack || bp_rd(pack + 0x10, &keys, 8) || !keys ||
-                   bp_rd(keys + 8 * (part[k] >> 49), &real, 8) || (real ^ key) & ~0x7FF000ull ? 0 : real;
+                   bp_rd(keys + 8 * (part[k] >> 49), &real, 8) || (real ^ key) & ~0x7FF000ull ? 0 : 1;
     return 0;
 }
 /* The database, walked through whenever it is not the one of the last look: both items there, all sorted, the baggie's pictures no other item's. */
@@ -107,14 +107,14 @@ static uint64_t bp_wheel(const struct bp_pic *p, int n) {
 }
 /* The baggie's record in the game's item database: our key over its pictures (on), or the game's own keys back. NULL = as wanted */
 static const char *bp_record(struct bp_state *s, int on) {
-    uint64_t db, db_now, items, items_now, want = 0, now[BP_PICS]; uint16_t n; struct bp_item bag, bag_now, cigs; struct bp_pic p[BP_PICS], c[BP_PICS]; int change = 0;
+    uint64_t db, db_now, items, items_now, now[BP_PICS]; uint16_t n; struct bp_item bag, bag_now, cigs; struct bp_pic p[BP_PICS], c[BP_PICS]; int change = 0;
     if (bp_rd(g_base + BP_ITEMS, &db, 8) || !db || bp_rd(db + 0x110, &items, 8) || bp_rd(db + 0x118, &n, 2) || !items || !n) return "the game's items are not loaded";
     int known = g_bp.items == items && g_bp.n == n && !bp_rd(g_bp.bag_at, &bag, sizeof bag) && bag.item == BP_BAG && bag.list == g_bp.list && bag.n && bag.n <= BP_PICS;
     if (!known) { const char *why = bp_walk(items, n, &bag); if (why) return why; }
     if (bp_pics(&bag, p)) return "the baggie's pictures could not be read";
     for (int i = 0; i < bag.n; i++) {              /* now = as it stands there, p = the game's own */
         now[i] = p[i].key;
-        if (now[i] == s->ours || now[i] == s->marked) p[i].key = s->game[i];
+        if (now[i] == s->marked) p[i].key = s->game[i];
     }
     if (on) {
         if (bp_rd(g_bp.cigs_at, &cigs, sizeof cigs) || cigs.item != BP_CIGS || bp_pics(&cigs, c)) return "the cigarettes' pictures could not be read";
@@ -123,24 +123,22 @@ static const char *bp_record(struct bp_state *s, int on) {
         if (!real) return "the cigarettes have no picture in this copy";
         if (!s->marked) { s->marked = real ^ BP_MARK; if (BP_PUT(marked, s->marked)) return "our key could not be written"; }
         if (s->marked != (real ^ BP_MARK)) return "the cigarettes have another picture than before";   /* the first marked key stays: the UI may hold it */
-        want = s->marked;
     }
-    for (int i = 0; i < bag.n; i++) change += now[i] != (on ? want : p[i].key);
+    for (int i = 0; i < bag.n; i++) change += now[i] != (on ? s->marked : p[i].key);
     if (!change) return NULL;
     /* The game runs on. These items are made while it starts and stayed where they were at every load of a save (measured), so what is left is a game that
        closes, and a new list in the milliseconds since the first read above: looked at again right before the write. A stop would add nothing to that. */
     if (own_gone(g_pid) || bp_rd(g_base + BP_ITEMS, &db_now, 8) || db_now != db || bp_rd(db + 0x110, &items_now, 8) || items_now != items || bp_rd(g_bp.bag_at, &bag_now, sizeof bag_now) || memcmp(&bag_now, &bag, sizeof bag))
         return "the game's items changed just now";
     if (on) {                                      /* first the notes: the next Leonida in this game has to know the game's own keys */
-        s->ours = want;
         for (int i = 0; i < bag.n; i++) s->game[i] = p[i].key;
-        if (bp_put(offsetof(struct bp_state, ours), &s->ours, sizeof *s - offsetof(struct bp_state, ours))) return "our notes could not be written";
+        if (BP_PUT(game, s->game)) return "our notes could not be written";
     }
     for (int i = 0; i < bag.n; i++) {              /* a key each, never a whole picture: the game may read it now */
-        uint64_t key = on ? want : p[i].key;
+        uint64_t key = on ? s->marked : p[i].key;
         if (now[i] != key && phys_rw(bag.list + i * sizeof *p, &key, 8, 1)) return "the baggie's record could not be written";
     }
-    lg("Coke Baggie picture: %d keys changed in its record at %llx, %016llx now%s", change, (unsigned long long)g_bp.bag_at, (unsigned long long)(on ? want : p[0].key), on ? "" : ", the game's own");
+    lg("Coke Baggie picture: %d keys changed in its record at %llx, %016llx now%s", change, (unsigned long long)g_bp.bag_at, (unsigned long long)(on ? s->marked : p[0].key), on ? "" : ", the game's own");
     return NULL;
 }
 static void bagpic_tick(void) {
