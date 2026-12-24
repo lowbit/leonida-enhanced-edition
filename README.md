@@ -12,8 +12,8 @@ when another mod changed the code it checks, it changes nothing and says so in a
 
 **PS5 Pro:** a user confirmed that Leonida 2.1 works on a PS5 Pro with firmware 13.60 and GTA VI 01.003.001.
 
-**Firmware:** tested on 13.00. A user confirmed 13.60. It is made for 14.00 to 14.22 as well. If something is wrong there, please
-open an issue and add the log. Firmware 14.23 and newer is not supported yet.
+**Firmware:** tested on 13.00. A user confirmed 13.60. Leonida is made for 14.00 to 14.22 as well. If something is wrong there,
+please open an issue and add the log. Firmware 14.23 and newer is not supported yet.
 
 **Video:** [Leonida Enhanced Edition 2.0.0 on YouTube](https://youtu.be/Dk9AVzvFB3M) (80 s, every main feature)
 
@@ -70,7 +70,8 @@ Only for people who still play 01.002.001. On 01.003.001 you can skip this.
 - It is a test version. If something is wrong, please open an issue and add the log.
 - Only Cash Steps and Cash Keypad are missing. Everything else is in.
 - If the game crashes right after its start, the next start has everything off except the LEONIDA tab and the Close game fix. After
-  that your options are back on. To keep the one you think caused it off, switch it on and off once in the tab during that start.
+  that your options are back on. If you think one of them caused it, switch it on and then off in the tab during that start, and it
+  stays off.
 - Coming from 1.2.0: take 1.2.0 out of autoload and restart the console first.
 
 ## Features
