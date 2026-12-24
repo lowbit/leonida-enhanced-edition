@@ -21,11 +21,11 @@ static void cu_say(int ok, const char *what, const struct bp_shown *t) {
 /* The table as it is now: Custom's line (at: where it is), and if wanted the picture of the first other station whose file is there (0 = none). 0 = read */
 static int cu_table(uint64_t *at, uint64_t *key, uint64_t *other) {
     struct cu_line l[CU_LINES]; uint64_t obj, tab; uint16_t n;
-    *at = 0; if (other) *other = 0;
+    *at = *key = 0; if (other) *other = 0;
     if (phys_rw(g_base + RADIO_OBJECT, &obj, 8, 0) || !obj || rc_rd(obj + 8, &tab, 8) || !tab || rc_rd(obj + 0x10, &n, 2) || !n || n > CU_LINES || rc_rd(tab, l, n * sizeof *l)) return -1;
     for (int i = 0; i < n; i++) {
         if (l[i].station == RI_HASH) { *at = tab + i * sizeof *l + offsetof(struct cu_line, key); *key = l[i].key; }
-        else if (other && !*other && l[i].key && bp_file(l[i].key)) *other = l[i].key;
+        else if (other && !*other && bp_file(l[i].key)) *other = l[i].key;
     }
     return *at ? 0 : -1;
 }

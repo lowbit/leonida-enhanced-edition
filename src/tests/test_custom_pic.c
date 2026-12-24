@@ -27,7 +27,7 @@ u64 make_texture(u64 i, u64 m) {
 #define RI_HASH 0xFD094486u
 enum { FOLDERS = 3, CHECK_WRONG = 0, CHECK_OK, CHECK_WAITS };
 static pid_t g_pid = 1; static uint64_t g_base = 0x119d8000, g_ri_st; static int g_fic_loaded, g_fic_n, g_fold; static int64_t the_time; static char logged[32768], checked[256];
-static int live, gone, write_fails, writes; static uint64_t the_manager; static unsigned char cover[FOLDERS + 1][65536];   /* the last: the built-in one */
+static int live, gone, closes, write_fails, writes; static uint64_t the_manager; static unsigned char cover[FOLDERS + 1][65536];   /* the last: the built-in one */
 static int64_t now_ms(void) { return the_time; }
 static void lg(const char *f, ...) { va_list v; va_start(v, f); size_t n = strlen(logged); vsnprintf(logged + n, sizeof logged - n, f, v); va_end(v); strcat(logged, "\n"); }
 #define lg_step lg
@@ -56,7 +56,7 @@ static uint8_t *at(uint64_t a) {
 }
 static int phys_rw(uint64_t a, void *p, size_t n, int w) {
     assert(!gone);
-    if (w && write_fails && !--write_fails) return -1;
+    if (w && write_fails && !--write_fails) { gone = closes; closes = 0; return -1; }
     if (w && (a < g_base || a - g_base >= 0x10000000)) assert(n == 65536 && a >= (u64)pixels && a < (u64)(pixels + MADE_MAX));
     memcpy(w ? (void *)at(a) : p, w ? p : (void *)at(a), n);
     return 0;
@@ -74,7 +74,8 @@ static int gone_at_write;
 #define live_write(g, n, on) ((void)(g), gone_at_write ? (gone_at_write = 0, gone = 1, -1) : (live = 1, 0))
 static uint64_t ic_tm(void) { return the_manager; }
 static int ic_fill_with(const char *w, uint64_t im, const uint8_t *px) { (void)w; assert(im && !AT(im, 0x10, u64)); memcpy(pixels[(im - (u64)image) / sizeof image[0]], px, 65536); return 0; }
-static uint64_t ic_check_tex_of(const char *w, uint64_t im, uint64_t t) { (void)w; return t && AT(im, 0x10, u64) == t ? (u64)gpu[(t - (u64)ui) / sizeof ui[0]] : 0; }
+static int other_texture;
+static uint64_t ic_check_tex_of(const char *w, uint64_t im, uint64_t t) { (void)w; return t && AT(im, 0x10, u64) == t ? (u64)gpu[(t - (u64)ui) / sizeof ui[0] + (unsigned)other_texture] : 0; }
 static int tex_dims_ok(uint64_t t, int want) { return t && want; }
 static const uint8_t *fic_pixels(int k) { return cover[k >= 0 && k < g_fic_n ? k : FOLDERS]; }
 #include "../own_pic.h"
@@ -108,7 +109,7 @@ int main(void) {
     drawn(); look(); assert(images == 1 && S.req == 3 && line(0) && !S.custom); AT((u64)manager, 0x48, u64) = 5; drawn(); look(); assert(!textures); AT((u64)manager, 0x48, u64) = 0;
     drawn(); look(); assert(textures == 1 && S.item[CUSTOM].texture && line(0)); look(); assert(right(1) && writes == 2 && SAYS("ready, the wheel has not asked"));
     assert((OURS & 0xFFF) == (KEY(AT_FIRST) & 0xFFF) && OURS >> 23 == KEY(AT_FIRST) >> 23); for (i = 0; i < BP_N; i++) assert(!(BP_MARK(i) & 0x8000));
-    looks(40); assert(writes == 2 && images == 1 && right(1)); S.item[CUSTOM].asked = 1; looks(4); assert(SAYS("asked for, not drawn yet")); S.item[CUSTOM].handed = 1; looks(4); assert(SAYS("drawn") && checked[0] == '1');
+    looks(40); assert(writes == 2 && images == 1 && right(1)); S.item[CUSTOM].asked = 1; looks(4); assert(SAYS("asked for, not drawn yet")); S.item[CUSTOM].handed = 1; looks(8); assert(SAYS("drawn") && checked[0] == '1' && !strstr(strstr(logged, ": drawn") + 1, ": drawn"));
     /* a save is loaded: the table as the game has it, at the same place, at another one, with other stations first and the file of ours gone for a while */
     memcpy(table, all, sizeof table); looks(4); assert(right(1) && writes == 3);
     memcpy(table2, all, sizeof all); radio.t = the_table = table2; looks(4); assert(right(1) && writes == 4); memcpy(table, all, sizeof all); radio.t = the_table = table; table[0].key = all[0].key = KEY(5); fast = 0; looks(4); assert(right(1)); fast = 1; looks(4); assert(right(1) && writes == 5);
@@ -126,14 +127,14 @@ int main(void) {
     /* the next Leonida in the same game, wherever the last one was, with another playlist */
     for (int stop = 0; stop < ALL; stop++) for (int half = 0; half < 2; half++) {
         game(); looks(stop); if (half) drawn(); next_leonida(); g_fold = 2; looks(ALL); assert(right(2) && images == 1 && textures == 1 && writes == 2); next_leonida(); g_fold = 2; looks(ALL); assert(right(2) && writes == 2);
-        next_leonida(); g_fold = 5; looks(ALL); assert(right(FOLDERS)); next_leonida(); g_fold = 0; looks(ALL); assert(right(0));   /* the built-in one was shown */
+        next_leonida(); g_fold = 5; looks(ALL); assert(right(FOLDERS)); next_leonida(); g_fold = 0; ip_folder_changed(); looks(ALL); assert(right(0) && !strstr(logged, "not one of"));   /* the built-in one was shown */
     }
     /* an item's picture is made at the same time, begun before or after: one after the other, each its own, and whoever looks helps both on */
     static const unsigned char bag[65536] = { 3, 1, 4 }; struct bp_state s;
 #define ITEM(i) (memcpy(&s, &S, sizeof s), pic_make(&s, i, "bag", bag))
     for (int start = 0; start < ALL; start++) for (int stops = 0; stops < 2; stops++) {
         game(); int r = 0; assert(!pic_code()); if (stops) ITEM(0);
-        for (i = 0; i < 40; i++) { drawn(); if (i >= start) ri_picture(); the_time += 250; if (i < start || !stops) r = ITEM(0); }
+        for (i = 0; i < 40; i++) { drawn(); if (i >= start) ri_picture(); the_time += 250; if (i < start || !stops) { r = ITEM(0); assert(r <= 0 || S.item[0].texture); } }
         assert(right(1) && images == 2 && textures == 2 && S.item[0].texture != S.item[CUSTOM].texture && !memcmp((void *)AT(S.item[0].texture, 0x18, u64), bag, 65536) && AT(S.item[0].texture, 0x46, u16) == 2); if (!stops) assert(r == 1);
     }
     /* one that fails is no trouble for the other */
@@ -147,14 +148,17 @@ int main(void) {
     game(); pic_code(); S.req = 2; S.which = 0; looks(5); assert(!S.item[CUSTOM].image && S.which == 0); S.done = 1; looks(ALL); assert(right(1));
     game(); pic_code(); S.req = 4; S.which = 0; S.done = 1; looks(5); assert(S.which == 0); S.done = 3; looks(ALL); assert(right(1)); game(); pic_code(); S.req = 2; S.done = 4; looks(ALL); assert(right(1));
     /* the code is not in: an empty line, told once */
-    game(); live = -1; looks(ALL); assert(line(0) && g_cu == -1 && SAYS("another mod") && checked[0] == '0' && writes == 1 && !S.req);
+    game(); live = -1; looks(ALL); assert(line(0) && g_cu == -1 && SAYS("another mod") && checked[0] == '0' && writes == 1 && !S.req && pic_code() && pic_code() == g_pic.not);
+    game(); looks(ALL); next_leonida(); looks(ALL); assert(right(1) && strstr(logged, "code is still in") && !strstr(strstr(logged, "code is still in") + 1, "code is"));   /* told once */
     /* our texture is gone, in each way: an empty line, for good */
-    for (i = 0; i < 3; i++) {
-        game(); looks(ALL); logged[0] = 0; if (!i) S.item[CUSTOM].refused = 1; else if (i == 1) AT((u64)image[0], 0x10, u64) = 0; else AT((u64)gpu[0], 0x46, u16) = 1;
-        looks(8); assert(line(0) && g_cu == -1 && SAYS("GONE") && checked[0] == '0' && writes == 3);
+    for (i = 0; i < 4; i++) {
+        game(); looks(ALL); logged[0] = 0; other_texture = i == 3; if (!i) S.item[CUSTOM].refused = 1; else if (i == 1) AT((u64)image[0], 0x10, u64) = 0; else if (i == 2) AT((u64)gpu[0], 0x46, u16) = 1;
+        if (i) { g_fold = 2; ip_folder_changed(); assert(pixels[0][0] == cover[1][0]); }
+        looks(8); assert(line(0) && g_cu == -1 && SAYS("GONE") && checked[0] == '0' && writes == 3); other_texture = 0; memcpy(table, all, sizeof table); looks(8); assert(line(all[AT_CUSTOM].key));
     }
     /* the game closes while the code goes in: nothing is told or written, and the next game is a new one */
     game(); gone_at_write = 1; look(); assert(gone && !writes && !g_cu && !strstr(logged, "could not")); game(); looks(ALL); assert(right(1));
+    game(); pic_code(); memcpy(&s, &S, sizeof s); write_fails = 1; closes = 1; assert(!pic_make(&s, 0, "bag", bag) && gone && !g_pic.failed);
     /* a write that fails is tried again: the station's key, ours, the line */
     for (i = 1; i < 4; i++) { game(); looks(3); assert(S.item[CUSTOM].texture && !S.custom && line(0)); write_fails = i; look(); assert(!write_fails && line(0) && !g_cu); look(); assert(right(1) && writes == 2); }
     game(); write_fails = 5; look(); assert(!write_fails && line(all[AT_CUSTOM].key) && !g_cu); looks(ALL); assert(right(1));

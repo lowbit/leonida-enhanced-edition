@@ -31,14 +31,13 @@ static int bp_rd(uint64_t a, void *v, size_t n) { return phys_rw(a, v, n, 0); }
 static int bp_put(size_t off, const void *v, size_t n) { return phys_rw(g_base + BP_S + off, (void *)(uintptr_t)v, n, 1); }
 #define BP_PUT(field, v) bp_put(offsetof(struct bp_state, field), &(v), sizeof(v))
 #define BP_PUT_OF(i, field, v) bp_put(offsetof(struct bp_state, item) + (i) * sizeof(struct bp_shown) + offsetof(struct bp_shown, field), &(v), sizeof(v))
-/* Puts its code into the game. NULL = it is in, else why not */
+/* Puts its code into the game. NULL = it is in, else why not; the caller looks whether the game just closed */
 static const char *pic_code(void) {
     if (g_pic.pid != g_pid) { memset(&g_pic, 0, sizeof g_pic); g_pic.pid = g_pid; }
     if (g_pic.in) return g_pic.not;
     int was = live_state(gBP, N_LINES(gBP));
     if (!was) lg_step("Our pictures: writing their code now");
     const char *not = was < 0 ? "other code is in its place, another mod's or another Leonida build's" : !was && live_write(gBP, N_LINES(gBP), 1) ? "its code could not be written" : NULL;
-    if (not && own_gone(g_pid)) return not;        /* no fault: the game closed */
     g_pic.in = 1; g_pic.not = not;
     if (!not) lg_step(was ? "Our pictures: their code is still in" : "Our pictures: their code is in");
     return not;
