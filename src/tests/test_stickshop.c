@@ -94,6 +94,7 @@ static uint8_t *at(uint64_t a) {
     }
     return (uint8_t *)a;
 }
+static struct list *swaps;                                       /* the game changes this list for one look, when ours has been made */
 static uint64_t pointer_at; static size_t pointer_n; static int pointer_slept;
 static int phys_rw(uint64_t a, void *p, size_t n, int w) {
     assert(!gone || (!w && ++late < 16));
@@ -113,6 +114,7 @@ static int phys_rw(uint64_t a, void *p, size_t n, int w) {
         if (closes && !--closes) gone = 1;
         return 0;
     }
+    if (swaps && a == (uint64_t)swaps && n == 12) { swaps->n--; memcpy(p, swaps, n); swaps->n++; swaps = NULL; return 0; }
     memcpy(p, at(a), n); return 0;
 }
 static int usleep_(unsigned us) { assert(us >= 10000); slept++; pointer_slept = 1; return 0; }
@@ -185,6 +187,11 @@ int main(void) {
     /* a shop that has a stick already gets the other one only */
     fresh(1); W->pair[2][1][0] = VIT; W->stock[399].items.n = 2; sp_tick(); assert(W->stock[399].items.n == 3 && all_in(1));
     fresh(1); W->pair[2][1][0] = PURE; W->pair[2][2][0] = VIT; W->stock[399].items.n = 3; sp_tick(); assert(W->stock[399].items.at == W->pair[2]);
+    /* somebody else's list with our count, or our list with his: put in again whole */
+    fresh(1); sp_tick(); W->node[1].items.n = 3; sp_tick(); assert(all_in(1)); W->node[1].items = L(his, 2); W->node[1].items.n = 5; W->in[0][0].w[0]++; W->node[1].items.at = W->in[0]; W->node[1].items.n = 3; sp_tick(); W->in[0][0].w[0]--; assert(W->node[1].items.n == 5);
+    /* the game changes a list while we look at it: left alone; more places than we can note: nothing stays half done */
+    fresh(1); swaps = &W->stock[200].items; sp_tick(); assert(!swaps && sum(W) == pristine_sum); sp_tick(); assert(all_in(1) && sold(VIT, 0x848E393D)); g_cfg[1] = 0; sp_tick(); assert(sum(W) == pristine_sum);
+    fresh(1); for (int i = 20; i < 40; i++) W->stock[i].items = L(W->pair[0], 1); pristine_sum = sum(W); for (int i = 0; i < 9; i++) sp_tick(); assert(sum(W) == pristine_sum && strstr(logged, "could not be made longer") && g_sp.tries == 5);
     /* a copy with a price for Pure: the price list stays the game's */
     fresh(1); for (int i = 0; i < MANY; i++) if (W->price[i].item > PURE) { W->price[i - 1] = (struct price){ PURE, 0, 9, PURE, 0, L(&W->act[2], 1) }; break; } sp_tick(); assert(prices->all.at == W->price && cost(PURE) == 12 && sold(PURE, 0x848E393D) && strstr(logged, "Pure $12"));
     /* nothing of it is as we know it: no write into the game, told once, given up after five looks */
