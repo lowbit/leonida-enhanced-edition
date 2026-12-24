@@ -1262,6 +1262,7 @@ static int ri_tick(void) {
     if (!g_fic_loaded && fic_ready()) fic_load();   /* the folders: L3 switches them with or without the tab */
     if (g_tab_ready) ri_label();              /* name and label borrow the tab's text lookup site */
     ri_picture();
+    if (g_own_gone) return 0;                 /* it saw the game close: nothing more through its page tables */
     uint16_t id = 0xFFFF;
     if (g_ri_st && !rc_rd(g_ri_st + 8, &id, 2) && id != g_ri_target) {   /* the station's sound id (it can change) */
         g_ri_target = id; phys_rw(g_base + RADIO_STATE + 0x18, &g_ri_target, 4, 1);

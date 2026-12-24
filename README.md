@@ -8,11 +8,12 @@ settings. Focused on fixes and quality of life.
 when another mod changed the code it checks, it changes nothing and says so in a notification.
 
 - **01.003.001:** tested on `PPSA38500`. A user confirmed that `PPSA01547` works too; `PPSA29660` is not tested.
-- **01.002.001 is a test version.** See [GTA VI 01.002.001](#gta-vi-01002001).
+- **01.002.001 is a test version.** A user played a test build on it for about 4 hours, on a PS5 Pro with firmware 14.00. See
+  [GTA VI 01.002.001](#gta-vi-01002001). [TEST]
 
 **PS5 Pro:** a user confirmed that Leonida 2.1 works on a PS5 Pro with firmware 13.60 and GTA VI 01.003.001.
 
-**Firmware:** tested on 13.00. Users confirmed 13.60, and 14.23 with a build close to this one. Leonida is also made for 14.00 to
+**Firmware:** tested on 13.00. Users confirmed 13.60, and with test builds 14.00 and 14.23. Leonida is also made for 14.10 to
 14.22, 14.40 and 14.42, not tested yet. If something is wrong there, please open an issue and add the log. On any other firmware
 above 14.23 it does not start, and no message comes.
 
@@ -68,11 +69,11 @@ Leonida never sends anything about you, your saves or your game.
 
 Only for people who still play 01.002.001. On 01.003.001 you can skip this.
 
-- It is a test version. If something is wrong, please open an issue and add the log.
-- Only Cash Steps and Cash Keypad are missing. Everything else is in.
+- It is a test version. If something is wrong, please open an issue and add the log. [TEST]
+- Only Cash Steps and Cash Keypad are missing. Everything else is in. [TEST]
 - If the game crashes right after its start, the next start has everything off except the LEONIDA tab and the Close game fix. After
   that your options are back on. If you think one of them caused it, switch it on and then off in the tab during that start, and it
-  stays off.
+  stays off. [TEST]
 - Coming from 1.2.0: take 1.2.0 out of autoload and restart the console first.
 
 ## Features
@@ -123,7 +124,7 @@ Limits of Menu Music on 2 (radio):
 - After Photo Studio or the PS button it is silent until you close the menu.
 - A new radio volume counts once you close the menu.
 
-"Tested" is for `PPSA38500` 01.003.001 on a base PS5 (FW 13.00), not for 01.002.001. Yes: seen working or measured in the game.
+"Tested" is for `PPSA38500` 01.003.001 on a base PS5 (FW 13.00), not for 01.002.001 [TEST]. Yes: seen working or measured in the game.
 Partly: switched on and checked in the game's memory or the log, not seen on screen.
 
 ## Building
