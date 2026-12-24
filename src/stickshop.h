@@ -176,7 +176,7 @@ static void sp_undo(void) {
 static const char *sp_code(void) {
     int in = live_state(gSTK, N_LINES(gSTK));
     if (in < 0) return "another Leonida build's code is in this game, or another mod's";
-    if (in || !live_write(gSTK, N_LINES(gSTK), 1)) return NULL;
+    if (in || (!own_gone(g_pid) && !live_write(gSTK, N_LINES(gSTK), 1))) return NULL;
     return "the code that says that they may be sold could not be written";
 }
 /* the shops' data as they are loaded now. NULL = in */

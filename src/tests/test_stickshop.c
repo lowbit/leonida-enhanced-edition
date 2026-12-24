@@ -109,6 +109,7 @@ static uint8_t *at(uint64_t a) {
 }
 static struct list *swaps;                                       /* the game changes this list for one look, when ours has been made */
 static uint64_t pointer_at; static size_t pointer_n; static int pointer_slept;
+static int read_closes;                                        /* the game closes at this read */
 static uint64_t spoils;                                        /* what is written here arrives wrong, once */
 static int phys_rw(uint64_t a, void *p, size_t n, int w) {
     assert(!gone || (!w && ++late < 16));
@@ -135,6 +136,7 @@ static int phys_rw(uint64_t a, void *p, size_t n, int w) {
         if (closes && !--closes) gone = 1;
         return 0;
     }
+    if (read_closes && !--read_closes) gone = 1;
     if (swaps && a == (uint64_t)swaps && n == 12) { swaps->n--; memcpy(p, swaps, n); swaps->n++; swaps = NULL; return 0; }
     memcpy(p, at(a), n); return 0;
 }
@@ -209,6 +211,10 @@ int main(void) {
     /* the game closes at any write: nothing after it (phys_rw asserts), going in and going out */
     for (int k = 1; k < 60; k++) { fresh(1); closes = k; checked[0] = 0; sp_tick(); if (gone) assert(!checked[0]); if (!gone) { closes = 0; break; } assert(k < 59); }
     for (int k = 1; k < 60; k++) { fresh(1); sp_tick(); g_cfg[1] = 0; closes = k; checked[0] = 0; sp_tick(); if (gone) assert(!checked[0]); if (!gone) { closes = 0; break; } assert(k < 59); }
+    /* at any read: soon noticed (phys_rw counts the reads after it) */
+    for (int k = 1; k < 200; k++) { fresh(1); for (int i = 20; i < 60; i++) W->stock[i].type = 0x154B9850; read_closes = k; sp_tick(); if (!gone) { read_closes = 0; break; } assert(k < 199); }
+    /* the way back fails half way: nothing new is put in on top of it, the next look goes on */
+    fresh(1); sp_tick(); W->node[1].items.n = 3; fails = 2; logged[0] = 0; sp_tick(); assert(!fails && !seen() && !g_sp.tries && !strstr(logged, "in, ")); sp_tick(); assert(all_in(1)); g_cfg[1] = 0; sp_tick(); assert(sum(W) == pristine_sum);
     /* any one write fails: at the next looks it is in, and out again without a trace */
     for (int k = 1; k < 60; k++) { fresh(1); fails = k; sp_tick(); int end = fails > 0; fails = 0; sp_tick(); sp_tick(); assert(all_in(1)); g_cfg[1] = 0; fails = k; sp_tick(); fails = 0; sp_tick(); assert(sum(W) == pristine_sum); if (end) break; assert(k < 59); }
     /* somebody else changes a place: his stays */
