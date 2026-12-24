@@ -209,12 +209,13 @@ static void clean(void) {
     memset(&dialog, 0, sizeof dialog); *kb_state() = UINT32_MAX; image[CA_KP_KB_OPEN] = 0; notes = 0;
     memset(image + 0xE81C300, 0, 0x10); g_ca.hint_shown = 3;
 }
-static void open_atm(int mode, int32_t amount) {   /* wallet 0 of 20,000, bank 44,144, or the other way round */
+static int32_t there = 44144, room = 20000;   /* the money that can be moved, and the room for it on the other side */
+static void open_atm(int mode, int32_t amount) {   /* withdraw: from the bank to the wallet; deposit: the other way round */
     clean();
     put64((uint64_t)heap + OBJ, (uint64_t)heap + ATM_CLASS); put64((uint64_t)heap + SHOWN, (uint64_t)heap + STEP_CLASS);
     put64((uint64_t)heap + OBJ + 0x48, (uint64_t)heap + SHOWN);
     *at(OBJ + 0x64) = mode; heap[OBJ + 0x80] = heap[OBJ + 0x81] = heap[SHOWN + 0x20] = 1;
-    *at(OBJ + (mode == 4 ? 0x54 : 0x50)) = 20000; *at(OBJ + (mode == 4 ? 0x58 : 0x5C)) = 44144;
+    *at(OBJ + (mode == 4 ? 0x54 : 0x5C)) = room; *at(OBJ + (mode == 4 ? 0x58 : 0x50)) = there;
     set_amount(amount);
     find(OBJ);
 }
@@ -285,6 +286,18 @@ static void test_held_buttons(void) {
     assert(!g_ca.drive && presses[9] == 0 && !(seen & CA_R2));
     let_go(); run(50); press(CA_R2); run(50);
     assert(presses[9] == 1);
+}
+/* Cross in the moment a step of $1,000 begins: no step. Later in it: the step is made, and the game does not see Cross before its end */
+static void test_other_button(void) {
+    open_atm(4, 5000); press(CA_R2);
+    for (int i = 0; g_ca.op.phase != OP_HIDE; run(1)) assert(i++ < 100);
+    hand.buttons |= CROSS; run(300);
+    assert(screen == 5000 && to_pay() == 5000 && !g_ca.op.phase);
+    open_atm(4, 5000); press(CA_R2);
+    for (int i = 0; g_ca.op.phase != OP_PRESS; run(1)) assert(i++ < 100);
+    hand.buttons |= CROSS;
+    for (; g_ca.op.phase; run(1)) assert(!presses[14]);
+    assert(screen == 6000 && to_pay() == 6000);
 }
 /* a payload that comes late or dies: the amount is still the game's, never past the goal, and the buttons come back */
 static void test_slow_payload(void) {
@@ -395,6 +408,19 @@ static void test_keypad(void) {
     answer(1, "1234", CROSS, 20); run(1500);
     assert(to_pay() == 100 && !g_ca.drive && notes == 1);
 }
+/* The limit is the smaller of the money and the room for it; an amount typed above it changes nothing */
+static void test_limits(void) {
+    for (int mode = 2; mode <= 4; mode += 2) for (int less = 0; less < 2; less++) {
+        there = less ? 7350 : 44144; room = less ? 20000 : 7350;
+        open_atm(mode, 100);
+        press(CA_R2); run(3000); let_go(); run(300);
+        assert(screen == 7350 && to_pay() == 7350 && g_ca.drive && !g_ca.fails);
+        tap(CA_L1, 7250);
+        ask(); answer(1, "7351", CROSS, 20); run(1000);
+        assert(screen == 7250 && to_pay() == 7250 && same(note, "$7351 is not between $10 and $7350. The amount stays at $7250."));
+    }
+    there = 44144; room = 20000;
+}
 /* Review 1, S1: the input always comes back */
 static void test_input_comes_back(void) {
     open_atm(4, 100); ask();              /* the dialog goes away without a result */
@@ -451,11 +477,13 @@ int main(int argc, char **argv) {
     test_taps();
     test_hold();
     test_held_buttons();
+    test_other_button();
     test_slow_payload();
     test_buckme_steps();
     lines_write(gCAK, 2, 1);              /* the Cash Keypad row on */
     test_leave_the_box();
     test_keypad();
+    test_limits();
     test_input_comes_back();
     test_hq();
     puts("Cash steps from pad to amount passed");
