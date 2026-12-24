@@ -150,6 +150,7 @@ int main(void) {
     for (i = 0; i < 6; i++) { assert(S.req == (i & 1 ? 3u : 1u) && (int)S.which == i / 2); work(); bagpic_soon(); for (int k = 0; k < N; k++) assert(k < (i + 1) / 2 ? mine(k) : own(k)); }
     assert(all_mine() && images == 3 && textures == 3 && writes == 6 && g_bp.which == N); struct state made = S; for (i = 0; i < 5; i++) bagpic_soon(); assert(!memcmp(&made, &S, sizeof S) && writes == 6); second(); assert(all_mine() && writes == 6);
     game(); second(); work(); { struct state was = S; g_own = 0; bagpic_soon(); g_own = 1; g_pid++; bagpic_soon(); g_pid--; gone = 1; bagpic_soon(); gone = 0; assert(!memcmp(&was, &S, sizeof S) && !filled); } bagpic_soon(); assert(filled == 1);
+    game(); g_cfg[1] = 0; second(); bagpic_soon(); assert(g_bp.pid == g_pid && !live && !S.req); game(); live = -1; second(); bagpic_soon(); assert(g_bp.in < 0 && !S.req);   /* our code is not in: nothing is asked of it */
     game(); no_image = 1; second(); work(); bagpic_soon(); assert(g_bp.failed && !g_bp.which); { struct state was = S; for (i = 0; i < 5; i++) bagpic_soon(); assert(!memcmp(&was, &S, sizeof S)); }
     /* switched off while it runs, and on again */
     game(); seconds(MADE); assert(all_mine()); g_cfg[1] = 0; second(); assert(games() && S.real == cigs); for (i = 0; i < N; i++) assert(SAYS(i, "Uncensored is off")); seconds(3); assert(writes == 12); g_cfg[1] = 1; second(); assert(all_mine());
