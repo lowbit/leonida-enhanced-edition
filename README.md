@@ -8,7 +8,7 @@ settings. Focused on fixes and quality of life.
 when another mod changed the code it checks, it changes nothing and says so in a notification.
 
 - **01.003.001:** tested on `PPSA38500`. A user confirmed that `PPSA01547` works too; `PPSA29660` is not tested.
-- **01.002.001 is a test version:** nobody has confirmed yet that it works. See [GTA VI 01.002.001](#gta-vi-01002001).
+- **01.002.001 is a test version.** See [GTA VI 01.002.001](#gta-vi-01002001).
 
 **PS5 Pro:** a user confirmed that Leonida 2.1 works on a PS5 Pro with firmware 13.60 and GTA VI 01.003.001.
 
