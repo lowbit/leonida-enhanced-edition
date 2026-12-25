@@ -17,6 +17,9 @@ when another mod changed the code it checks, it changes nothing and says so in a
 14.22, 14.40 and 14.42, not tested yet. If something is wrong there, please open an issue and add the log. On any other firmware
 above 14.23 it does not start, and no message comes.
 
+**PS Store copies on firmware 14:** the console can lock the code of a GTA VI from the PS Store there. Leonida asks the console first,
+leaves such a copy alone and says so in a notification. These copies are not supported.
+
 **Video:** [Leonida Enhanced Edition 2.0.0 on YouTube](https://youtu.be/Dk9AVzvFB3M) (80 s, every main feature)
 
 ![Rain fix off and on](images/screens/rain-fix.jpg)
