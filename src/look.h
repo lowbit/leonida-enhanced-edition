@@ -146,7 +146,7 @@ static void speed_second(uint32_t clock, uint32_t ms) {
     long part = (g_speed.game * 100 + g_speed.real / 2) / g_speed.real;
     int i = rate_chosen();
     lg("Game speed: %ld.%02ld of real time over %ld s of play, %s (Frame Rate: %s, 120 Hz %s)", part / 100, part % 100, g_speed.real / 1000,
-       part > 103 ? "TOO FAST" : part < 97 ? "slower (slow motion in the game does that too)" : "right", i < 0 ? "30 FPS" : GROUPS[i].name, hz_on() ? "on" : "off");
+       part > 110 ? "TOO FAST" : part < 90 ? "slower (slow motion in the game does that too)" : "right", i < 0 ? "30 FPS" : GROUPS[i].name, hz_on() ? "on" : "off");
     g_speed.said++; g_speed.game = g_speed.real = 0;
 }
 

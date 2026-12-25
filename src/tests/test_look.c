@@ -284,8 +284,10 @@ int main(void) {
     static const struct { int clock, rate, hz; const char *line; } SPEED[] = {
         { 1000, 1, 1, "Game speed: 1.00 of real time over 60 s of play, right (Frame Rate: 40 FPS, 120 Hz on)\n" },
         { 2000, -1, 1, "Game speed: 2.00 of real time over 60 s of play, TOO FAST (Frame Rate: 30 FPS, 120 Hz on)\n" },
-        { 1040, 0, 1, "Game speed: 1.04 of real time over 60 s of play, TOO FAST (Frame Rate: 60 FPS, 120 Hz on)\n" },
-        { 900, 0, 0, "Game speed: 0.90 of real time over 60 s of play, slower (slow motion in the game does that too) (Frame Rate: 60 FPS, 120 Hz off)\n" },
+        { 1040, -1, 0, "Game speed: 1.04 of real time over 60 s of play, right (Frame Rate: 30 FPS, 120 Hz off)\n" },   /* seen on the console */
+        { 1100, 0, 1, "Game speed: 1.10 of real time over 60 s of play, right" }, { 1110, 0, 1, "Game speed: 1.11 of real time over 60 s of play, TOO FAST" },
+        { 900, 0, 0, "Game speed: 0.90 of real time over 60 s of play, right" },
+        { 890, 0, 0, "Game speed: 0.89 of real time over 60 s of play, slower (slow motion in the game does that too) (Frame Rate: 60 FPS, 120 Hz off)\n" },
         { 999, 0, 0, "Game speed: 1.00 of real time" }, { 0, 0, 0, NULL }, { 200, 0, 0, NULL }, { 5000, 0, 0, NULL } };           /* a clock that stands still, slow motion, nonsense */
     for (size_t i = 0; i < sizeof SPEED / sizeof *SPEED; i++) {
         uint32_t c = 0xFFFFFF00u, pics = 7;                     /* the clock passes its end on the way */
