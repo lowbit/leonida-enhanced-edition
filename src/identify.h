@@ -15,6 +15,7 @@
 #define TEST_WORDS (TEST_ROUTE == 2 ? "every GTA VI is taken for one whose code the console locks" : \
                     "GTA VI's code is asked for through mdbg first, on any firmware")
 
+#define UNREAD_WORDS "could not read the code of this GTA VI, so nothing was changed (see payload.log)."
 #define ASK_FW      0x14000000u
 #define ASK_MS      30000        /* no less patient than below 14.00 (4000 looks): a copy that is only slow is not refused */
 #define ASK_FAST_MS 3000         /* so long it is asked every 5 ms, then every 100 ms */
@@ -39,8 +40,8 @@ static int ask_first(void) {      /* 0 = the firmware is not known: asked as wel
     return TEST_ROUTE || !fw || fw >= ASK_FW;
 }
 
-/* The game that was refused because its code is locked. It stays refused until its process is gone, also when the list of processes
-   misses it for a moment and main.c finds it again. */
+/* The game that was refused because the console did not hand out its code. It stays refused until its process is gone, also when the
+   list of processes misses it for a moment and main.c finds it again. */
 static struct { pid_t pid; struct timeval start; } g_refused;
 static int refused_before(pid_t pid) {
     return pid == g_refused.pid && g_refused.start.tv_sec && g_refused.start.tv_sec == g_gta_start.tv_sec &&
@@ -82,7 +83,9 @@ static const struct game_core *identify_game(pid_t pid, uint64_t *base) {
             }
         }
         if (i % 20 == 0 && find_gta() != pid) return NULL;
-        usleep(ask && now_ms() - begin >= ASK_FAST_MS ? 100000 : 5000);
+        const int slow = ask && now_ms() - begin >= ASK_FAST_MS;
+        usleep(slow ? 100000 : 5000);
+        if (slow && find_gta() != pid) return NULL;   /* right before the next look: none goes to a game that has closed */
     }
     if (ask) snprintf(how, sizeof how, ", asked through mdbg %d time%s, known %lld ms after it was found", looks, looks == 1 ? "" : "s",
                       (long long)(now_ms() - begin));
@@ -97,8 +100,10 @@ static const struct game_core *identify_game(pid_t pid, uint64_t *base) {
             g_refused.pid = pid; g_refused.start = g_gta_start;
             lg("GTA VI %s pid %d left alone: the console does not hand out its code (mdbg %s, %d looks in %lld ms)", g_gta_title, pid,
                got == WINDOW_LOCKED ? "says done and copies nothing" : "refuses", looks, (long long)(now_ms() - begin));
-            notify("this firmware locks the code of a PS Store copy of GTA VI, and this looks like one. Leonida left the game alone, "
-                   "nothing was changed. PS Store copies are not supported on this firmware.");
+            if (got == WINDOW_LOCKED)
+                notify("this firmware locks the code of a PS Store copy of GTA VI, and this looks like one. Leonida left the game alone, "
+                       "nothing was changed. PS Store copies are not supported on this firmware.");
+            else notify(UNREAD_WORDS);                /* an error is not the sign of a locked copy */
             return NULL;
         }
     }
@@ -113,7 +118,7 @@ static const struct game_core *identify_game(pid_t pid, uint64_t *base) {
        result == GAME_MISMATCH ? "different executable" : "executable unreadable",
        result == GAME_MATCH ? ": not ready in this build" : "", known);
     if (result == GAME_UNREADABLE)
-        notify("could not read the code of this GTA VI, so nothing was changed (see payload.log).");
+        notify(UNREAD_WORDS);
     else
         notify("this GTA VI (%s) is a version Leonida " VERSION " does not know, or another mod changed its code: nothing was "
                "changed. It is for GTA VI %s.", g_gta_title, known);

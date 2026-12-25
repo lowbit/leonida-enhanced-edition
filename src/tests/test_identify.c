@@ -40,12 +40,12 @@ static uint32_t kernel_get_fw_version(void) { return fw; }
 enum way { GIVES, SAYS_DONE, FAILS, ZEROS, PART, ONE_LOCKED, CHANGES };       /* what mdbg does before real_at */
 static struct { enum way way; const struct game_window *shows; size_t n; int64_t real_at, gone_at, dmap_at; int odd, no_base, moves; } G;
 static const uint32_t locked_rva = 0x5E2983A;                 /* ONE_LOCKED: the last window of the older version */
-static int asked, direct, direct_early;
+static int asked, direct, direct_early, late_looks;          /* late_looks: at a game that has closed */
 static uint64_t g_cr3;
 static int alive(void) { return now_ms() < G.gone_at; }
 static pid_t find_gta(void) { return alive() ? PID : -1; }
 static uint64_t load_base(void) { return G.moves ? 0x400000 : 0x23950000; }
-static uint64_t eboot_base(pid_t pid) { assert(pid == PID); return alive() && !G.no_base ? load_base() : 0; }
+static uint64_t eboot_base(pid_t pid) { assert(pid == PID); late_looks += !alive(); return alive() && !G.no_base ? load_base() : 0; }
 static uint64_t proc_cr3(pid_t pid) { assert(pid == PID); return alive() ? 0x1000 + load_base() : 0; }
 static void code(uint64_t va, uint8_t *b, size_t n) {         /* what is really there */
     memset(b, 0x90, n);
@@ -89,7 +89,7 @@ static const struct game_core *starts(enum way way, int64_t real_after) {     /*
     int64_t t = now_ms();
     uint64_t base;
     G.way = way; G.real_at = real_after < 0 ? INT64_MAX : t + real_after;
-    asked = direct = direct_early = notes = steps = given = 0; logged[0] = told[0] = 0;
+    asked = direct = direct_early = late_looks = notes = steps = given = 0; logged[0] = told[0] = 0;
     const struct game_core *c = identify_game(PID, &base);
     took = now_ms() - t;
     if (c) assert(base == load_base() && g_cr3 == proc_cr3(PID));
@@ -101,7 +101,7 @@ static void game(const struct game_window *w, size_t n) {
     g_gta_start.tv_sec++;
 }
 #define NEW_GAME() game(signatures_new, COUNT(signatures_new))
-static int refused(void) { return notes == 1 && strstr(told, "PS Store") && strstr(logged, "left alone") && !direct; }
+static int refused(int locked) { return notes == 1 && strstr(told, locked ? "PS Store" : "could not read the code") && strstr(logged, "left alone") && !direct; }
 
 static void asks_first(void) {
     static const enum way NEVER[] = { SAYS_DONE, FAILS, PART, ONE_LOCKED };
@@ -115,7 +115,7 @@ static void asks_first(void) {
         /* never handed out, whatever that looks like: said once, the direct map never used */
         for (size_t i = 0; i < COUNT(NEVER); i++) {
             game(V[v].w, V[v].n);
-            assert(!starts(NEVER[i], -1) && refused() && took >= ASK_MS && took < ASK_MS + 200);
+            assert(!starts(NEVER[i], -1) && refused(NEVER[i] != FAILS) && took >= ASK_MS && took < ASK_MS + 200);
             /* the list of processes misses it for a moment, and it is found again: not asked again, not said again */
             assert(!starts(NEVER[i], -1) && !asked && !direct && !notes);
             /* the next start is looked at anew, also with the same pid */
@@ -129,6 +129,8 @@ static void asks_first(void) {
                 assert(starts(w, ms) == V[v].core && !direct_early && !notes && took >= ms - 1 && took < ms + (ms < ASK_FAST_MS ? 30 : 130));
             }
     }
+    NEW_GAME();                                                /* below 14.00 a game has 20 s and more to be readable: here too */
+    assert(starts(SAYS_DONE, 25000) == &core_01003001 && !direct_early && !notes);
     /* never filled in, or never the same twice: nobody knows why, so not called a PS Store copy */
     for (int w = 0; w < 2; w++) {
         NEW_GAME();
@@ -141,7 +143,7 @@ static void asks_first(void) {
     assert(!starts(GIVES, 0) && !direct && notes == 1 && strstr(told, "does not know") && took < 20);
     /* the same with a window that is not handed out: not taken for another version */
     NEW_GAME(); G.odd = 1;
-    assert(!starts(ONE_LOCKED, -1) && refused());
+    assert(!starts(ONE_LOCKED, -1) && refused(1));
     /* handed out, but the page tables take longer: waits as below 14.00 */
     NEW_GAME(); G.dmap_at = now_ms() + 700;
     assert(starts(GIVES, 0) == &core_01003001 && took >= 699 && took < 720 && !notes);
@@ -149,8 +151,13 @@ static void asks_first(void) {
     NEW_GAME(); G.moves = 1;
     assert(starts(GIVES, 0) == &core_01003001 && asked == 24 && !direct_early && !notes);
     /* closed while it was asked: nothing said, and not remembered */
-    NEW_GAME(); G.gone_at = now_ms() + 8000;
-    assert(!starts(SAYS_DONE, -1) && !direct && !notes && took < 11000);
+    for (int64_t ms = 1; ms < ASK_MS; ms += ms < ASK_FAST_MS ? 97 : 733)
+        for (int w = 0; w < 2; w++) {
+            NEW_GAME(); G.gone_at = now_ms() + ms;
+            assert(!starts(w ? FAILS : SAYS_DONE, -1) && !direct && !notes);
+            if (ms > ASK_FAST_MS + 200) assert(!late_looks && took <= ms + 101);      /* looked for before every look */
+            else assert(late_looks <= 20 && took <= ms + 210);
+        }
 }
 static void as_before(void) {                                  /* below 14.00: 3.0.0's way */
     NEW_GAME();
@@ -168,7 +175,7 @@ int main(void) {
 #if TEST_ROUTE == 2
     for (fw = 0x13000000; fw <= 0x14000000; fw += 0x1000000) {
         NEW_GAME();
-        assert(!starts(GIVES, 0) && asked && refused());
+        assert(!starts(GIVES, 0) && asked && refused(1));
     }
     puts("test build TEST=locked: every game refused, the direct map never used");
     return 0;
