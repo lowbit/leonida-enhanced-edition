@@ -297,12 +297,12 @@ int main(void) {
         assert(SPEED[i].line ? has(SPEED[i].line) : !has("Game speed"));
         if (i) continue;
         logged[0] = 0;
-        for (int k = 0; k < 100; k++) SECOND(k < 50 ? 0 : 1000, 0);   /* the pause menu */
+        for (int k = 0; k < 100; k++) SECOND(0, 0);             /* the pause menu */
         for (int k = 0; k < 10; k++) SECOND(100, 40);           /* the weapon wheel */
         c = 5000; SECOND(0, 40); c = 900000; SECOND(0, 40);     /* a save loaded: the clock starts again or jumps */
         word(PLAYER_PED, 0, 8); for (int k = 0; k < 50; k++) SECOND(3000, 40);     /* no player: loading */
         word(PLAYER_PED, 0x880000000ull, 8); SECOND(9000, 40);
-        for (int k = 0; k < 239; k++) SECOND(1000, 40);
+        for (int k = 0; k < 239; k++) { SECOND(1000, 40); if (k == 100) SECOND(50000, 0); }   /* a pause in which the clock runs on */
         assert(!has("Game speed"));
         SECOND(1000, 40); assert(has("Game speed: 1.00 of real time over 240 s of play, right"));
         logged[0] = 0; for (int k = 0; k < 900; k++) SECOND(1000, 40);
