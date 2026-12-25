@@ -1,0 +1,42 @@
+# Personal test build for PS5 firmware 14.40. Builds two pinned commits of lowbit/leonida-enhanced-edition with the
+# project's own build/build.sh and keeps the ELFs as workflow artifacts. It makes no release.
+name: fw1440-build
+
+on:
+  push:
+    branches: [build-fw1440]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: main-3.0.0
+            sha: f4df1c125892d203054602a8cbb43a6e90f1b151
+          - name: pr19-2.1.1
+            sha: 02f9fd66f7240512c3a984a154b000f4db161808
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: lowbit/leonida-enhanced-edition
+          ref: ${{ matrix.sha }}
+          persist-credentials: false
+
+      - name: Build leonida-ee.elf
+        run: |
+          test "$(git rev-parse HEAD)" = "${{ matrix.sha }}"
+          bash build/build.sh
+          cd src && sha256sum leonida-ee.elf | tee leonida-ee.elf.sha256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: leonida-${{ matrix.name }}
+          path: |
+            src/leonida-ee.elf
+            src/leonida-ee.elf.sha256
+          if-no-files-found: error
