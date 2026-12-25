@@ -35,7 +35,7 @@ def description(tag):
     """What Payload Manager shows for a release. The catalog of an older tag can be built again, so older ones keep their text."""
     major = int(re.match(r"v(\d+)\.", tag)[1])
     game = ("01.002.001 only" if major < 2 else "01.003.001 only" if major < 3
-            else "01.003.001, and 01.002.001 as a test version")
+            else "01.003.001 and 01.002.001")
     return f"For GTA VI {game}. Load it before you start the game."
 
 

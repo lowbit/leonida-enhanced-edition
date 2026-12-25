@@ -1,7 +1,6 @@
 # One Leonida for several versions of GTA VI
 
-This build is for GTA VI 01.003.001, tested on `PPSA38500`, and for 01.002.001
-as a test version: it is complete, but nobody has confirmed it on a console yet.
+This build is for GTA VI 01.003.001 and 01.002.001, both tested on `PPSA38500`.
 
 Both versions have the same title ID. Before applying changes, Leonida compares
 three unmodified portions of the game code with the bytes in
