@@ -21,7 +21,7 @@ GEN := vi_radio_elf.h radiocustom_elf.h ri_cave.h ri_iconhook.h ri_icon.h
 
 all: leonida-ee.elf
 
-leonida-ee.elf: vipatch.c game_build.h proc_rw.h patches.h cash.h cash_picker.h colorfilter.h live_code.h names_site.h cave_guard.h weather.h weather_runtime.h world_rows.h water_sun.h label_text.h radio_stall.h radio_scan.h radio/game_data.h iconpick2.h \
+leonida-ee.elf: vipatch.c game_build.h proc_rw.h patches.h cash.h cash_picker.h colorfilter.h live_code.h names_site.h cave_guard.h weather.h weather_runtime.h world_rows.h water_sun.h label_text.h radio_display.h radio_stall.h radio_scan.h radio/game_data.h iconpick2.h \
                caves.map port/caves.map check_caves.py port/check_asm.py $(wildcard asm/*.asm hz120/*.asm) $(GEN)
 	python3 check_caves.py
 	python3 port/check_asm.py

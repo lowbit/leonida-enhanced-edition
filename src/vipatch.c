@@ -29,6 +29,7 @@
 #include <ps5/klog.h>
 #include "colorfilter.h"   /* before patches.h: Color filter types (PR #105, SoftCastleCode) */
 #include "label_text.h"    /* radio-wheel label match, shared with tests/test_label_text.c */
+#include "radio_display.h"
 #include "patches.h"
 
 #include "game_build.h"
@@ -1694,7 +1695,7 @@ static int radio_wheel_open(uint64_t ro) {
 static uint64_t g_ri_st;                      /* the unlocked Custom station (radio inject, set in ri_unlock) */
 static int g_rw_entry = -1;                   /* the radio wheel's highlighted entry; -1 = wheel closed / not known yet */
 static int wheel_custom_entry(void);
-static int wheel_on_custom(int need_tuned) {   /* need_tuned: [radio+0xF68] must be Custom too (live label hop only) */
+static int wheel_on_custom(int need_tuned, uint32_t station_focus) {
     uint8_t tf[2] = {0}, on = 0; uint64_t ro = 0, cur = 0, em = 0;
     if (!g_ri_st || rc_rd(g_base + RVA_TIMEFLAGS, tf, 2) || !(tf[0] & 0x04) || tf[1] || rc_rd(g_base + RADIO_OBJECT, &ro, 8) || !ro ||
         !radio_wheel_open(ro)) { g_rw_entry = -1; g_rw_cb = 0; g_rw_mm_since = 0; return 0; }
@@ -1702,6 +1703,9 @@ static int wheel_on_custom(int need_tuned) {   /* need_tuned: [radio+0xF68] must
     int hl = wheel_custom_entry();            /* every poll while open: it follows the wheel's events */
     if (rc_rd(ro + 0xF68, &cur, 8) || rc_rd(ro + 0xF90, &em, 8) || rc_rd(ro + 0x1008, &on, 1)) return 0;
     if (!hl) g_rw_custom_veh = 0;
+    /* Only the display may request a station-only redraw in the same wheel.
+       Controls and the legacy hop always require a playing emitter. */
+    if (station_focus) return radio_station_focus(station_focus, g_rw_cb, hl, radio_signal(on, !!em));
     if (!hl || on != 1 || !em) { g_rw_mm_since = 0; return 0; }
     /* the passenger seat: only when the mismatch holds for 150 ms, so a driver scrolling past Custom (the wheel retunes
        a moment after the highlight moves) does not use up the once-per-game line or count as a passenger */
@@ -1736,7 +1740,7 @@ static void rc_pad(void) {
     if (rc_rd(g_base + PAD0_HELD, &h, 4)) return;
     static int64_t wheel_seen;
     int64_t now = now_ms();
-    int open = wheel_on_custom(0);            /* the radio wheel itself, not the weapon wheel (#174) */
+    int open = wheel_on_custom(0, 0);         /* the radio wheel itself, not the weapon wheel (#174) */
     if (open) wheel_seen = now;
     int in_wheel = wheel_seen && now - wheel_seen <= 300;
     /* L3 with the wheel open on Custom = next folder, wrapping round (folders in Custom, issues #131 / #149). User
@@ -2065,9 +2069,11 @@ static void ri_stay(void) {
 #define RI_LBL_A   0xE810000u
 #define RI_LBL_B   0xE810100u
 #define RI_LBL_N   0x100u
-static int lv_first_title(void);
-static uint64_t g_lbl_obj, g_lbl_orig; static char g_lbl_last[RI_LBL_N]; static int g_lbl_on;
-static int g_lv_req; static int64_t g_lv_req_t; static char g_lv_prev[RI_LBL_N];   /* live label: the text changed (lv_tick) */
+static void lv_label_changed(const char *text);
+static uint64_t g_lbl_obj, g_lbl_orig; static char g_lbl_last[RI_LBL_N];
+static struct radio_display g_display;
+static int g_lv_req; static int64_t g_lv_req_t;
+static uint32_t g_lv_station_cb;
 /* The game rebuilds its text now and then (console 2026-12-07: the captured object's memory held other data after some
    rests, and the wheel showed "Thrillbilly Mud Club Radio" with no song and no hint): the wheel then gets a new object
    for key 0xFD094486. Arm the one-shot capture again, so the next wheel view of Custom finds it and writes "Custom" into
@@ -2142,20 +2148,24 @@ static void ri_label(void) {
         lg("Radio inject: wheel label object %llx (string %llx)", (unsigned long long)obj, (unsigned long long)str);
     }
     ri_label_fine(obj);
-    /* radio on (any station, like the game's stations) held 0.5 s, and a song name from the player */
-    uint64_t ro = 0; uint8_t on = 0; char song[128] = {0}, t[RI_LBL_N], now[RI_LBL_N];
-    rc_rd(g_base + RADIO_OBJECT, &ro, 8); if (ro) rc_rd(ro + 0x1008, &on, 1);
-    static int seen; static int64_t seen_t;
-    if (on != seen) { seen = on; seen_t = now_ms(); }
-    if (now_ms() - seen_t >= 500) g_lbl_on = seen == 1;
-    phys_rw(g_base + RADIO_SONG, song, sizeof song - 1, 0);
+    /* The On flag alone can stay set in a silent car (see radio_stall.h). */
+    uint64_t ro = 0, em = 0; uint8_t on = 0; char song[128] = {0}, t[RI_LBL_N], now[RI_LBL_N];
+    enum radio_signal signal = RADIO_UNKNOWN;
+    if (!rc_rd(g_base + RADIO_OBJECT, &ro, 8) && ro && !rc_rd(ro + 0x1008, &on, 1) &&
+        (!on || !rc_rd(ro + 0xF90, &em, 8))) signal = radio_signal(on, !!em);
+    radio_observe(&g_display, signal, now_ms());
+    if (signal == RADIO_UNKNOWN) return;
+    /* Keep the old title while an Off is pending, even if the player
+       clears its text first. Commit the station-only redraw just once. */
+    if (g_display.show_song && signal != RADIO_ACTIVE && g_lbl_last[0]) return;
+    if (g_display.show_song && phys_rw(g_base + RADIO_SONG, song, sizeof song - 1, 0)) return;
     /* station name (#269): the current folder's name from folders.txt (station.txt, else the folder's own name), cut as
        the player cuts it (22 bytes, whole UTF-8 characters, no "~", which the game reads as a code); "Custom" if none */
     char name[23]; const char *nm = g_fic_name[g_fold][0] ? g_fic_name[g_fold] : "Custom"; size_t m = strlen(nm);
     if (m > 22) { m = 22; while (m && ((unsigned char)nm[m] & 0xC0) == 0x80) m--; }
     for (size_t i = 0; i < m; i++) name[i] = nm[i] == '~' ? '-' : nm[i];
     name[m] = 0;
-    if (g_lbl_on && song[0]) {                     /* R2 / L2 hint with the game's own glyphs (lowbit's label) */
+    if (g_display.show_song && song[0]) {          /* R2 / L2 hint with the game's own glyphs (lowbit's label) */
         /* With more than one playlist (folders with songs; L3 in the wheel switches, rc_pad) the hint also says so and
            which one plays: "L3 Playlist 2/4" (INPUT_SCRIPT_LS, the L3 glyph, sits in the game's input name table next
            to INPUT_SCRIPT_LT / RT). The station line above already names the playlist. One playlist: no L3 hint. */
@@ -2180,16 +2190,11 @@ static void ri_label(void) {
     if (!strcmp(t, g_lbl_last)) return;
     uint64_t buf = str == a ? b : a;
     if (phys_rw(buf, t, strlen(t) + 1, 1) || rc_wr(obj + 8, &buf, 8)) { lg("Radio inject: wheel label write failed"); return; }
+    lv_label_changed(t);
     strcpy(g_lbl_last, t);
     if (mine) phys_rw(str, t, strlen(t) + 1, 1);      /* the old buffer too: a view still holding the old pointer shows the
                                                           new song, not the previous one (flicker, console 2026-12-03) */
     lg("Radio inject: wheel label \"%s\"", t);
-    /* live label v3: only a new SONG starts a hop (both texts carry a song); station <-> station + song (the radio
-       switching off/on while the player scrolls the wheel) never does (console 2026-12-03: hops during scrolling).
-       Mode 2 (no hop) also refreshes for station -> station + song, else the first song after tuning in or switching
-       the radio on showed only once the wheel was opened again (#277) */
-    if (g_lv_prev[0] && strcmp(t, g_lv_prev) && strstr(t, "~n~") && (strstr(g_lv_prev, "~n~") || lv_first_title())) { g_lv_req = 1; g_lv_req_t = now_ms(); }
-    snprintf(g_lv_prev, sizeof g_lv_prev, "%s", t);
 }
 /* Station bitmap (own block RI_BM, ri.c v2): every station sound id marked here gets our music in the inject cave, besides
    RS.target. Used by the live label hop (the neighbour plays our song during the hop = no blip of its own music) and by
@@ -2274,12 +2279,11 @@ static struct {
     uint32_t pad_last, q_head, q_cap, head0, idx, other;
     uint64_t entry, ring, neighbour, list; char done_for[RI_LBL_N];   /* list = the wheel's own value, copied */
 } g_lv;
-static int lv_first_title(void) {             /* station -> station + song: refresh in mode 2 only, even for the song shown last */
-    if (g_lv_cfg != 2) return 0;
-    g_lv.done_for[0] = 0;
-    return 1;
+static void lv_reset(void) {
+    memset(&g_lv, 0, sizeof g_lv);
+    memset(&g_display, 0, sizeof g_display);
+    g_lv_cfg = -1; g_lv_off = 0; g_lv_req = 0; g_lv_station_cb = 0;
 }
-static void lv_reset(void) { memset(&g_lv, 0, sizeof g_lv); g_lv_cfg = -1; g_lv_off = 0; g_lv_req = 0; g_lv_prev[0] = 0; }
 static int lv_cfg(void) {
     if (g_lv_cfg >= 0) return g_lv_cfg;
     /* default 2 (console 2026-12-04: the same-station refresh is smooth, ~65 ms, names stay right with the tail fix);
@@ -2291,6 +2295,16 @@ static int lv_cfg(void) {
     if (f) { while (fgets(l, sizeof l, f)) if (!strncmp(l, "live_label=", 11)) { int v = atoi(l + 11); g_lv_cfg = v == 1 || v == 2 ? v : 0; } fclose(f); }
     lg("Radio live label: %s (radio.txt live_label=%d)", g_lv_cfg == 2 ? "on, same-station refresh" : g_lv_cfg ? "on, hop" : "off", g_lv_cfg);
     return g_lv_cfg;
+}
+/* Called on a successful write, before g_lbl_last changes. Do not carry a
+   pending title into Off or a pending station redraw into the next wheel. */
+static void lv_label_changed(const char *text) {
+    enum radio_refresh request = radio_refresh_for(&g_display, lv_cfg(), g_rw_cb, g_lbl_last, text);
+    g_lv_station_cb = request == REFRESH_STATION ? g_rw_cb : 0;
+    g_lv_req = request != REFRESH_NONE;
+    if (!g_lv_req) return;
+    if (g_lv_station_cb || !strstr(g_lbl_last, "~n~")) g_lv.done_for[0] = 0;
+    g_lv_req_t = now_ms();
 }
 /* the label listener's queue entry; 0 = not found / not sane */
 static uint64_t lv_queue(lv_q *q) {
@@ -2395,7 +2409,9 @@ static void lv_tick(void) {
     if (!g_lv.stage) lv_unmute_tick();
     if (g_lv_off || !lv_cfg()) { g_lv_req = 0; g_lv.stage = 0; return; }
     int64_t now = now_ms();
-    int open = wheel_on_custom(lv_cfg() == 1), idle = lv_input_idle(now);   /* mode 2 sends no hop: the highlight is enough (#277) */
+    uint32_t station_cb = g_lv_req && lv_cfg() == 2 ? g_lv_station_cb : 0;
+    int open = wheel_on_custom(lv_cfg() == 1, station_cb), idle = lv_input_idle(now);
+    if (station_cb && !open) g_lv_req = 0;   /* closed, changed highlight, powered back on or unreadable */
     if (!open) g_lv.open_t = now;
     lv_q q; uint64_t e = lv_queue(&q);
     {   /* guard (2026-12-04): empty queue with head != tail = broken by an old push (ours before this fix, or an earlier
@@ -2442,7 +2458,8 @@ static void lv_tick(void) {
         if (r == -1) { lg("Radio live label: queue changed before the write: no hop"); g_lv_mute_end = now; return; }
         if (r == -2) { lv_to_verify(now, "the wheel pushed during the write: checking it"); return; }
         g_lv.stage = other == (uint32_t)idx ? 4 : 1; g_lv.t = now;
-        if (g_lv.stage == 4) lg("Radio live label: focus event for Custom %u (no hop)", (unsigned)idx);
+        if (g_lv.stage == 4) lg("Radio live label: focus event for Custom %u (no hop)%s", (unsigned)idx,
+                                station_cb ? " station only" : "");
         else lg("Radio live label: hop to station %u (Custom %u)", other, (unsigned)idx);
         return;
     }
@@ -3779,7 +3796,7 @@ static void game_loop(pid_t pid, uint64_t base, const struct pgroup *fovg) {
     int steering_seen = 0;
     g_pid = pid; g_base = base; g_game = 1; g_cave = 0; g_mem_t = g_mem_p = 0; memset(g_tog_last, 0xff, sizeof g_tog_last); memset(g_or_last, 0xff, sizeof g_or_last); g_tpfov_last = g_tpfov_file = -1; g_uw_last = -1; g_dm = g_dm_row = -1; memset(&g_nc, 0, sizeof g_nc); g_nc_ready = 0; g_hz_state = 0; g_hz_nre = 0; g_fc_init = 0; g_gy_init = 0;
     g_gyr_last = -1; g_fpfov_last = -1; g_rv_last = -1;   /* new game: the rows start empty, put the saved values back */
-    g_rc_state = 0; g_rc_stable = 0; g_rc_obj = 0; g_rc_play = 0; g_rc_cap = 0; g_ri = 0; g_ri_target = 0xFFFF; g_ri_st = 0; g_ri_tries = 0; g_ri_fail_obj = 0; g_ri_fail_count = 0; g_ri_fail_wheel = 0; g_lw_prev = 0; g_lw_prev_veh = 0; g_lw_prev_open = 0; g_lw_n = 0; g_lw_logged = 0; g_kl_logged = 0; g_kl_fixes = 0; g_kl_other_wheel = 0; g_kp_logged = 0; g_kp_repairs = 0; g_rw_seen = 0; g_rw_mm_since = 0; g_rw_custom_veh = 0; g_rw_custom_cur = 0; g_rw_cb = 0; g_rw_note = 0; g_rw_nother = 0; g_rw_entry = -1; g_ri_blank = 0; g_ri_stay = 0; g_lbl_obj = 0; g_lbl_orig = 0; g_lbl_last[0] = 0; g_lbl_on = 0; g_lbl_good = 0; g_lbl_lost = 0; g_lbl_rearms = 0; g_lbl_bad = 0; g_lbl_blips = 0; g_lbl_calls = 0; g_lbl_rearm_t = 0; g_lbl_live_t = 0; g_lbl_ran_t = 0; g_lbl_seen_t = 0; g_ic = 0; g_ic_tex = 0; g_ic_ui = 0; g_ic_img = 0; g_ri_iconkey = 0; g_ip = 0; g_fic_n = 1; g_fold = 0;
+    g_rc_state = 0; g_rc_stable = 0; g_rc_obj = 0; g_rc_play = 0; g_rc_cap = 0; g_ri = 0; g_ri_target = 0xFFFF; g_ri_st = 0; g_ri_tries = 0; g_ri_fail_obj = 0; g_ri_fail_count = 0; g_ri_fail_wheel = 0; g_lw_prev = 0; g_lw_prev_veh = 0; g_lw_prev_open = 0; g_lw_n = 0; g_lw_logged = 0; g_kl_logged = 0; g_kl_fixes = 0; g_kl_other_wheel = 0; g_kp_logged = 0; g_kp_repairs = 0; g_rw_seen = 0; g_rw_mm_since = 0; g_rw_custom_veh = 0; g_rw_custom_cur = 0; g_rw_cb = 0; g_rw_note = 0; g_rw_nother = 0; g_rw_entry = -1; g_ri_blank = 0; g_ri_stay = 0; g_lbl_obj = 0; g_lbl_orig = 0; g_lbl_last[0] = 0; g_lbl_good = 0; g_lbl_lost = 0; g_lbl_rearms = 0; g_lbl_bad = 0; g_lbl_blips = 0; g_lbl_calls = 0; g_lbl_rearm_t = 0; g_lbl_live_t = 0; g_lbl_ran_t = 0; g_lbl_seen_t = 0; g_ic = 0; g_ic_tex = 0; g_ic_ui = 0; g_ic_img = 0; g_ri_iconkey = 0; g_ip = 0; g_fic_n = 1; g_fold = 0;
     g_fic_loaded = 0; memset(g_fic_name, 0, sizeof g_fic_name);   /* names from this game's folders.txt only */
     lv_reset(); memset(&g_sw, 0, sizeof g_sw); memset(g_rbm, 0, sizeof g_rbm); g_rbm_dirty = 1; g_lv_mute = 0xFFFF; g_lv_blankhop = 0;
     cf_reset();
