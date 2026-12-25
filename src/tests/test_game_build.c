@@ -159,6 +159,10 @@ int main(int argc, char **argv) {
         image = &m;
         assert(game_pick(both, 2, BASE, read_image, &a) == GAME_MATCH && a == &cores[v]);
         assert(game_pick(turned, 2, BASE, read_image, &b) == GAME_MATCH && b == &cores[v]);
+        enum window_answer got;                                  /* the way for firmware 14.00 and newer: this version has bytes at the other one's windows too */
+        a = b = NULL;
+        assert(game_ask(both, 2, BASE, read_image, &a, &got) == GAME_MATCH && a == &cores[v] && got == WINDOW_READ);
+        assert(game_ask(turned, 2, BASE, read_image, &b, &got) == GAME_MATCH && b == &cores[v]);
         assert(game_windows_check(cores[!v].windows, cores[!v].nwindows, BASE, read_image) == GAME_MISMATCH);
         for (size_t j = 0; j < cores[v].nwindows; j++) assert(occurrences(&m, cores[v].windows[j].bytes, 16) == 1);
         for (size_t j = 0; j < cores[!v].nwindows; j++) assert(occurrences(&m, cores[!v].windows[j].bytes, 16) == 0);

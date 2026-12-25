@@ -11,6 +11,8 @@
 #                   the update check (update_check.c) with BearSSL, ../third_party/bearssl
 #                   and checks the cave maps (check_caves.py), the assembly (port/check_asm.py) and that nothing depends on
 #                   where the console loads the game (port/check_base.py).
+#   make TEST=route | TEST=locked -> a test build of identify.h's way for firmware 14.00 and newer, on any firmware. Only from the
+#                   command line (a variable of that name in the environment does nothing); its log says so, and its build number too.
 #   make clean   -> removes every build output.
 #
 # Needs the PS5 Payload SDK (PS5_PAYLOAD_SDK), clang/lld, nasm, xxd, gcc, binutils, python3: the image in
@@ -35,6 +37,16 @@ IMAGE := ../build/Dockerfile
 BUILD_ID := $(shell { ls *.[ch] *.py caves.map Makefile; find game asm gyro hz120 icon port radio radioinject undress baggie bagpic -type f \
   -not -path '*/__pycache__/*'; echo $(IMAGE); find $(BEARSSL) -name '*.[ch]'; } | LC_ALL=C sort | xargs cat | sha256sum | cut -c1-12)
 
+TEST_ROUTE_route := 1
+TEST_ROUTE_locked := 2
+ifeq ($(origin TEST),command line)
+  ifeq ($(TEST_ROUTE_$(TEST)),)
+    $(error TEST is route or locked)
+  endif
+  TEST_FLAG := -DTEST_ROUTE=$(TEST_ROUTE_$(TEST))
+  BUILD_ID := $(BUILD_ID)-$(TEST)
+endif
+
 # The player's own number: a running player with the same one is kept, another one is replaced on the home screen.
 PLAYER_ID := $(shell cat $(PLAYER) $(IMAGE) | sha256sum | cut -c1-12)
 
@@ -55,7 +67,7 @@ obj/build_id: FORCE
 	@echo '$(BUILD_ID)' | cmp -s - $@ || echo '$(BUILD_ID)' > $@
 
 obj/main.o: main.c $(SHARED_H) obj/build_id
-	$(CC) $(CFLAGS) -DBUILD_ID='"$(BUILD_ID)"' -c -o $@ main.c
+	$(CC) $(CFLAGS) $(TEST_FLAG) -DBUILD_ID='"$(BUILD_ID)"' -c -o $@ main.c
 
 obj/player.o: player.c $(SHARED_H) obj/vi_radio_elf.h
 	$(CC) $(CFLAGS) -DPLAYER_ID='"$(PLAYER_ID)"' -Iobj -c -o $@ player.c

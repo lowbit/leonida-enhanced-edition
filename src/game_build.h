@@ -57,4 +57,41 @@ static inline enum game_build game_pick(const struct game_core *const *cores, si
     }
     return result;
 }
+/* The same question, put to a console that may keep the game's code to itself. From firmware 14.00 on the code of a PS Store copy
+   can only be run: read through the direct map it takes the whole console down. mdbg does no harm there. It says "done" and
+   leaves the buffer as it was, which is the only sign. So every window is read twice into a buffer filled before, with another
+   value each time: a byte that shows both fills was not handed out. */
+enum window_answer { WINDOW_READ, WINDOW_NOT_IN, WINDOW_REFUSED, WINDOW_LOCKED };
+static inline enum window_answer window_ask(uint64_t va, uint8_t *b, size_t n, int (*ask)(uint64_t, void *, size_t)) {
+    uint8_t again[sizeof ((struct game_window *)0)->bytes];
+    size_t z = 0;
+    if (n > sizeof again) return WINDOW_REFUSED;
+    memset(b, 0x5A, n);
+    memset(again, 0xA5, n);
+    if (ask(va, b, n) || ask(va, again, n)) return WINDOW_REFUSED;
+    for (size_t i = 0; i < n; i++) if (b[i] == 0x5A && again[i] == 0xA5) return WINDOW_LOCKED;
+    while (z < n && !b[z]) z++;
+    return z == n || memcmp(b, again, n) ? WINDOW_NOT_IN : WINDOW_READ;       /* not filled in yet, or just now */
+}
+/* As game_pick, but with an answer only when every window of every version was handed out: a part that is missing is never taken for
+   another version. *got: why there is none. */
+static inline enum game_build game_ask(const struct game_core *const *cores, size_t n, uint64_t base,
+                                       int (*ask)(uint64_t, void *, size_t), const struct game_core **core, enum window_answer *got) {
+    const struct game_core *match = NULL;
+    *got = WINDOW_NOT_IN;
+    if (!base) return GAME_UNREADABLE;
+    for (size_t i = 0; i < n; i++) {
+        int same = 1;
+        for (size_t k = 0; k < cores[i]->nwindows; k++) {
+            const struct game_window *w = &cores[i]->windows[k];
+            uint8_t b[sizeof w->bytes];
+            if ((*got = window_ask(base + w->rva, b, sizeof b, ask)) != WINDOW_READ) return GAME_UNREADABLE;
+            same &= !memcmp(b, w->bytes, sizeof b);
+        }
+        if (same && !match) match = cores[i];
+    }
+    if (!match) return GAME_MISMATCH;
+    *core = match;
+    return GAME_MATCH;
+}
 #endif

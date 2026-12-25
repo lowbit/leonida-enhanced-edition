@@ -21,6 +21,7 @@
 #include <sys/syscall.h>
 #include <ps5/kernel.h>
 #include <ps5/klog.h>
+#include <ps5/mdbg.h>
 #include "game_build.h"
 #include "leonida.h"
 #include "phys_mem.h"
@@ -127,53 +128,7 @@ static void gta_dated(pid_t pid, int running) {
 }
 
 #include "game_end.h"
-
-static int game_read(uint64_t va, void *buf, size_t len) {
-    return phys_rw(va, buf, len, 0);
-}
-
-/* One core per supported version of the game, the newest first (game/<version>/build.h names them). */
-extern const struct game_core core_01003001, core_01002001;
-static const struct game_core *const CORES[] = { &core_01003001, &core_01002001 };
-#define NCORES (sizeof CORES / sizeof CORES[0])
-
-/* Called for every launch, including a payload restart: the core for this game, NULL = leave it alone. Wait for
-   readable text without stopping the game. A mismatch is final for this launch, and nothing is written to that game:
-   the player is told once, with the versions this build is for. */
-static const struct game_core *identify_game(pid_t pid, uint64_t *base) {
-    const struct game_core *core = NULL;
-    enum game_build result = GAME_UNREADABLE;
-    for (int i = 0; i < 4000; i++) {
-        *base = eboot_base(pid);
-        if (*base && (g_cr3 = proc_cr3(pid))) {
-            result = game_pick(CORES, NCORES, *base, game_read, &core);
-            if (result != GAME_UNREADABLE) break;
-        }
-        if (i % 20 == 0 && find_gta() != pid) return NULL;
-        usleep(5000);
-    }
-    if (result == GAME_MATCH && core->settings()) {
-        lg("GTA VI %s %s pid %d base 0x%llx (title ID accepted: its code matches)", g_gta_title, core->version, pid,
-           (unsigned long long)*base);
-        return core;
-    }
-    char known[64] = "";                              /* the versions this build is ready for, newest first */
-    int ready = 0;
-    for (size_t i = 0; i < NCORES; i++) {
-        if (!CORES[i]->settings()) continue;
-        size_t k = strlen(known);
-        snprintf(known + k, sizeof known - k, "%s%s", ready++ ? " and " : "", CORES[i]->version);
-    }
-    lg("GTA VI %s pid %d skipped (%s%s, expected %s)", g_gta_title, pid, result == GAME_MATCH ? core->version :
-       result == GAME_MISMATCH ? "different executable" : "executable unreadable",
-       result == GAME_MATCH ? ": not ready in this build" : "", known);
-    if (result == GAME_UNREADABLE)
-        notify("could not read the code of this GTA VI, so nothing was changed (see payload.log).");
-    else
-        notify("this GTA VI (%s) is a version Leonida " VERSION " does not know, or another mod changed its code: nothing was "
-               "changed. It is for GTA VI %s.", g_gta_title, known);
-    return NULL;
-}
+#include "identify.h"
 
 /* features VI-Patch had and Leonida Enhanced dropped: their lines stay in settings.txt and are ignored */
 static const char *const DROPPED[] = { "Mandy replaces Lucia", "Vicky replaces Lucia", "Weather fix Classic" };
@@ -408,6 +363,7 @@ int main(void) {
             snprintf(z, sizeof z, "UTC%c%02lld:%02lld", off < 0 ? '-' : '+', am / 3600, am / 60 % 60);
         }
         lg("%s fw %08x, log times are %s", g_build, kernel_get_fw_version(), z);
+        if (TEST_ROUTE) lg("TEST BUILD, not for release: %s", TEST_WORDS);
     }
     int first_match = 1;
     /* stays running until the console is turned off or the process is ended: every GTA VI launch is
