@@ -1681,6 +1681,7 @@ static void game_loop(pid_t pid, uint64_t base, const struct pgroup *fovg) {
         rain_tick();   /* data only, checks the filtered Rain fix setting */
         wf_tick();     /* also checks the filtered Weather fix setting */
         hz_tick();
+        rate_tick();
         if (IS_HERE(gFC)) fc_tick();
         if (g_own && steering >= 0 && g_on[steering]) {
             uint32_t frames = 0;
@@ -1912,7 +1913,7 @@ static void play_game(pid_t pid, uint64_t base, uint64_t cr3) {
         }
         safe_begin();
     }
-    g_hz_off = hz_wanted() ? NULL : "120 Hz is off in settings.txt"; g_late_note[0] = g_taken[0] = 0; g_40_wait = 0;
+    rate_new_game(base); g_late_note[0] = g_taken[0] = 0;
     if (held || ((uc_wanted() || hz_wanted()) && !kill(pid, SIGSTOP))) {   /* early, before the game opens the screen / sets up memory */
         if (uc_wanted()) uc_install(pid, base);
         if (hz_wanted()) hz_install(pid, base);
@@ -1921,7 +1922,8 @@ static void play_game(pid_t pid, uint64_t base, uint64_t cr3) {
     if (proc_cr3(pid) != g_cr3 || eboot_base(pid) != base) return;
     g_base = base;
     if (!g_uc.in_at) uc_tell();                                /* patch_game may wait up to a minute for the game's code */
-    if (!g_hz_off && !hz_installed()) g_hz_off = "screen hook unavailable";
+    g_hz_hook = hz_installed();
+    if (!g_hz_off && !g_hz_hook) g_hz_off = "screen hook unavailable";
     if (!patch_game(base, ng)) game_loop(pid, base, fovg);
     uc_end();
 }
