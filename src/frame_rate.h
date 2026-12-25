@@ -167,10 +167,13 @@ static int speed_right(void) {     /* 1 = the game runs at the right speed at 12
                            (double)step, r ? "taking that out FAILED" : "taken out", SPEED_STEP->rva, g_steps);
     return !r;
 }
-static void rate_tick(void) {                          /* once a second, after hz_tick */
+static int hz_on(void) {                               /* the game's screen was opened at 120 Hz through our hook */
     uint32_t stat = 0;
+    return g_hz_hook && !phys_rw(g_base + HZ_S + 24, &stat, 4, 0) && stat == 1;
+}
+static void rate_tick(void) {                          /* once a second, after hz_tick */
     if (g_40_wait) return;                             /* 40 FPS brings the small step with it */
-    int on = g_hz_hook && !phys_rw(g_base + HZ_S + 24, &stat, 4, 0) && stat == 1, i = rate_chosen();
+    int on = hz_on(), i = rate_chosen();
     int right = on ? speed_right() : 1;
     if (g_rate_told || i < 0 || right < 0) return;
     if (hz_wanted() && !g_hz_off && g_hz_state < 2) return;   /* 120 Hz may still come; "120 Hz on" is said first */

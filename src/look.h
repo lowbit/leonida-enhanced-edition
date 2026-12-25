@@ -135,11 +135,27 @@ static void look_values(void) {
     lg("LOOK: %d value(s) not as expected", bad);
 }
 
+/* ---- does the game run at the right speed? Its own clock (ms, the word before its frame counter) against real time, over the seconds with
+   pictures: one line after 60 of them, one more after the next 240. A second that makes no sense (a save was loaded) or in slow motion does not count. */
+static struct { uint32_t last; long game, real; int said; } g_speed;
+static void speed_second(uint32_t clock, uint32_t ms) {
+    uint32_t game = clock - g_speed.last;
+    if (game < ms / 2 || game > ms * 3) return;
+    g_speed.game += game; g_speed.real += ms;
+    if (g_speed.said > 1 || g_speed.real < (g_speed.said ? 240000 : 60000)) return;
+    long part = (g_speed.game * 100 + g_speed.real / 2) / g_speed.real;
+    int i = rate_chosen();
+    lg("Game speed: %ld.%02ld of real time over %ld s of play, %s (Frame Rate: %s, 120 Hz %s)", part / 100, part % 100, g_speed.real / 1000,
+       part > 103 ? "TOO FAST" : part < 97 ? "slower (slow motion in the game does that too)" : "right", i < 0 ? "30 FPS" : GROUPS[i].name, hz_on() ? "on" : "off");
+    g_speed.said++; g_speed.game = g_speed.real = 0;
+}
+
 /* ---- the frame rate, from the game's own frame counter (it stands still in the pause menu) */
 static struct { uint32_t last, least; int64_t at; long frames, ms; int still, have; } g_fps;
 static void fps_tick(void) {
-    uint32_t f = 0;
-    if (phys_rw(g_base + FRAME_COUNT, &f, 4, 0)) return;
+    uint32_t now[2] = { 0, 0 }, f;                             /* the clock and the counter in one read */
+    if (phys_rw(g_base + FRAME_COUNT - 4, now, 8, 0)) return;
+    f = now[1];
     int64_t t = now_ms();
     if (g_fps.have) {
         uint32_t d = f - g_fps.last, ms = (uint32_t)(t - g_fps.at);
@@ -148,8 +164,10 @@ static void fps_tick(void) {
             uint32_t tenths = d * 10000 / ms;
             g_fps.frames += d; g_fps.ms += ms;
             if (!g_fps.least || tenths < g_fps.least) g_fps.least = tenths;
+            speed_second(now[0], ms);
         }
     }
+    g_speed.last = now[0];
     g_fps.last = f; g_fps.at = t; g_fps.have = 1;
     if (g_fps.ms + g_fps.still * 1000 < 60000) return;
     uint8_t lock = 0; uint32_t us = 0;
@@ -361,7 +379,7 @@ static void check_step(void) {
 static int64_t g_score_at;
 static int g_values_said;
 static void look_new_game(void) {
-    memset(g_notes, 0, sizeof g_notes); memset(&g_fps, 0, sizeof g_fps); memset(g_score_known, 0, sizeof g_score_known);
+    memset(g_notes, 0, sizeof g_notes); memset(&g_fps, 0, sizeof g_fps); memset(&g_speed, 0, sizeof g_speed); memset(g_score_known, 0, sizeof g_score_known);
     g_check_at = g_score_at = g_row_at = 0; g_play_s = 0; g_values_said = 0; g_row_last[0] = 0;
     memset(g_was_on, 0, sizeof g_was_on); g_ck.part = 0;
     look_on();

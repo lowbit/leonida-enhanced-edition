@@ -32,6 +32,9 @@ static uint8_t *image, heap[HEAP_SIZE];
 static uint64_t g_base = BASE, g_cr3 = 1;
 static int g_on[48], g_cfg[48], g_own = 1, g_own_pending, g_40_wait, read_ms, notes, g_found_running, unread;
 static const char *g_hz_off, *g_uc_off;
+static int rate = -1, at120;                                    /* frame_rate.h: the group chosen, 120 Hz on */
+static int rate_chosen(void) { return rate; }
+static int hz_on(void) { return at120; }
 static int64_t clock_ms = 1000000, age_ms = 1000, runs_ms;
 static int gone, gone_in, dead_reads;                          /* the game closes after gone_in reads */
 static char logged[1 << 20], last_note[512];
@@ -276,6 +279,38 @@ int main(void) {
     for (int i = 0; i < 2; i++) { word(FRAME_COUNT, frames += 60, 4); clock_ms += 1000; look_tick(); }
     assert(has("CHECK:"));                                    /* 2 s after a later one */
     logged[0] = 0; look_end(); assert(has("after 63 s in the game. Last row changed: No Bloom: on, 2 s before"));
+
+    /* the speed of the game, from its own clock: a line after 60 s of play, one after 240 more, none for time that is no play */
+    static const struct { int clock, rate, hz; const char *line; } SPEED[] = {
+        { 1000, 1, 1, "Game speed: 1.00 of real time over 60 s of play, right (Frame Rate: 40 FPS, 120 Hz on)\n" },
+        { 2000, -1, 1, "Game speed: 2.00 of real time over 60 s of play, TOO FAST (Frame Rate: 30 FPS, 120 Hz on)\n" },
+        { 1040, 0, 1, "Game speed: 1.04 of real time over 60 s of play, TOO FAST (Frame Rate: 60 FPS, 120 Hz on)\n" },
+        { 900, 0, 0, "Game speed: 0.90 of real time over 60 s of play, slower (slow motion in the game does that too) (Frame Rate: 60 FPS, 120 Hz off)\n" },
+        { 999, 0, 0, "Game speed: 1.00 of real time" }, { 0, 0, 0, NULL }, { 200, 0, 0, NULL }, { 5000, 0, 0, NULL } };           /* a clock that stands still, slow motion, nonsense */
+    for (size_t i = 0; i < sizeof SPEED / sizeof *SPEED; i++) {
+        uint32_t c = 0xFFFFFF00u, pics = 7;                     /* the clock passes its end on the way */
+        fresh(); look_new_game(); word(PLAYER_PED, 0x880000000ull, 8); rate = SPEED[i].rate; at120 = SPEED[i].hz;
+#define SECOND(ms, n) (word(FRAME_COUNT - 4, c += (uint32_t)(ms), 4), word(FRAME_COUNT, pics += (n), 4), clock_ms += 1000, look_tick())
+        for (int k = 0; k < 60; k++) SECOND(SPEED[i].clock, 40);
+        assert(!has("Game speed"));                             /* the first look is no second yet */
+        SECOND(SPEED[i].clock, 40);
+        assert(SPEED[i].line ? has(SPEED[i].line) : !has("Game speed"));
+        if (i) continue;
+        logged[0] = 0;
+        for (int k = 0; k < 100; k++) SECOND(k < 50 ? 0 : 1000, 0);   /* the pause menu */
+        for (int k = 0; k < 10; k++) SECOND(100, 40);           /* the weapon wheel */
+        c = 5000; SECOND(0, 40); c = 900000; SECOND(0, 40);     /* a save loaded: the clock starts again or jumps */
+        word(PLAYER_PED, 0, 8); for (int k = 0; k < 50; k++) SECOND(3000, 40);     /* no player: loading */
+        word(PLAYER_PED, 0x880000000ull, 8); SECOND(9000, 40);
+        for (int k = 0; k < 239; k++) SECOND(1000, 40);
+        assert(!has("Game speed"));
+        SECOND(1000, 40); assert(has("Game speed: 1.00 of real time over 240 s of play, right"));
+        logged[0] = 0; for (int k = 0; k < 900; k++) SECOND(1000, 40);
+        assert(!has("Game speed"));                             /* two lines per game */
+        look_new_game(); for (int k = 0; k < 61; k++) SECOND(1000, 40);
+        assert(has("over 60 s of play"));                       /* and again in the next one */
+    }
+    rate = -1; at120 = 0;
 
     assert(!strncmp(text_id("My secret song"), "14 bytes, ", 10) && !strstr(text_id("My secret song"), "secret"));
 
