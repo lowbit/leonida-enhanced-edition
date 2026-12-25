@@ -157,7 +157,7 @@ static void hz_tick(void) {
    it only where it applies its settings, so one write and a look every second are enough: no code is changed, no thread stopped.
    Another mod's value that is too large for 120 Hz goes too: with the small one the clock takes the real time, whatever the frame rate. */
 #define SPEED_STEP (&g0[0])
-#define STEP_FITS  (1.0f / 60)     /* at 120 Hz the game's own 30 FPS shows up to 60 pictures */
+#define STEP_FITS  (1.0f / 120)    /* at 120 Hz no picture is shorter */
 static int speed_right(void) {     /* 1 = the game runs at the right speed at 120 Hz (again), 0 = could not be written, -1 = not known now */
     float step = 0;
     if (phys_rw(g_base + SPEED_STEP->rva, &step, 4, 0) || proc_cr3(g_pid) != g_cr3) return -1;

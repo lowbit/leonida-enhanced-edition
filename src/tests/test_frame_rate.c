@@ -194,7 +194,7 @@ int main(void) {
             fresh();
             if (how) write_fails = l[k].rva;                   /* a write that fails */
             else if (k) AT(l[k])[l[k].n - 1] ^= 0x55;          /* another mod's byte in its place */
-            else put_float(l->rva, 1.0f / 90);                 /* another mod's step, small enough */
+            else put_float(l->rva, 1.0f / 90);                 /* another mod's step */
             leonida(rate, 1); game_opens_screen();
             if (how && !k) {                                   /* the step itself cannot be written: said, tried again */
                 seconds(3); s = speed(&p);
@@ -210,6 +210,12 @@ int main(void) {
         leonida(rate, 1); game_opens_screen(); put(FRAME_US, 33333, 4); s = speed(&p); assert(near(s, 1.5f));
         seconds(3); s = speed(&p); assert(near(s, 1) && notes == 2 && strstr(note, want));
     }
+    /* 60 FPS of another mod, as ours but for its step: up to 120 pictures, each counted as 1/60 s */
+    fresh(); lines_write(g0, N_LINES(g0), 1); put_float(SPEED_STEP->rva, 1.0f / 60); leonida(60, 1); game_opens_screen(); game_settings();
+    s = speed(&p); assert(near(s, 2) && near(p, 120));
+    seconds(3); s = speed(&p); assert(near(s, 1) && g_steps == 1);
+    fresh(); lines_write(g0, N_LINES(g0), 1); put_float(SPEED_STEP->rva, 1.0f / 120); leonida(60, 1); game_opens_screen(); game_settings();
+    seconds(3); s = speed(&p); assert(near(s, 1) && !g_steps);          /* small enough: left alone */
     fresh(); no_stop = 1; s = play(40, 1, &p); assert(near(s, 1) && has("could not be stopped") && strstr(note, "40 FPS could not go in. The speed"));
     /* missing without 120 Hz: 40 FPS is told, 60 FPS is in patch_game's count */
     for (int way = 0; way < 2; way++) {
