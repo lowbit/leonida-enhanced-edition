@@ -18,7 +18,7 @@ when another mod changed the code it checks, it changes nothing and says so in a
 above 14.23 it does not start, and no message comes.
 
 **PS Store copies on firmware 14:** the console can lock the code of a GTA VI from the PS Store there. Leonida asks the console first,
-leaves such a copy alone and says so in a notification. These copies are not supported.
+leaves such a copy alone and says so in a notification about half a minute after the game has started. These copies are not supported.
 
 **Video:** [Leonida Enhanced Edition 2.0.0 on YouTube](https://youtu.be/Dk9AVzvFB3M) (80 s, every main feature)
 
