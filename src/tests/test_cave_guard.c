@@ -147,6 +147,24 @@ int main(void) {
             assert(!site_to_tail(&GROUPS[i].l[k]) || line_group_state(0, &GROUPS[i].l[k]) == S_ORIG);
         printf("  %s: %d hook(s) taken out\n", GROUPS[i].name, sites);
     }
+    /* a place in the game's own code that another mod changed (code_foreign): not one that is not in yet, not in any part, and not ours */
+    int places = 0;
+    for (int i = 0; i < N; i++) for (int k = 0; k < GROUPS[i].n; k++) {
+        const struct pline *l = &GROUPS[i].l[k];
+        uint8_t o[2048], w[2048], *at = image + l->rva;
+        if (l->rva >= TEXT_TAIL_LO) continue;
+        hexb(l->orig, o, sizeof o); hexb(l->new_, w, sizeof w);
+        fresh(); assert(!code_foreign(0, &GROUPS[i]));
+        for (uint32_t cut = 0; cut <= l->n; cut++) { memcpy(at, o, l->n); memset(at + cut, 0, l->n - cut); assert(!code_foreign(0, &GROUPS[i])); }
+        for (uint32_t b = 0; b < l->n; b++) {
+            memcpy(at, o, l->n);
+            do at[b]++; while (!at[b] || at[b] == o[b] || at[b] == w[b]);
+            assert(code_foreign(0, &GROUPS[i]));
+        }
+        put(i); assert(!code_foreign(0, &GROUPS[i]));
+        places++;
+    }
+    assert(places > 40);
     puts("Cave guard tests passed");
     return 0;
 }

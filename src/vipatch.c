@@ -1844,6 +1844,7 @@ static void game_loop(pid_t pid, uint64_t base, const struct pgroup *fovg) {
     radio_game_closed();
 }
 
+#define FOREIGN_MS 1000   /* the code of a game that has just started is in after 0.3 s at most (seen on our console) */
 static int patch_game(uint64_t base, int n) {
     g_tab_ready = g_stations_ready = 0;
     g_own = g_own_pending = 0; g_own_tries = g_own_mapped = g_own_claimed = g_own_gone = 0; g_own_last_n = -1;
@@ -1861,13 +1862,14 @@ static int patch_game(uint64_t base, int n) {
        already running its code is loaded, so a mixed group will stay mixed: 2 s, then on (it is skipped below).
        The Close game fix is written inside this wait, the moment its byte reads original: it must be in before the
        game's save test mount (about 8 s after launch; console test 1, CE-108255-1 at Close Game), so no other group,
-       mixed or not yet loaded, may hold it up. */
-    int64_t w0 = now_ms(), mixed_since = -1;
+       mixed or not yet loaded, may hold it up.
+       When all that is left are groups another mod changed (code_foreign), the others do not wait for them longer than FOREIGN_MS. */
+    int64_t w0 = now_ms(), mixed_since = -1, foreign_since = -1;
     uint32_t taken[48] = {0};      /* a cave with another mod's code: it will not change, so nothing waits for it */
     while (now_ms() - w0 < 60000) {
         if (proc_cr3(g_pid) != g_cr3) return -1;
         uc_look();                                             /* too late is said now, not after the wait */
-        int fail = 0, mixed = 0;
+        int fail = 0, mixed = 0, foreign = 0;
         for (int i = 0; i < n; i++) {
             if (!g_on[i] || !GROUPS[i].n || GROUPS[i].l == gHZ || GROUPS[i].l == gUC || in_own(&GROUPS[i])) continue;
             st[i] = group_state(base, &GROUPS[i]);
@@ -1877,9 +1879,13 @@ static int patch_game(uint64_t base, int n) {
                 if (!xr) { st[i] = S_DONE; lg("%s: applied, first (%lld ms after GTA started)", GROUPS[i].name, (long long)xage); }
             }
             if (st[i] == S_MIXED) taken[i] = cave_foreign(base, &GROUPS[i]);
-            fail |= st[i] == S_FAIL; mixed |= st[i] == S_MIXED && !taken[i];
+            fail |= st[i] == S_FAIL;
+            if (st[i] == S_MIXED && !taken[i]) { mixed++; foreign += code_foreign(base, &GROUPS[i]); }
         }
         if (!fail && !mixed) break;
+        if (fail || foreign < mixed) foreign_since = -1;
+        else if (foreign_since < 0) foreign_since = now_ms();
+        else if (now_ms() - foreign_since >= FOREIGN_MS) break;
         if (fail || !mixed) mixed_since = -1;
         else if (mixed_since < 0) mixed_since = now_ms();
         else if (g_late && now_ms() - mixed_since >= 2000) break;

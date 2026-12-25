@@ -37,6 +37,18 @@ static uint32_t cave_foreign(uint64_t base, const struct pgroup *g) {
         if (in_tail(g->l[i].rva) && tail_state(base, &g->l[i]) == S_MIXED) return g->l[i].rva;
     return 0;
 }
+/* Another mod changed one of the group's places in the game's own code: a byte there is neither the game's nor ours, and not zero, as code
+   that is not in yet would be. Waiting does not bring such a group back. */
+static int code_foreign(uint64_t base, const struct pgroup *g) {
+    static uint8_t cur[2048], o[2048], nw[2048];
+    for (int i = 0; i < g->n; i++) {
+        const struct pline *l = &g->l[i];
+        if (l->rva >= TEXT_TAIL_LO || line_group_state(base, l) != S_MIXED || phys_rw(base + l->rva, cur, l->n, 0)) continue;
+        hexb(l->orig, o, sizeof o); line_new(base, l, nw, sizeof nw);
+        for (uint32_t k = 0; k < l->n; k++) if (cur[k] && cur[k] != o[k] && cur[k] != nw[k]) return 1;
+    }
+    return 0;
+}
 /* A site whose bytes jump or call into the text tail. Every one can go back while the game runs: a thread still in the
    cave comes back behind the site, or behind a 5-byte call that was a 5-byte call before (checked by
    port/check_live.py). A site where that does not hold must not lead into the text tail: its code goes in the own
