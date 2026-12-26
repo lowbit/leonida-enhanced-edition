@@ -13,8 +13,8 @@ when another mod changed the code it checks, it changes nothing and says so in a
 
 **PS5 Pro:** a user confirmed that Leonida 2.1 works on a PS5 Pro with firmware 13.60 and GTA VI 01.003.001.
 
-**Firmware:** tested on 13.00. Users confirmed 13.60, and with test builds 14.00 and 14.23. Leonida is also made for 14.10 to
-14.22, 14.40 and 14.42, not tested yet. If something is wrong there, please open an issue and add the log. On any other firmware
+**Firmware:** tested on 13.00. Users confirmed 13.60, 14.00, 14.23 and 14.42, and with a test build 11.60. Leonida is also made for
+14.10 to 14.22 and 14.40, not tested yet. If something is wrong there, please open an issue and add the log. On any other firmware
 above 14.23 it does not start, and no message comes.
 
 **PS Store copies on firmware 14:** the console can lock the code of a GTA VI from the PS Store there. Leonida asks the console first,
