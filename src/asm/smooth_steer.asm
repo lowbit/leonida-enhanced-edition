@@ -11,7 +11,7 @@
 ; Vehicle check, plain reads: player ped [PED] -> ped component 0x47 (stride [POOL], table [POOL+0xC], comps
 ; [POOL+0x1C]) -> flags +0x10: bit 5 -> vehicle [c+0x8A8], bit 11 -> [c+0x8F8]; entity type byte +0x30 & 0xFE == 2.
 ; State (16 B, zero when the own block is made): +0 float a (0 = 0.4), +4 u32 off (non-zero: no curve),
-; +8 u32 frames curved (for tests), +12 unused. The payload never writes +0 or +4: the share stays 0.4.
+; +8 u32 frames curved (for tests), +12 unused. The payload writes +0 for the chosen strength (vipatch.c), never +4.
 ; Registers: flags, rax, rcx, rdx, rsi and ymm14/15 are saved and restored; only pad +0x38 and the state change.
 BITS 64
 DEFAULT REL

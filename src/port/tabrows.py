@@ -170,7 +170,7 @@ ROWS = [
      "With Cash Steps on, Triangle at an ATM opens the number pad: type the amount you want. An amount the ATM does not "
      "allow changes nothing.", "money", 0x3E3, 0),
     (35, "vip_smooth_steering", "Smooth Steering",
-     "Softer steering for small stick movements in vehicles. Full lock stays the same.", "driving", 0x3E8, 0),
+     "Softer steering for small stick movements in vehicles. 0 = Off, 1 = Light, 2 = Medium, 3 = Strong. Softer center, full lock unchanged. ", "driving", 0x3E8, 3),
     (36, "vip_custom_radio", "Custom Radio",
      "Plays your own music on the Custom station (files in /data/leonida-ee/radio)." + NEXT, "radio", 0x3E6, 0),
     (37, "vip_close_game_fix", "Close Game Fix",

@@ -84,6 +84,15 @@ int main(void) {
     assert(store(pad, 0.5f, 0.2f) == 0.5f);
     vehicle[0x30] = CAR;
 
+    static const float share[] = { 0.65f, 0.4f, 0.2f };      /* light, medium, strong: the state the payload writes */
+    for (int k = 0; k < 3; k++) {
+        float a = share[k], x = 0.5f;
+        memcpy(image + STATE, &a, 4);
+        assert(fabsf(store(pad, x, 0.2f) - x * (a + (1 - a) * x * x)) < 1e-6f);
+        assert(store(pad, 1, 0) == 1 && store(pad, -1, 0) == -1);
+    }
+    memset(image + STATE, 0, 4);
+
     for (int kind = 1; kind <= 10; kind++)                    /* a stick game runs in states 1 and 2 only */
         for (uint32_t state = 0; state <= 5; state++) {
             uint32_t before = curved();

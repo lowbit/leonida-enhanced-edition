@@ -131,7 +131,7 @@ The rows are in the order of the two tabs. A row switches live unless it says "f
 | Rain Fix | on | Rain days really rain, under a dark, cloudy sky. Without it the forecast says rain but the sky and roads stay dry, because the season rain types have no rain clouds. The 01.003 game update did not fix this. | Yes |
 | Water Sun Fix | off | The sun's path on water dims when clouds cover the sun. It can take about half a minute to show after you switch it on. | Yes |
 | **Driving** | | | |
-| Smooth Steering | off | Small stick movements steer more gently in vehicles. Hot-wiring gets the normal stick. | Yes |
+| Smooth Steering | off | Small stick movements steer more gently in vehicles: light, medium or strong. Hot-wiring gets the normal stick. In `settings.txt`: `Smooth steering=1` and `Smooth steering strength=1`, `2` or `3`. | Yes |
 | **Radio** | | | |
 | Custom Radio | off | A Custom station with your own music, at a steady level. In the radio wheel: R2 / L2 skip, L3 next playlist. It shows its own picture there, or the cover of the playlist. Long titles take two lines. From the next game start. | Yes |
 | Radio Volume | 10 | How loud the Custom station is, 10 = 100 %. | Yes |
