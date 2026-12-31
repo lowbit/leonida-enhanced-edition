@@ -35,6 +35,11 @@ static const struct pline NOT_HERE[] = LEFT_OUT;
 #define JASON_BEARD_SETTING(name, ...) {"Jason beard as " name, 0, PAYLOAD_DATA(HAS_WORLD)},
 #define LUCIA_HAIR_SETTING(name, ...) {"Lucia hair as " name, 0, PAYLOAD_DATA(HAS_WORLD)},
 
+/* How strong Smooth steering is: a setting of its own beside the on / off one, so that "Smooth steering=1" keeps its meaning. */
+#define SS_STRENGTH "Smooth steering strength"
+#define SS_LEVELS 3
+#define SS_MEDIUM 2
+
 /* Groups the code takes apart by line number: a version has them in this shape or not at all. */
 #define IN_SHAPE(l) (N_LINES(l) != N_LINES(NOT_HERE))
 #define SHAPE(l, n) _Static_assert(!IN_SHAPE(l) || N_LINES(l) == (n), #l ": another number of lines than the code expects")
@@ -110,6 +115,7 @@ static const struct pgroup GROUPS[] = {
   {"Offline Store notice", 0, LINES(gSN)},
   {"Allow recording everywhere", 0, LINES(gAR)},
   {"Smooth steering", 0, LINES(gSS)},
+  {SS_STRENGTH, SS_MEDIUM, PAYLOAD_DATA(IS_HERE(gSS))},   /* 1 light, 2 medium, 3 strong; no bytes of its own */
   {"ATM cash steps", 0, LINES(gCA)},
   {"Cash keypad", 0, LINES(gCAK)},
   {"Gore dead bodies", 0, LINES(gGD)},
@@ -132,6 +138,7 @@ static const struct pgroup GROUPS[] = {
 #define CD_MIN 70
 #define CD_MAX 200
 __attribute__((unused)) static int cfg_value(const char *name, const char *v) {
+    if (!strcmp(name, SS_STRENGTH)) { int s = atoi(v); return s < 1 || s > SS_LEVELS ? SS_MEDIUM : s; }
     if (strcmp(name, CD_FOOT) && strcmp(name, CD_RIDE)) return atoi(v) != 0;
     long n = strtol(v, NULL, 10);
     return n < CD_MIN || n > CD_MAX || n == 100 ? 0 : (int)n;

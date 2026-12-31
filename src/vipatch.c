@@ -1082,11 +1082,20 @@ static void cf_tick(void) {
 #if HAS_WORLD
 #include "world.h"
 #endif
+/* The linear share of the curve (asm/smooth_steer.asm, state +0) for light, medium and strong. 1 would be the game's own
+   steering, 0 means "the default" to the cave, so none of these may be 0. Medium is Diner0l's curve. */
+static const float SS_SHARE[SS_LEVELS] = { 0.65f, 0.4f, 0.2f };
+static int ss_level(void) { int i = cfg_index(SS_STRENGTH); return i >= 0 && g_on[i] >= 1 && g_on[i] <= SS_LEVELS ? g_on[i] : SS_MEDIUM; }
+static int ss_share(int level) {   /* 0 = written */
+    float a = SS_SHARE[level - 1];
+    return phys_rw(g_base + 0xE803880u, &a, sizeof a, 1);
+}
 /* Smooth steering: the stick store site must hold the original bytes or ours; anything else (another mod's hook) is
    left alone, as for other groups. */
 static int ss_apply(void) {
     uint8_t j[5], o[5], c[5];
     if (lines_write(&gSS[0], 1, 1)) { lg("Smooth steering: cave write at rva %x FAILED", gSS[0].rva); return -1; }
+    if (ss_share(ss_level())) lg("Smooth steering: strength not written, medium until it is");
     line_new(g_base, &gSS[1], j, 5); hexb(gSS[1].orig, o, 5);
     if (own_site_write(g_pid, g_base + gSS[1].rva, j, 5) || phys_rw(g_base + gSS[1].rva, c, 5, 0) || memcmp(c, j, 5)) {
         if (g_own_gone) { lg("Smooth steering: the game closed during the hook write"); return -1; }
@@ -1119,8 +1128,17 @@ static int rpv_get(void) { return live_get("Remote Play vibration fix"); }
 static int rpv_set(int v) { return live_set("Remote Play vibration fix", v); }
 static int rec_get(void) { return live_get("Allow recording everywhere"); }
 static int rec_set(int v) { return live_set("Allow recording everywhere", v); }
-static int ss_get(void) { return g_own ? live_get("Smooth steering") : -1; }
-static int ss_set(int v) { return live_set("Smooth steering", v); }
+static int ss_get(void) {   /* the row: 0 off, else the strength */
+    int on = g_own ? live_get("Smooth steering") : -1;
+    return on <= 0 ? on : ss_level();
+}
+static int ss_set(int v) {
+    if (!v) return live_set("Smooth steering", 0);
+    int i = cfg_index(SS_STRENGTH);
+    if (i < 0 || ss_get() < 0 || ss_share(v) || live_set("Smooth steering", 1)) return -1;
+    g_on[i] = v;
+    return 0;
+}
 /* The camera's state in the bss tail, before its code goes in for the first time in this game: free, or not ours to use */
 static int fc_place_ok(void) {
     return !HAS_DATA_LOOK || lines_state(&gFC[0], 1) != S_ORIG || (bss_free(FC_S, 0x40) && bss_free(FC_S + 0x40, 0x40));
@@ -1233,6 +1251,7 @@ struct orow {
 static const char *const OR_FPS[] = { "30 FPS (the game's)", "60 FPS", "40 FPS" };
 static const char *const OR_RES[] = { "1440p (the game's)", "1080p", "720p" };
 static const char *const OR_PRO[] = { "off", "with PSSR", "with TAA" };
+static const char *const OR_STEER[] = { "off", "light", "medium", "strong" };
 static const char *const OR_MENU[] = { "on (the game's)", "off", "off, the radio plays on" };
 static const struct orow OROWS[] = {
     { OWNTOG_TITLE_23, OWNTOG_VAL_23, "vip_frame_rate", "Frame rate", { "60 FPS", "40 FPS" }, OR_FPS, NULL, NULL },
@@ -1265,7 +1284,7 @@ static const struct orow OROWS[] = {
     { OWNTOG_TITLE_61, OWNTOG_VAL_61, "vip_more_map_markers", "More map markers", { "More map markers" }, NULL, mkr_get, mkr_set },
     { OWNTOG_TITLE_34, OWNTOG_VAL_34, "vip_atm_steps", "ATM cash steps", { "ATM cash steps" }, NULL, atm_get, atm_set },
     { OWNTOG_TITLE_51, OWNTOG_VAL_51, "vip_cash_keypad", "Cash keypad", { "Cash keypad" }, NULL, kpr_get, kpr_set },
-    { OWNTOG_TITLE_35, OWNTOG_VAL_35, "vip_smooth_steering", "Smooth steering", { "Smooth steering" }, NULL, ss_get, ss_set },
+    { OWNTOG_TITLE_35, OWNTOG_VAL_35, "vip_smooth_steering", "Smooth steering", { "Smooth steering" }, OR_STEER, ss_get, ss_set },
     { OWNTOG_TITLE_36, OWNTOG_VAL_36, "vip_custom_radio", "Custom radio", { "Custom radio" }, NULL, NULL, NULL },
     { OWNTOG_TITLE_37, OWNTOG_VAL_37, "vip_close_game_fix", "Close game fix", { "Close game fix" }, NULL, NULL, NULL },
     { OWNTOG_TITLE_38, OWNTOG_VAL_38, "vip_rp_vibration", "Remote Play vibration fix", { "Remote Play vibration fix" }, NULL, rpv_get, rpv_set },
@@ -1291,12 +1310,27 @@ static int or_here(const struct orow *r) {     /* this version of the game has e
     }
     return 1;
 }
+/* Smooth steering's row holds two settings, so it has its own highest value and its own way into settings.txt. */
+static int or_max(const struct orow *r) { return r->set == ss_set ? SS_LEVELS : or_choices(r); }
+static int ss_store(int v, int live) {
+    const char *const name[2] = { "Smooth steering", SS_STRENGTH };
+    const int val[2] = { v != 0, v };
+    int bad = 0;
+    for (int k = 0; k < (v ? 2 : 1); k++) {      /* switched off: the strength is kept */
+        int i = cfg_index(name[k]);
+        if (i < 0) { bad = 1; continue; }
+        if (live) g_on[i] = val[k];
+        if (g_cfg[i] != val[k]) { g_cfg[i] = val[k]; bad |= cfg_set(name[k], val[k]); }
+    }
+    return bad;
+}
 static int or_stored(const struct orow *r) {   /* settings.txt's value: the first choice that is on wins, as at a start */
     int v = 0;
     for (int k = or_choices(r); k; k--) { int i = cfg_index(r->cfg[k - 1]); if (i < 0) return -1; if (g_cfg[i]) v = k; }
     return v;
 }
 static int or_store(const struct orow *r, int v, int live) {   /* 0 = settings.txt written */
+    if (r->set == ss_set) return ss_store(v, live);
     int bad = 0;
     for (int k = 0; k < or_choices(r); k++) {
         int i = cfg_index(r->cfg[k]), on = v == k + 1;
@@ -1313,7 +1347,7 @@ static void orow_tick(void) {
         const struct orow *r = &OROWS[i];
         if (!or_here(r)) continue;
         if (!row_here(r->title, joaat_l(r->key))) { g_or_last[i] = -1; continue; }
-        uint32_t max = (uint32_t)or_choices(r), v = 0;
+        uint32_t max = (uint32_t)or_max(r), v = 0;
         int cur = r->get ? r->get() : or_stored(r);
         if (g_or_last[i] < 0) {                            /* first sight: what is in the game, or settings.txt */
             v = (uint32_t)cur;
@@ -1671,6 +1705,7 @@ static void game_loop(pid_t pid, uint64_t base, const struct pgroup *fovg) {
         if (g_own_gone) break;              /* it closed during the look at the faces' numbers */
         if (IS_HERE(gMK)) mk_tick();
         if (g_own && steering >= 0 && g_on[steering]) {
+            ss_share(ss_level());      /* also after a payload restart, which finds the cave in place */
             uint32_t frames = 0;
             if (!phys_rw(g_base + 0xE803888u, &frames, sizeof frames, 0)) check_ran("Smooth steering", frames);
             if (frames && !steering_seen) {
@@ -1785,7 +1820,7 @@ static int patch_game(uint64_t base, int n) {
             lg("%s: not this launch (%s); title %s, region word 0x%x", g->name, g_uc_off, g_gta_title, w);
             continue;
         }
-        if (!strcmp(g->name, "Update check") || !strcmp(g->name, SWITCHED)) continue;   /* the payload's own: nothing to do in a game */
+        if (!strcmp(g->name, "Update check") || !strcmp(g->name, SWITCHED) || !strcmp(g->name, SS_STRENGTH)) continue;   /* the payload's own: nothing to do in a game */
         if (!g->n) { lg("%s: later, done by the payload once the game has started (data, no code bytes)", g->name); later++; continue; }
         if (in_own(g)) { lg("%s: later, once the game has started (own memory block)", g->name); later++; continue; }
         if (w.st[i] == S_ORIG) w.st[i] = group_state(base, g);   /* re-check: an earlier patch may share these bytes */
