@@ -5,7 +5,9 @@
 #define LOOKS_WALK 1
 
 /* A switch for this person alone: 1 = the look brings the walk, 0 = Jason or Lucia keep their own. Then the set of clips and the clip in it for the walk, and the two for the
-   idle; 0, 0 = none that can be used, the lead's stays. Kent Paul, Kirk, Mandy and Vicki have no walk of their own in the game: it deals them out one of the passers-by's. */
+   idle; 0, 0 = none that can be used, the lead's stays. Kent Paul, Kirk, Mandy and Vicki have no walk of their own in the game: it deals them out one of the passers-by's.
+   Todd has none either: here he has the general one for heavy men.
+   Gallo's idle is the one beside his walk (3971D7D1). His other one (3241675A) is a set of poses without a clip: with it the player gets a T-pose between two movements. */
 #define WALK_JASON(X) \
     X("Cal", 1, 0xCFBEF7ADu, 0xCF1168B0u, 0xCFBEF7ADu, 0x71C21326u) \
     X("Brian", 1, 0x0B1E4B40u, 0xCF1168B0u, 0, 0) \
@@ -15,6 +17,8 @@
     X("Dre'Quan", 1, 0x87B75500u, 0xCF1168B0u, 0x87B75500u, 0x71C21326u) \
     X("Boobie", 1, 0x0706DC03u, 0xCF1168B0u, 0x0706DC03u, 0x71C21326u) \
     X("Skunk Ape", 1, 0x77284A1Du, 0x83504C9Cu, 0, 0) \
+    X("Gallo", 1, 0x80822F7Fu, 0xCF1168B0u, 0xAA74B96Cu, 0x71C21326u) \
+    X("Todd", 1, 0x0768E2A6u, 0xCF1168B0u, 0xD5F538A1u, 0x71C21326u) \
     X("Kirk", 0, 0, 0, 0, 0) \
 
 #define WALK_LUCIA(X) \

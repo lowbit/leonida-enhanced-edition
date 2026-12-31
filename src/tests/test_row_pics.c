@@ -11,7 +11,7 @@ static struct row_jpg load(const char *row, int i) {
     return (struct row_jpg){ b, (uint32_t)n };
 }
 int main(void) {
-    static const char *const rows[3] = { "color_filter", "jason_look", "lucia_look" }; static const int most[3] = { 18, 9, 5 };
+    static const char *const rows[3] = { "color_filter", "jason_look", "lucia_look" }; static const int most[3] = { 18, 11, 5 };
     int n = 0; uint32_t bytes = 0; static uint8_t first[RP_W * RP_H * 4];
     for (uint32_t r = 0; r < 3; r++) for (uint32_t i = 0; i < 19; i++) ROW_JPGS[r][i] = load(rows[r], (int)i);
     for (uint32_t r = 0; r < 3; r++) for (uint32_t i = 0; i < 19; i++) {
@@ -22,7 +22,7 @@ int main(void) {
         if (!i) memcpy(first, px, sizeof first); else assert(memcmp(first, px, sizeof first));   /* each setting its own */
         n++; bytes += ROW_JPGS[r][i].n;
     }
-    assert(!row_pic(3, 0, px) && !row_pic(0, 19, px) && !row_pic(~0u, ~0u, px) && !row_pic(1, 10, px));
+    assert(!row_pic(3, 0, px) && !row_pic(0, 19, px) && !row_pic(~0u, ~0u, px) && !row_pic(1, 12, px));
     /* cut off, no JPEG at all, another size: no picture, or a whole one of the right size */
     struct row_jpg was = ROW_JPGS[0][0]; uint8_t *b = malloc(was.n);
     for (uint32_t cut = 0; cut < was.n; cut += 1 + was.n / 97) { memcpy(b, was.data, was.n); ROW_JPGS[0][0] = (struct row_jpg){ b, cut }; row_pic(0, 0, px); }

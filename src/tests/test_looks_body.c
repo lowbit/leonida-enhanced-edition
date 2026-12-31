@@ -212,6 +212,8 @@ int main(void) {
         { "Dre'Quan", 0x2e070279b7d5ba68ull },
         { "Boobie", 0xabb0370869e322adull },
         { "Skunk Ape", 0x2c9ec5ea546db380ull },
+        { "Gallo", 0x6f3279f37566d44eull },
+        { "Todd", 0x529909a27cef7217ull },
         { "Kirk", 0x80e5a346ff7ebb69ull },
         { "Lucia", 0x7d64a24acfe61c6eull },
         { "Mandy", 0x4086cfc71f335828ull },

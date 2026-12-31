@@ -165,12 +165,12 @@ Limits of Menu Music on 2 (radio):
 | Row | Default | What it does | Tested |
 |---|---|---|---|
 | **Looks** | | | |
-| Jason's Look (experimental) | 0 | 1 = Cal, 2 = Brian, 3 = Kent Paul, 4 = Raul, 5 = Donnie, 6 = Dre'Quan, 7 = Boobie, 8 = Skunk Ape, 9 = Kirk: Jason looks like that man. See [Looks](#looks). | Yes |
+| Jason's Look (experimental) | 0 | 1 = Cal, 2 = Brian, 3 = Kent Paul, 4 = Raul, 5 = Donnie, 6 = Dre'Quan, 7 = Boobie, 8 = Skunk Ape, 9 = Gallo, 10 = Todd, 11 = Kirk: Jason looks like that man. See [Looks](#looks). | Yes |
 | Lucia's Look (experimental) | 0 | 1 = Mandy, 2 = Vicki, 3 = Andrea, 4 = Roxy, 5 = Bae-Luxe: Lucia looks like that woman. See [Looks](#looks). | Yes |
 | No Clothing | off | R3 + D-pad Up takes Jason's or Lucia's clothes off and puts them back on. | Yes |
 | **Advanced Looks** | | | |
-| Jason's Hair (experimental) | 0 | 1 = his own, 2 = Cal, 3 = Brian, 4 = Kent Paul, 5 = Raul, 6 = Donnie, 7 = Dre'Quan, 8 = Boobie, 9 = Skunk Ape, 10 = Kirk: only the hair, in its own color. Kirk has none, so 10 makes Jason bald. 0 = as Jason's Look says. | Yes |
-| Jason's Beard (experimental) | 0 | 1 = his own, 2 = Cal, 3 = Brian, 4 = Kent Paul, 5 = Raul, 6 = Donnie, 7 = Dre'Quan, 8 = Boobie, 9 = Skunk Ape: only the beard, in its own color. Kent Paul has none, so 4 takes Jason's away. 0 = as Jason's Look says. | Yes |
+| Jason's Hair (experimental) | 0 | 1 = his own, 2 = Cal, 3 = Brian, 4 = Kent Paul, 5 = Raul, 6 = Donnie, 7 = Dre'Quan, 8 = Boobie, 9 = Skunk Ape, 10 = Gallo, 11 = Todd, 12 = Kirk: only the hair, in its own color. Kirk has none, so 12 makes Jason bald. 0 = as Jason's Look says. | Yes |
+| Jason's Beard (experimental) | 0 | 1 = his own, 2 = Cal, 3 = Brian, 4 = Kent Paul, 5 = Raul, 6 = Donnie, 7 = Dre'Quan, 8 = Boobie, 9 = Skunk Ape, 10 = Gallo, 11 = Todd: only the beard, in its own color. Kent Paul has none, so 4 takes Jason's away. 0 = as Jason's Look says. | Yes |
 | Lucia's Hair (experimental) | 0 | 1 = her own, 2 = Mandy, 3 = Vicki, 4 = Andrea, 5 = Roxy, 6 = Bae-Luxe: only the hair, in its own color. 0 = as Lucia's Look says. | Yes |
 | **Action** | | | |
 | Freecam | off | R3 + D-pad Left: a free camera. The right stick follows the game's own setting Inverted Controls: Look. | Yes |
@@ -197,7 +197,7 @@ Partly: switched on and checked in the game's memory or the log, not seen on scr
 ### Looks
 
 One row changes a character: Jason's Look for him, Lucia's Look for her. It brings everything that belongs to that person: face, eyes, brows, hair,
-beard, hair color, skin tone, build and height, and for ten of them the way they walk. Clothes and voice stay as they are for now, and so does the
+beard, hair color, skin tone, build and height, and for twelve of them the way they walk. Clothes and voice stay as they are for now, and so does the
 story.
 
 ![Jason's nine looks and Lucia's five, with their names](images/screens/looks.jpg)
@@ -210,8 +210,9 @@ the other person could end up in the save. With the looks the save has nothing o
 - **Your save:** nothing of it goes into your save. Back up your save first all the same.
 - **Build and height:** heavy, thin or strong, taller or shorter, as that person is. While a look is on you do not see how trained Jason or Lucia are. The
   training itself goes on, and it shows again once the look is off.
-- **Walk:** ten of them walk in their own way. You see it well with Donnie and the Skunk Ape, with Cal and Bae-Luxe the difference is small. Kent Paul
-  and Kirk walk like Jason, Mandy and Vicki like Lucia. Running, aiming and sneaking stay as they are for everybody.
+- **Walk:** twelve of them walk in their own way. You see it well with Donnie and the Skunk Ape, with Cal and Bae-Luxe the difference is small. Todd has
+  the walk of heavy men. Kent Paul and Kirk walk like Jason, Mandy and Vicki like Lucia. Running, aiming and sneaking stay as they are for everybody.
+- **Gallo:** has his four gold teeth.
 - **Skunk Ape:** has fur all over the body, and it comes through the clothes.
 - **Kirk:** has no hair and no beard.
 - **Vicki:** has her tattoos.
@@ -220,7 +221,7 @@ the other person could end up in the save. With the looks the save has nothing o
 
 Known limits of the looks:
 
-- Vicki's tattoos are the only ones that come along. Jason and Lucia keep their own with every look.
+- Vicki's tattoos are the only ones that come along. Lucia keeps her own with every look, Jason's go away with his chest hair and scars.
 - The hair on Jason's legs keeps its light color.
 - With Kent Paul's beard on Jason's own face, a faint shadow stays where the beard was.
 - With the Skunk Ape's beard on another face, Jason's lashes can change their color a little.

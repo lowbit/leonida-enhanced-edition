@@ -199,18 +199,18 @@ ROWS = [
      "In a race, opponents behind you get no help to catch up, and those ahead of you no longer slow down to wait. They drive as fast as their "
      "cars can go. In some races of the story too. Works during a race.", "rules", 0x3DF, 0),
     (48, "vip_jason_look", "Jason's Look",
-     "0 = Off, 1 = Cal, 2 = Brian, 3 = Kent Paul, 4 = Raul, 5 = Donnie, 6 = Dre'Quan, 7 = Boobie, 8 = Skunk Ape, 9 = Kirk. "
-     "Gives Jason that face, hair, beard, skin, build, height and walk. Kent Paul, Kirk: Jason's walk. Seen after a load. Not in your save.", "looks", 0x3E1, 9),
+     "0 = Off, 1 = Cal, 2 = Brian, 3 = Kent Paul, 4 = Raul, 5 = Donnie, 6 = Dre'Quan, 7 = Boobie, 8 = Skunk Ape, 9 = Gallo, 10 = Todd, 11 = Kirk. "
+     "Gives Jason that face, hair, beard, build, height, walk. 3, 11: Jason's walk. Seen after a load. Not in your save.", "looks", 0x3E1, 11),
     (57, "vip_lucia_look", "Lucia's Look",
      "0 = Off, 1 = Mandy, 2 = Vicki, 3 = Andrea, 4 = Roxy, 5 = Bae-Luxe. "
      "Gives Lucia that face, hair, build, height and walk, with the skin to match, and Vicki's tattoos. Mandy, Vicki: Lucia's walk. Seen after a load. Not in your save.", "looks", 0x3E0, 5),
     (64, "vip_jason_hair", "Jason's Hair",
-     "0 = as Jason's Look says, 1 = his own, 2 = Cal, 3 = Brian, 4 = Kent Paul, 5 = Raul, 6 = Donnie, 7 = Dre'Quan, 8 = Boobie, 9 = Skunk Ape, 10 = Kirk. "
-     "Only to mix, a look brings its own. Works alone too. Kirk has none. Seen after a load or a change of clothes.", "advanced_looks", 0x3E8, 10),
+     "0 = as Jason's Look says, 1 = his own, 2 = Cal, 3 = Brian, 4 = Kent Paul, 5 = Raul, 6 = Donnie, 7 = Dre'Quan, 8 = Boobie, 9 = Skunk Ape, 10 = Gallo, 11 = Todd, 12 = Kirk. "
+     "Only to mix, a look brings its own. Works alone too. Kirk has none. Seen after a load.", "advanced_looks", 0x3E8, 12),
     (65, "vip_jason_beard", "Jason's Beard",
-     "0 = as Jason's Look says, 1 = his own, 2 = Cal, 3 = Brian, 4 = Kent Paul, 5 = Raul, 6 = Donnie, 7 = Dre'Quan, 8 = Boobie, 9 = Skunk Ape. "
-     "Only to mix, a look brings its own. Works alone too. Kent Paul has none. Seen after a load or a change of clothes.",
-     "advanced_looks", 0x3E7, 9),
+     "0 = as Jason's Look says, 1 = his own, 2 = Cal, 3 = Brian, 4 = Kent Paul, 5 = Raul, 6 = Donnie, 7 = Dre'Quan, 8 = Boobie, 9 = Skunk Ape, 10 = Gallo, 11 = Todd. "
+     "Only to mix, a look brings its own. Works alone too. Kent Paul has none. Seen after a load.",
+     "advanced_looks", 0x3E7, 11),
     (66, "vip_lucia_hair", "Lucia's Hair",
      "0 = as Lucia's Look says, 1 = her own, 2 = Mandy, 3 = Vicki, 4 = Andrea, 5 = Roxy, 6 = Bae-Luxe. "
      "Only to mix, a look brings its own. Works alone too. Seen after a load or a change of clothes.", "advanced_looks", 0x3E6, 6),

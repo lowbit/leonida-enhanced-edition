@@ -25,6 +25,8 @@ static const struct { const char *name; struct { uint32_t set, clip; const char 
     { "Dre'Quan", { { 0x87B75500u, 0xCF1168B0u, "male_character@drequan@normal@standing" }, { 0x87B75500u, 0x71C21326u, "male_character@drequan@normal@standing" } } },
     { "Boobie", { { 0x0706DC03u, 0xCF1168B0u, "male_character@boobie_ike@normal@standing" }, { 0x0706DC03u, 0x71C21326u, "male_character@boobie_ike@normal@standing" } } },
     { "Skunk Ape", { { 0x77284A1Du, 0x83504C9Cu, "male_character@mister_mangrove@walk" }, { 0, 0, NULL } } },
+    { "Gallo", { { 0x80822F7Fu, 0xCF1168B0u, "male_character@giorgio@normal" }, { 0xAA74B96Cu, 0x71C21326u, "male_, the rest of the name is not known: beside his walk in 3971D7D1" } } },
+    { "Todd", { { 0x0768E2A6u, 0xCF1168B0u, "male_type@body_type@heavy@normal@standing@walk" }, { 0xD5F538A1u, 0x71C21326u, "male_type@body_type@heavy@normal@standing" } } },
     { "Andrea", { { 0x5EFA1030u, 0xCF1168B0u, "female_type@ambient@08@normal@standing@walk" }, { 0x47F9BDC8u, 0x71C21326u, "female_type@ambient@08@normal@standing" } } },
     { "Roxy", { { 0x3095160Bu, 0xCF1168B0u, "female_type@hotel_population@sugarbaby@var_01@normal@standing" }, { 0xB914BE8Fu, 0x71C21326u, "female_type@hotel_population@young_sexy@var_01@normal@standing" } } },
     { "Bae-Luxe", { { 0xB914BE8Fu, 0xCF1168B0u, "female_type@hotel_population@young_sexy@var_01@normal@standing" }, { 0x40BE4BDDu, 0x71C21326u, "female_type@hotel_population@young_sexy@var_02@normal@standing" } } },

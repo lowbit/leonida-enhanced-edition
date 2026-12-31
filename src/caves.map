@@ -73,6 +73,7 @@ own    | 0xE81D340 | 0xE81D37C   | Prone                  |          | state (pr
 own    | 0xE81D400 | 0xE81D700   | Prone                  |          | asm/prone.asm
 own    | 0xE81E000 | 0xE81E200   | Looks' own hair        |          | asm/looks_hair.asm (sites 0x5B2391A and 0x5B2400E, 01.002.001: 0x5C2BABA and 0x5C2C1AE)
 own    | 0xE81E200 | 0xE81E990   | Looks' own hair        |          | the slots and who is chosen (looks_hair.h struct lh_box)
+own    | 0xE81E9C0 | 0xE81E9E4   | Looks' own hair        |          | which of Gallo's teeth are gold (faces.h teeth_ready)
 own    | 0xE82C000 | 0xE82E000   | Uncensored             |          | stickshop.h: Manifesticks in the shops, state, asm/stick_ask.asm, longer lists
 own    | 0xE824000 | 0xE824200   | Menu music radio       |          | four hooks
 own    | 0xE824200 | 0xE824220   | Menu music radio       |          | state: player's radio heard, menu open, what to pause, its sounds

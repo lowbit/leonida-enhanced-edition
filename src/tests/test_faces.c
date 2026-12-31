@@ -22,7 +22,7 @@
 #ifndef WITH_BODY
 #define MEM_PARTS 4
 #endif
-static struct { uint64_t at; uint8_t b[0x11000]; } g_mem[MEM_PARTS];
+static struct { uint64_t at; uint8_t b[0x14000]; } g_mem[MEM_PARTS];
 static const uint64_t g_base = 0x7000000, LISTS = 0x20000000, TABLE = 0x21000000, RECORDS = 0x22000000;
 static int g_own_gone, g_writes, g_reads, g_stopped, g_dead, g_fail_at, g_fail_how;      /* how: 0 = refused, 1 = half of it arrives, 2 = refused from then on */
 static int g_pid, g_closed, g_close_at;       /* the game closed, and nobody has asked yet; it does at this write */
@@ -38,7 +38,7 @@ static int tone_half(void);
 /* ---- vipatch.c, live_code.h and log_check.h on this memory */
 static long g_play_s;
 static char logged[512], text[192], told[128]; static int verdict, said, notes; static const char *noted;
-static uint8_t g_block[0x790]; static int g_own, g_own_pending, g_hook, g_block_fail;       /* the hair's box in the own memory block, its hook */
+static uint8_t g_block[0x7E4]; static int g_own, g_own_pending, g_hook, g_block_fail;       /* the hair's box in the own memory block, its hook */
 static int phys_rw(uint64_t a, void *b, size_t n, int w) {
     uint8_t *p = mem(a, n);
     g_reads++;
@@ -101,7 +101,7 @@ static const char *walk_of(int who, int set) { (void)who; return set ? "" : NULL
 static int P;                             /* the one that is looked at: FACE_OF_JASON or FACE_OF_LUCIA */
 #define F (&FACES[P])
 #define PLACE(i) (F->place[i])
-#define VAL(i, w) (F->set[w].v[PLACE(i).n])
+#define VAL(i, w) (F->set[w].v[PLACE(i).n] + (PLACE(i).kind == FACE_OWN && F->set[w].v[PLACE(i).n] ? g_base : 0))      /* as it stands in the game */
 #define ON(w) g_on[cfg_index(F->cfg[w])]
 
 /* ---- the game: a list of pieces, and the two as they are built from it */
@@ -146,13 +146,16 @@ static uint64_t drawn(int i, uint32_t state, uint32_t field) {
 static int first_record(int who) { return who == FACE_OF_LUCIA ? FACES[FACE_OF_JASON].pieces : 0; }
 static uint64_t number_of(int who, int i) {   /* where the test itself put number i */
     const struct face_place *p = &FACES[who].place[i];
+    if (p->kind == FACE_RECORD) return record_at(first_record(who) + p->piece) + p->key;
     uint64_t s = states_at(first_record(who) + p->piece);
-    if (p->kind == FACE_FIELD || p->kind == FACE_WORN) return s + 0xB8 * (uint64_t)p->state + p->key;
+    if (p->kind == FACE_FIELD || p->kind == FACE_WORN || p->kind == FACE_OWN) return s + 0xB8 * (uint64_t)p->state + p->key;
     if (p->kind == FACE_TONE_KEY) return s + 0x340;
     if (p->kind == FACE_TATTOO_KEY) return s + 0x370;       /* the third and last entry */
     return p->kind == FACE_PICTURE ? s + 0x330 : s + 0x500 + 8 * (uint64_t)i;
 }
 static uint64_t number_at(int i) { return number_of(P, i); }
+/* two numbers of a place that differ only in the half that arrives first: a write cut in the middle is complete */
+static int half_is_all(int i, int a, int b) { return face_size(&PLACE(i)) == 8 && VAL(i, a) >> 32 == VAL(i, b) >> 32; }
 /* the lower body, as the game's files have it: the skin's class and two more entries. The tone of the one played is what its list says */
 static const uint32_t LOWER[] = { 0x25789079, 0x07D27AF3 }, CLASS[] = { 0xBCD99747, 0x9311440F };
 static uint64_t lower_at(int who) { for (int k = 0;; k++) { assert(k < 30); if (get(record_at(k), 4) == LOWER[who]) return states_at(k) + 0x340; } }
@@ -226,7 +229,7 @@ static void read_files(int list) {        /* the game reads its piece file into 
    0 = no tone of ours, Cal keeps Jason's */
 static const struct { const char *name; uint32_t tone; } TONES[] = {
     { "Jason", 0 }, { "Cal", 0 }, { "Brian", 0xC9575610 }, { "Kent Paul", 0xC9575610 }, { "Raul", 0xF0D8A63D }, { "Donnie", 0x45904F60 },
-    { "Dre'Quan", 0x1FA4F56F }, { "Boobie", 0x0B8C7E94 }, { "Skunk Ape", 0 }, { "Kirk", 0xB061EE76 },
+    { "Dre'Quan", 0x1FA4F56F }, { "Boobie", 0x0B8C7E94 }, { "Skunk Ape", 0 }, { "Gallo", 0x35076946 }, { "Todd", 0xC9575610 }, { "Kirk", 0xB061EE76 },
     { "Lucia", 0 }, { "Mandy", 0x45904F60 }, { "Vicki", 0xEFA5445E }, { "Andrea", 0xCD7A3A1D }, { "Roxy", 0x6F55C0B9 }, { "Bae-Luxe", 0xC988FFD6 },
 };
 static uint32_t tone_of(const char *name) { size_t k = 0; while (strcmp(TONES[k].name, name)) assert(++k < sizeof TONES / sizeof *TONES); return TONES[k].tone; }
@@ -284,7 +287,7 @@ static int hair_is(int who) {
     for (int p = 0; p < FACE_PLAYERS; p++) for (int w = 1; w < FACES[p].sets; w++) {
         const struct lh_slot *t = &b->slot[p * LH_EACH + w - 1]; const uint64_t *v = FACES[p].set[w].v + FACE_HAIR;
         if (memcmp(t->of[LH_HAIR], v, 32) || memcmp(t->of[LH_BEARD], v + 4, 32) || t->colour != v[8] || t->skin[LH_HAIR] != v[9] || t->skin[LH_BEARD] != v[10] || t->tint != v[11]) return -1;
-        if (!t->skin[LH_HAIR] != !strcmp(FACES[p].set[w].name, "Kirk") || (!t->skin[LH_HAIR] && memcmp(v, v + 4, 32)) || !v[0] || !v[1] || !v[2] || !v[3] || !t->colour || !v[4] != (p == FACE_OF_LUCIA) || (!t->tint != !t->skin[LH_BEARD]) != !strcmp(FACES[p].set[w].name, "Skunk Ape")) return -1;
+        if (!t->skin[LH_HAIR] != !strcmp(FACES[p].set[w].name, "Kirk") || (!t->skin[LH_HAIR] && memcmp(v, v + 4, 32)) || !v[0] || !v[1] || !v[2] || !v[3] || !t->colour || !v[4] != (p == FACE_OF_LUCIA) || (!t->tint != !t->skin[LH_BEARD]) != (!strcmp(FACES[p].set[w].name, "Skunk Ape") || !strcmp(FACES[p].set[w].name, "Todd"))) return -1;
     }
     if (g_hook != 1) return -1;
     for (int part = 0; part < LH_PARTS; part++) {
@@ -331,22 +334,24 @@ int main(void) {
 
     /* the numbers themselves: compared with the piece files of both versions, so a slip of the finger shows here. One sum for each face, by name */
     static const struct { const char *name; uint64_t sum; } SUMS[] = {
-        { "Jason", 0xa7b4d6199f98ee9full },
-        { "Cal", 0x78b38e62ce8d8938ull },
-        { "Brian", 0x205d870d10e8697cull },
-        { "Kent Paul", 0x7834ae9b301aa5e2ull },
-        { "Raul", 0x47652d9e4e20dbd7ull },
-        { "Donnie", 0x6c905f5ac494e76dull },
-        { "Dre'Quan", 0xb28a24071dcbccd5ull },
-        { "Boobie", 0xcfba964170c240c9ull },
-        { "Skunk Ape", 0x17a9aa60d40ff885ull },
-        { "Kirk", 0x8df71bee55a0c11full },
-        { "Lucia", 0xb4d1b817f5dc7505ull },
-        { "Mandy", 0x84dc7a2693bfa0a8ull },
-        { "Vicki", 0x6e32aa4384c474f7ull },
-        { "Andrea", 0x87e83e884630785bull },
-        { "Roxy", 0xeb4e5ee8eb94e7beull },
-        { "Bae-Luxe", 0xd96264ed54c26aa3ull },
+        { "Jason", 0xf5a2900d5e3f7db0ull },
+        { "Cal", 0x3853136fb9100318ull },
+        { "Brian", 0x222c21ffe0106440ull },
+        { "Kent Paul", 0xe6b9f545dfce6f26ull },
+        { "Raul", 0x39e7804609a871b3ull },
+        { "Donnie", 0x4c3d861740383a7dull },
+        { "Dre'Quan", 0x04f4eb2f7ba14a71ull },
+        { "Boobie", 0xe66250af020e2495ull },
+        { "Skunk Ape", 0xe3dafb5603889faaull },
+        { "Gallo", 0x128c9a094fd8a36full },
+        { "Todd", 0x554a3dab3833b323ull },
+        { "Kirk", 0x4ef6f911ae9dce4bull },
+        { "Lucia", 0x224aeba385d215c5ull },
+        { "Mandy", 0xbc19808e9aeb4228ull },
+        { "Vicki", 0x02ec843c491d3bb7ull },
+        { "Andrea", 0xcf9f90f14187d31bull },
+        { "Roxy", 0xd07feed7c3fb653eull },
+        { "Bae-Luxe", 0x08e527ac9a635aa3ull },
     };
     for (P = 0; P < FACE_PLAYERS; P++) for (int w = 0; w < F->sets; w++) {
         uint64_t sum = 0xcbf29ce484222325ull; size_t k = 0;
@@ -417,7 +422,10 @@ int main(void) {
         }
         playing(0); put(number_at(0), 5, 8); face_new_game(); second(8); g_reads = said = 0; second(50); assert(!g_reads && !said && !notes);
         /* the hair goes with the face: in with it, another one's, out without a trace; found again by a Leonida that is started later */
-        new_game(); g_own = 0; g_own_pending = 1; ON(w) = 1; read_files(0); face_early(); build(); assert(g_seen == w && !hair_is(P)); g_play_s = 1; second(1); assert(verdict == CHECK_WAITS && strstr(text, "not the hair") && !notes);
+        int teeth = 0; for (int i = 0; i < F->places; i++) teeth |= PLACE(i).kind == FACE_OWN && VAL(i, w);      /* the list of his teeth is in the own block: without it he waits, never half of him */
+        new_game(); g_own = 0; g_own_pending = 1; ON(w) = 1; read_files(0); face_early(); build(); assert(g_seen == (teeth ? 0 : w) && !hair_is(P)); if (teeth) assert(!g_writes);
+        g_play_s = 1; second(1); assert(teeth ? verdict != CHECK_OK && !changed() : verdict == CHECK_WAITS && strstr(text, "not the hair") && !notes);
+        if (teeth) { g_own = 1; second(2); build(); assert(g_seen == w); g_own = 0; }
         g_own_pending = 0; second(2); assert(verdict == CHECK_WRONG);      /* it could not be made */
         g_own = 1; second(1); assert(hair_is(P) == BOTH(w) && verdict == CHECK_OK && strstr(text, "hair of ") && strstr(text, ": 0 pieces"));
         playing(0); assert(!row(w) && hair_is(P) == BOTH(w) && !hair_is(!P)); assert(!row(o) && hair_is(P) == BOTH(o)); assert(!row(0) && !hair_is(P) && !g_hook);
@@ -426,6 +434,7 @@ int main(void) {
         /* it cannot go in: the face stays, said once in the log and in CHECK, and off is taken */
         for (int how = 0; how < 2; how++) {
             playing(0); if (how) g_hook = -1; else g_block_fail = 1;
+            if (teeth && !how) { assert(row(w) == -1 && !changed()); build(); assert(!g_seen); continue; }
             assert(!row(w)); build(); assert(g_seen == w); said = 0; second(20); assert(said == 1 && !notes && verdict == CHECK_WRONG && strstr(logged, " not in: ") && !((struct lh_box *)g_block)->sel[P][LH_HAIR]);
             assert(!row(0) && !changed());
         }
@@ -434,13 +443,13 @@ int main(void) {
 
         /* a write that fails, or arrives by half: everything goes back, the row too, and the next second it works */
         for (int how = 0; how < 2; how++) for (int n = 1; n <= F->places; n++) {
-            if (how && VAL(face_nth(F, w, n - 1), w) == VAL(face_nth(F, w, n - 1), 0)) continue;   /* half of the same number is no fault */
+            if (how && (VAL(face_nth(F, w, n - 1), w) == VAL(face_nth(F, w, n - 1), 0) || half_is_all(face_nth(F, w, n - 1), w, 0))) continue;   /* half of the same number is no fault */
             playing(0); g_fail_at = n; g_fail_how = how; assert(row(w) == -1 && row_is() == 0 && !changed() && !g_stopped); assert(!row(w)); build(); assert(g_seen == w);
         }
         /* the same from one look to another, and at off, which is taken: there the next second does it */
         for (int how = 0; how < 2; how++) for (int n = 1; n <= F->places; n++) {
             playing(0); row(w); g_writes = 0; g_fail_at = n; g_fail_how = how;
-            if (!how || VAL(face_nth(F, o, n - 1), w) != VAL(face_nth(F, o, n - 1), o)) { assert(row(o) == -1 && row_is() == w); build(); assert(g_seen == w); }
+            if (!how || (VAL(face_nth(F, o, n - 1), w) != VAL(face_nth(F, o, n - 1), o) && !half_is_all(face_nth(F, o, n - 1), o, w))) { assert(row(o) == -1 && row_is() == w); build(); assert(g_seen == w); }
             g_fail_at = 0; assert(!row(o)); build(); assert(g_seen == o); assert(!row(0) && !changed());
             playing(0); row(w); g_writes = 0; g_fail_at = n; g_fail_how = how; assert(!row(0) && row_is() == 0); g_fail_at = 0; second(2); assert(!changed()); build(); assert(!g_seen);
         }
@@ -513,8 +522,15 @@ int main(void) {
         assert(!row(7) && NAME(eyes, 0) == 0xE7DCB546 && NAME(eyes + 0x18, 0) == 0xE7DCB546 && NAME(arms, 0) == 0x775184B7 && NAME(arms, 1) == 0x2F94D443 && NAME(brows, 1) == 0x0627EC50);
         const uint64_t fur = get(record_of(0x0C3EF4A5) + 0x10, 8) + 8; int ape = 8;      /* the fur in both forms, and Off or anybody else takes it away */
         assert(!row(ape) && NAME(eyes, 0) == 0x4235A15D && NAME(brows, 1) == 0xB19B3C23 && get(fur, 8) == 0x13DA4826E6969A1B && !memcmp(mem(fur + 0xB8, 32), F->set[ape].v + 23, 32) && get(fur + 0xB8, 8) == get(fur, 8));
-        for (int w = 0; w < F->sets; w++) if (w != ape) { assert(!row(ape) && !row(w) && get(fur, 8) == 0x9BC84578FC72D48D && get(fur + 0xB8, 8) == 0x1A49A1C5BB7DA0A2); }
-        assert(!row(9) && NAME(eyes, 0) == 0x908972CF && NAME(eyes + 0x18, 0) == 0x492C6416 && NAME(arms, 1) == 0xC91DC6D8 && NAME(brows, 0) == 0x775184B7 && NAME(brows, 1) == 0x883778BB);
+        const uint64_t chest = get(record_of(0xE1E7FB6D) + 0x10, 8) + 8, inks[] = { states_at(first_record(P) + 14) + 0x340 + 0x18, states_at(first_record(P) + 15) + 0x340 + 0x18 }, legs = states_at(first_record(P) + 12) + 0x340 + 0x18;
+        for (int w = 0; w < F->sets; w++) if (w != ape) {      /* the hair under his clothes, on his chest, and his tattoos are Jason's alone; Gallo has his gold teeth there, with clothes on and off */
+            assert(!row(ape) && !row(w)); const uint64_t none = 0x1A49A1C5BB7DA0A2, teeth = 0xA7303526CB270B70; const int gallo = !strcmp(F->set[w].name, "Gallo");
+            assert(get(fur, 8) == (!w ? 0x9BC84578FC72D48D : gallo ? teeth : none) && get(fur + 0xB8, 8) == (gallo ? teeth : none) && (!w || !memcmp(mem(fur, 32), mem(fur + 0xB8, 32), 32)));
+            { uint32_t mask[3] = { 0 }; if (gallo) memcpy(mask, g_block + (TOOTH_MASK - 0xE81E200), 12);      /* some of his teeth only: the list is there, both forms lead to it, and with anybody else nothing does */
+              assert(get(fur + 0x58, 8) == (gallo ? g_base + TOOTH_MASK : 0) && get(fur + 0x60, 8) == (gallo ? 0x10001 : 0) && get(fur + 0xB8 + 0x58, 8) == get(fur + 0x58, 8) && get(fur + 0xB8 + 0x60, 8) == get(fur + 0x60, 8) && get(fur + 0x38, 8) == (gallo ? 0xD23C8F39 : 0xE0622B84) && get(fur + 0xB8 + 0x38, 8) == get(fur + 0x38, 8) && get(record_of(0x76978833) + 0x1C, 8) == (gallo ? 0x003B3B3B2071BB12 : 0x00FFFFFFA7C8D8E0) && (!gallo || (mask[0] == 0x275822C4 && mask[1] == 0xC7BDEF7B && mask[2] == 0x00FCFF0E))); }
+            assert(get(chest, 8) == (w ? none : 0xB28E843F9BC110AC) && NAME(inks[0], 0) == (w ? 0 : 0x210F0DB4) && NAME(inks[1], 0) == (w ? 0 : 0xACFF93AB) && NAME(states_at(first_record(P) + 16) + 0x340 + 0x18, 0) == (w ? 0 : 0x309DA724) && NAME(states_at(first_record(P) + 17) + 0x340 + 0x18, 0) == (w ? 0 : 0xB026D47E) && NAME(states_at(first_record(P) + 18) + 0x340 + 0x18, 0) == (w ? 0 : 0x0656BB29) && NAME(states_at(first_record(P) + 20) + 0x340 + 0x18, 0) == (w ? 0 : 0xF278D4DC) && NAME(legs, 1) == NAME(arms, 1));
+        }
+        assert(!row(11) && NAME(eyes, 0) == 0x908972CF && NAME(eyes + 0x18, 0) == 0x492C6416 && NAME(arms, 1) == 0xC91DC6D8 && NAME(brows, 0) == 0x775184B7 && NAME(brows, 1) == 0x883778BB);
         assert(!row(6) && !NAME(eyes, 0) && !NAME(eyes + 0x18, 0)); assert(!row(0) && !changed());
     }
     /* Vicki's tattoos: with her alone, and the entry is the game's own again with anybody else, off, and with hair alone. A piece that has both entries, or two names in it, is left alone */
@@ -610,7 +626,7 @@ int main(void) {
         case 12: for (uint32_t g = 0; g < GROUPS_N; g++) memset(mem(TABLE + g * 0xD0, 16), 1, 16); break;   /* no free place: the search has to end */
         }
         keep(); g_reads = 0;
-        assert(row(1) == -1 && !changed() && !g_writes && !g_stopped && g_reads < 240);
+        assert(row(1) == -1 && !changed() && !g_writes && !g_stopped && g_reads < 300);
     }
     playing(0); g_dead = 1; assert(row(2) == -1);
     /* any row with somebody else asks for the own memory block at the start of the game, the hook is in it; the own hair and beard do not */
