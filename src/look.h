@@ -7,7 +7,7 @@
 enum { L_GAME, L_OURS, L_SHARED, L_OTHER, L_UNREAD };   /* the game's bytes, ours, those of another of our options, neither */
 static const struct { const char *name; const struct pline *l; int n; } LOOK_MORE[] = {   /* groups without a setting */
     { "120 Hz pacing", ROW_LINES(gHZK) }, { "Color filter", ROW_LINES(gCFS) }, { "Dismemberment", ROW_LINES(gDM) }, { "Camera Distance", ROW_LINES(gCD) },
-    { "Weather and Time of Day", ROW_LINES(gWR) }, { "Season", ROW_LINES(gSE) }, { "Looks' own hair", ROW_LINES(gLH) },
+    { "Weather and Time of Day", ROW_LINES(gWR) }, { "Season", ROW_LINES(gSE) }, { "Looks' own hair", ROW_LINES(gLH) }, { "No clothing in Photo Studio", ROW_LINES(gNP) },
 };
 #define NMORE (int)(sizeof LOOK_MORE / sizeof LOOK_MORE[0])
 static int line_of_ours(uint64_t base, const struct pline *l, const uint8_t *cur) {   /* another option's bytes for the same place */

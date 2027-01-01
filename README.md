@@ -167,7 +167,7 @@ Limits of Menu Music on 2 (radio):
 | **Looks** | | | |
 | Jason's Look (experimental) | 0 | 1 = Cal, 2 = Brian, 3 = Kent Paul, 4 = Raul, 5 = Donnie, 6 = Dre'Quan, 7 = Boobie, 8 = Skunk Ape, 9 = Kirk: Jason looks like that man. See [Looks](#looks). | Yes |
 | Lucia's Look (experimental) | 0 | 1 = Mandy, 2 = Vicki, 3 = Andrea, 4 = Roxy, 5 = Bae-Luxe: Lucia looks like that woman. See [Looks](#looks). | Yes |
-| No Clothing | off | R3 + D-pad Up takes Jason's or Lucia's clothes off and puts them back on. | Yes |
+| No Clothing | off | R3 + D-pad Up takes Jason's or Lucia's clothes off and puts them back on. On 01.003.001 Photo Studio does not limit its camera for it. | Yes |
 | **Advanced Looks** | | | |
 | Jason's Hair (experimental) | 0 | 1 = his own, 2 = Cal, 3 = Brian, 4 = Kent Paul, 5 = Raul, 6 = Donnie, 7 = Dre'Quan, 8 = Boobie, 9 = Skunk Ape, 10 = Kirk: only the hair, in its own color. Kirk has none, so 10 makes Jason bald. 0 = as Jason's Look says. | Yes |
 | Jason's Beard (experimental) | 0 | 1 = his own, 2 = Cal, 3 = Brian, 4 = Kent Paul, 5 = Raul, 6 = Donnie, 7 = Dre'Quan, 8 = Boobie, 9 = Skunk Ape: only the beard, in its own color. Kent Paul has none, so 4 takes Jason's away. 0 = as Jason's Look says. | Yes |
@@ -175,6 +175,8 @@ Limits of Menu Music on 2 (radio):
 | **Action** | | | |
 | Freecam | off | R3 + D-pad Left: a free camera. The right stick follows the game's own setting Inverted Controls: Look. | Yes |
 | Prone | off | Press the crouch button of your control scheme twice (Circle, or L3 with Classic) on foot to lie down and crawl. One press of crouch or Jump gets you up to a crouch, two presses of crouch to your feet. You can aim and shoot a pistol or a machine pistol while lying; let go of aim before you get up. With every other weapon, such as rifles and the Vom Feuer VF5 SMG, and with a scope, aiming or shooting gets you up to a crouch. Not in first person: you cannot lie down in it, and switching it on while you lie gets you up to a crouch. It works only where you can crouch. | Yes |
+| Photo Studio Free Camera | off | In Photo Studio, press R3 and the camera no longer goes round the character: it flies. Left stick to move, right stick to look, R2 / L2 for up and down, as fast as Photo Studio's own Speed says. Focus, depth of field, field of view and roll stay Photo Studio's and work as always. R3 again, or Reset Camera (L3), brings the camera back to the character, and Photo Studio always opens that way. Opened in a cutscene, Photo Studio has its camera and controls as well. Walls still stop the camera. Only on 01.003.001. | Yes |
+| Photo Studio Autofocus | off | In Photo Studio, the focus stays on your character while the camera moves, also with the free camera. Move the Focus Distance line and the focus is yours; Restore Default (Square) on that line brings the autofocus back. The number on the line does not follow. To see blur, Depth of Field has to be on. Only on 01.003.001. | Yes |
 | **Gore** | | | |
 | Gore Dead Bodies | off | Limbs can still be shot off long after someone died. The game stops that after 10 seconds. | Yes |
 | Dismemberment | 0 | Chance in percent that a bullet takes a limb or the head off. 0 = the game's own chance, 100 = every hit. | Yes (at 100) |

@@ -96,8 +96,10 @@ An option changes its places only while it is on. Some go in and out while you p
 | Pictures beside rows of the tabs | with the tabs | `0x2398293`, `0x3430E02`, `0x3431501` | `0x222DBD2`, `0x222E2D1`, `0x240A343` |
 | Own pictures (tabs, Custom Radio, Uncensored) | with the tabs | `0x1B0BBE4`, `0x1FE7499`, `0x37154D6` | `0x1EDFC19`, `0x2402FD6`, `0x31B1963` |
 | Looks, hair and beard of Jason and Lucia |  | `0x5B2391A`, `0x5B2400E` | `0x5C2BABA`, `0x5C2C1AE` |
-| No Clothing |  | `0x5B2F359`, `0x6AD4AC8`, `0x6AD6598`, `0x6B98F24`, `0x8386FDF` | `0x5C38F59`, `0x6BB2A98`, `0x6BB4568`, `0x6C7C244`, `0x840F87F` |
+| No Clothing |  | `0x5B2F359`, `0x6AD4AC8`, `0x6AD6598`, `0x6AD6743`, `0x6B98F24`, `0x8386FDF` | `0x5C38F59`, `0x6BB2A98`, `0x6BB4568`, `0x6C7C244`, `0x840F87F` |
 | Freecam |  | `0x97B89C`, `0x8386FD3` | `0xA79B4C`, `0x840F873` |
+| Photo Studio Free Camera |  | `0x45BDCEB`, `0x45BFEC6` | none |
+| Photo Studio Autofocus |  | `0x4AED4B3` | none |
 | Prone |  | `0xF40A86`, `0xFA75D2`, `0xFA7620`, `0x2E0B2D5`, `0x3014DB5`, `0x573BE66`, `0x573C1CD` | `0xB643C2`, `0xB64410`, `0x101F632`, `0x2850D35`, `0x2DC2A75`, `0x5842536`, `0x58428A4` |
 | Gore Dead Bodies |  | `0x5F3CCCE` | `0x603702E` |
 | Dismemberment |  | `0x4FD01E0`, `0x4FD06F5` | `0x50F36DA`, `0x50F3BB8` |
@@ -300,6 +302,8 @@ Files there: `clothes.txt`, `colorfilter.txt`, `dismemberment.txt`, `fov.txt`, `
 69  0xE80F314  vip_lock_criminal_profile
 71  0xE80F31C  vip_camera_distance
 72  0xE80F320  vip_vehicle_camera_distance
+73  0xE80F324  vip_photo_free
+74  0xE80F328  vip_photo_focus
 ```
 <!-- end -->
 
@@ -475,9 +479,12 @@ address     n  the game                                    Leonida              
 0x44530A0   4  2c0cbb09                                    94237a05                                    PS5 Pro Preset 1 (PSSR), PS5 Pro Preset 2 (TAA)
 0x452B081   6  c4c172594e30                                e9f105000090                                No Camera Shake
 0x452B6F4   5  c5fa594730                                  e90f060000                                  No Camera Shake
+0x45BDCEB   8  c5fa6fab303b0000                            e950a3260a909090                            Photo Studio Free Camera
+0x45BFEC6   7  0fb78b24040000                              e93584260a9090                              Photo Studio Free Camera
 0x47FB2F8   7  803d21abeb0900                              eb339090909090                              Menu Music
 0x48005B5   7  803d6458eb0900                              e9c10000009090                              Menu Music
 0x4A84D03  19  80bbd8000000018b83980000000f84500d0000      e9d84544049090909090909090909090909090      First Person
+0x4AED4B3   9  c4c17a11bd08020000                          e988afd30990909090                          Photo Studio Autofocus
 0x4FD01E0   6  0f8689010000                                e91b1e840990                                Dismemberment
 0x4FD06F5   4  48214d80                                    0f1f4000                                    Dismemberment
 0x50A7309   1  75                                          eb                                          Offline Store Notice
@@ -520,6 +527,7 @@ address     n  the game                                    Leonida              
 0x69F31C2   6  f7b964090000                                e959efe00790                                Custom Radio
 0x6AD4AC8   5  e833bb80fc                                  e88206d407                                  No Clothing
 0x6AD6598   5  e863a080fc                                  e8b2ebd307                                  No Clothing
+0x6AD6743   5  e8c8b6d6fb                                  e8b818d507                                  No Clothing
 0x6B3F19B   4  71add5fa                                    6144cc07                                    Offline Store Notice
 0x6B98F24   5  e9c78046f9                                  e9dfbac707                                  No Clothing
 0x6BC8B1A  13  c5fa104308c5fa118044010000                  e9412030029090909090909090                  No Criminal Profile

@@ -51,4 +51,5 @@ static const struct pline gNC[] = {
   {0x6bb2a98, 5, "e8139adffb", "e8b226c607"},   /* native: all a ped wears into a request: capture -> script_capture */
   {0x6bb4568, 5, "e8437fdffb", "e8e20bc607"},   /* the same for its clothes alone */
 };
+static const struct pline gNP[] = LEFT_OUT;   /* No clothing in Photo Studio: this version's bytes are not read yet */
 #endif

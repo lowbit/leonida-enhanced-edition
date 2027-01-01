@@ -164,4 +164,13 @@ static void nc_pad(void) {
     lg("No clothing: R3 + D-pad Up pressed, but %s", ncr_get() ? "its code is not in the game" : "the row is off");
 }
 static void nc_new_game(void) { memset(&g_nc, 0, sizeof g_nc); g_nc_ready = g_nc_off_told = 0; }
+/* Photo Studio's camera while somebody is undressed (asm/outfit_photo.asm): in and out with the row. */
+static void np_tick(void) {
+    static int told;
+    int on = ncr_get() == 1, st = live_state(gNP, N_LINES(gNP));
+    if (st == on || (st < 0 && told)) return;
+    int r = st < 0 ? -1 : live_write(gNP, N_LINES(gNP), on);
+    told = r != 0;
+    lg("No clothing: Photo Studio's check of the clothes %s", r ? "left as it is (other code there, or not written)" : on ? "answered here" : "given back");
+}
 #endif

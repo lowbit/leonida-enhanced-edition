@@ -101,7 +101,7 @@ struct state {                                                   /* zero in a ne
 _Static_assert(__builtin_offsetof(struct who, list) == 0x28 && sizeof(struct who) == 0x208 &&
                __builtin_offsetof(struct state, loaded) == 0x40 && __builtin_offsetof(struct state, doing) == 0x68 &&
                __builtin_offsetof(struct state, items) == 0x80 && __builtin_offsetof(struct state, who) == 0x200 &&
-               __builtin_offsetof(struct state, why) == 0x620, "vipatch.c struct ncst and the console tests read these");
+               __builtin_offsetof(struct state, hold) == 0x61C && __builtin_offsetof(struct state, why) == 0x620, "vipatch.c struct ncst and the console tests read these");
 GAME struct state S;
 
 /* ---- pad manager update, once per frame after the pads were read and before the game makes button events of them.

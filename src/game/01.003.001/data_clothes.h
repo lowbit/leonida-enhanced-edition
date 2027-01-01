@@ -32,6 +32,7 @@
 #define NC_PAD_BACK        0x8386FE6u
 #define NC_DRESS_GO        0x5B2F35Fu
 #define NC_DRESS_NOT       0x5B2F40Bu
+#define NP_CONDITION       0x2841E10u   /* do a ped's clothes meet this condition */
 
 /* No clothing (own block, undress/undress.c; state at 0xE813000): R3 + D-pad Up. */
 static const struct pline gNC[] = {
@@ -50,5 +51,10 @@ static const struct pline gNC[] = {
   {0x6b98f24, 5, "e9c78046f9", "e9dfbac707"},   /* end of native PLAYER_PED_ID: its jump to the unlock -> tick, which unlocks */
   {0x6ad4ac8, 5, "e833bb80fc", "e88206d407"},   /* native: all a ped wears into a request: capture -> script_capture */
   {0x6ad6598, 5, "e863a080fc", "e8b2ebd307"},   /* the same for its clothes alone */
+};
+/* No clothing in Photo Studio (own block, asm/outfit_photo.asm). Goes in and out with the row (clothes.h np_tick). */
+static const struct pline gNP[] = {
+  {0xe828000, 34, "00000000000000000000000000000000000000000000000000000000000000000000", "81fe3fa24f437515483b3df1ff3cff750c833d04b6feff00740331c0c3e9ee9d01f4"},
+  {0x6ad6743, 5, "e8c8b6d6fb", "e8b818d507"},   /* native 96E960A6566F49B5: its call of NP_CONDITION */
 };
 #endif

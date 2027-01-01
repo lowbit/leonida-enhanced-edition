@@ -474,4 +474,8 @@ static const struct pline gMM[] = {
   {0x4945a3c, 7, "803dbd3ce50900", "eb339090909090"},
   {0x494a6f5, 7, "803d04f0e40900", "e9c10000009090"},
 };
+static const struct pline gPF[] = LEFT_OUT;   /* Photo Studio Free Camera: its places have not been looked for in this version */
+#define NO_ROW_vip_photo_free 1
+static const struct pline gPA[] = LEFT_OUT;   /* Photo Studio Autofocus: the same */
+#define NO_ROW_vip_photo_focus 1
 #endif

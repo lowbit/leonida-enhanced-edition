@@ -136,7 +136,7 @@ static void check_patches(const struct image *m) {
         here += (size_t)supported_setting(&GROUPS[i]);
     }
 #define ALONE(g) check_lines(g, COUNT(g), m)
-    ALONE(gHZK); ALONE(gHZ1); ALONE(g3_xml); ALONE(gCFS); ALONE(gDM); ALONE(gCD); ALONE(gWR); ALONE(gLH); ALONE(gSE); ALONE(gCAL);      /* groups without a setting */
+    ALONE(gHZK); ALONE(gHZ1); ALONE(g3_xml); ALONE(gCFS); ALONE(gNP); ALONE(gDM); ALONE(gCD); ALONE(gWR); ALONE(gLH); ALONE(gSE); ALONE(gCAL);      /* groups without a setting */
     if (m) {
         static const uint8_t pad_site[7] = { 0x83, 0xbb, 0xb0, 0x05, 0x00, 0x00, 0x00 };   /* vipatch.c OL_ORIG */
         assert(!memcmp(at(m, OL_SITE, 7), pad_site, 7) && OL_BACK == OL_SITE + 7);

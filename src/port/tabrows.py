@@ -102,7 +102,7 @@ DROPPED = {0x4EFABB6A, 0xDB978DFC, 0x3D69EFD6, 0x10F5829C, 0x0FDCBE8C, 0x57A7FFE
 MARKERS = 60                      # More Map Markers: the same number as in the versions' gMK (check_asm.py), 60 at most: the room in the game's list
 NEXT = " Applies from the next game start."
 # The new rows: (slot, key, title, description, section, row priority, max or 0 for on/off). The slot numbers the
-# OWNTOG_TITLE_n / OWNTOG_VAL_n defines and the value slot. Free: 70 and 73 to 127. The section says which tab. Order inside a section: priority, high first.
+# OWNTOG_TITLE_n / OWNTOG_VAL_n defines and the value slot. Free: 70 and 75 to 127. The section says which tab. Order inside a section: priority, high first.
 ROWS = [
     (23, "vip_frame_rate", "Frame Rate",
      "0 = 30 FPS (the game), 1 = 60 FPS, 2 = 40 FPS (needs 120 Hz). Without a PS5 Pro, 40 FPS only holds at 1080p." + NEXT, "performance", 0x3E9, 2),
@@ -150,6 +150,12 @@ ROWS = [
     (58, "vip_prone", "Prone",
      "Press crouch twice (Circle, or L3 with Classic controls) on foot to lie down and crawl. One press of crouch or Jump gets you up to a crouch. "
      "You can aim a pistol or machine pistol while lying. With other weapons you crouch. Not in first person.", "action", 0x3D4, 0),
+    (73, "vip_photo_free", "Photo Studio Free Camera",
+     "In Photo Studio, R3 lets the camera fly: left stick to move, R2 / L2 for up and down, as fast as Photo Studio's Speed says. Focus, blur and the "
+     "rest work as always. R3 or Reset Camera (L3) goes back to the character.", "action", 0x3D3, 0),
+    (74, "vip_photo_focus", "Photo Studio Autofocus",
+     "In Photo Studio, the focus stays on your character while the camera moves. Move Focus Distance to focus by hand. Restore Default on that "
+     "line brings the autofocus back.", "action", 0x3D2, 0),
     (31, "vip_weather_fix", "Weather Fix",
      "Covers a weather edge case that the main game does not: weather that a mission left stuck. For rain, use Rain Fix.", "weather", 0x3E8, 0),
     (32, "vip_rain_fix", "Rain Fix",
@@ -270,7 +276,7 @@ NEEDS = {
     "vip_no_vignette": "g3", "vip_no_dark_edges": "gD", "vip_no_dof": "g4", "vip_no_lens_flare": "gL",
     "vip_no_motion_blur": "gMB", "vip_no_bloom": "gNB", "vip_no_heat_haze": "gHH", "vip_no_yellow_tint": "gYT", "vip_fps_counter": "gFP", "vip_color_filter": "gCFS", "vip_filter_strength": "gCFS",
     "vip_ultrawide": "gW21 gW32", "vip_fp_fov": "gV", "vip_tp_fov": "gV", "vip_camera_distance": "gCD", "vip_vehicle_camera_distance": "gCD", "vip_no_cam_shake": "gCS",
-    "vip_first_person": "g2", "vip_fp_sights": "gSI", "vip_freecam": "gFC", "vip_prone": "gPRN",
+    "vip_first_person": "g2", "vip_fp_sights": "gSI", "vip_freecam": "gFC", "vip_prone": "gPRN", "vip_photo_free": "gPF", "vip_photo_focus": "gPA",
     "vip_gyro": "gGY", "vip_gyro_tp": "gGY", "vip_gyro_fp": "gGY", "vip_gyro_sens": "gGY", "vip_gyro_sens_y": "gGY",
     "vip_gyro_inv_x": "gGY", "vip_gyro_inv_y": "gGY",
     "vip_frame_rate": "g0 g40", "vip_120hz": "gHZ", "vip_vrr_low_fps": "gHZ", "vip_resolution": "g1 g720", "vip_pro_preset": "gPS gPT",

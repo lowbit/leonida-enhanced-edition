@@ -35,7 +35,7 @@ OPTIONS = (
     ("Close Game Fix", "gX"), ("Remote Play Vibration Fix", "gRPV"), ("Allow Recording Everywhere", "gAR"),
     ("Offline Store Notice", "gSN"), ("The two LEONIDA tabs", "g_names"), ("Pictures beside rows of the tabs", "gRP"),
     ("Own pictures (tabs, Custom Radio, Uncensored)", "gBP"),
-    ("Looks, hair and beard of Jason and Lucia", "gLH"), ("No Clothing", "gNC"), ("Freecam", "gFC"), ("Prone", "gPRN"),
+    ("Looks, hair and beard of Jason and Lucia", "gLH"), ("No Clothing", "gNC gNP"), ("Freecam", "gFC"), ("Photo Studio Free Camera", "gPF"), ("Photo Studio Autofocus", "gPA"), ("Prone", "gPRN"),
     ("Gore Dead Bodies", "gGD"), ("Dismemberment", "gDM"), ("Explosion Dismemberment", "gEXD"), ("No Criminal Profile", "gNCP"),
     ("Lock Criminal Profile", "gPH"),
     ("No Relationship Loss", "gRL"), ("Uncensored", "gUC gSTK gBG"), ("Cash Steps", "gCA gCAL"), ("Cash Keypad", "gCAK"),
@@ -46,7 +46,7 @@ WITH_THE_TABS = {"gRP", "gBP"}                      # in as soon as a tab shows 
 SETTING_OF = {"gSE": "Weather fix"}                 # a group without a setting of its own that follows one without lines
 BLOCK = "Own memory block"
 # Owners in caves.map whose option has another name in the tabs
-OWNERS = {"Ultrawide 21:9": "Ultrawide", "Ultrawide 32:9": "Ultrawide", "FOV": "Third and First Person FOV", "First person": "First Person",
+OWNERS = {"Photo Studio autofocus": "Photo Studio Autofocus", "Photo Studio free camera": "Photo Studio Free Camera", "Ultrawide 21:9": "Ultrawide", "Ultrawide 32:9": "Ultrawide", "FOV": "Third and First Person FOV", "First person": "First Person",
           "Unlock hidden settings": "The two LEONIDA tabs", "Custom radio": "Custom Radio", "Weather fix": "Weather Fix",
           "No criminal profile": "No Criminal Profile", "Own block loader": BLOCK}
 # Pointers in the game's data that lead to code of ours: the name in game/<version>/, the option, what it is

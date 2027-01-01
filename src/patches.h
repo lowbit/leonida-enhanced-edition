@@ -41,6 +41,8 @@ static const struct pline NOT_HERE[] = LEFT_OUT;
 SHAPE(gL, 4);     /* LENS_LINES of its own, then the force lines No Bloom shares (live_code.h) */
 SHAPE(gGY, 6);    /* the constants, the code, the site */
 SHAPE(gSS, 2);    /* the cave, the site */
+SHAPE(gPF, 4);    /* asm/photo_free.asm, its site, asm/photo_scene.asm, its site */
+SHAPE(gPA, 2);
 SHAPE(gPRN, 9);   /* the cave and its site, the aim cave and its six */
 SHAPE(gRL, 3);    /* the cave, the two sites */
 SHAPE(gPH, 2);    /* the cave, the site */
@@ -81,6 +83,8 @@ static const struct pgroup GROUPS[] = {
   {CD_RIDE, 0, PAYLOAD_DATA(IN_SHAPE(gCD))},
   {"Freecam", 0, LINES(gFC)},
   {"Prone", 0, LINES(gPRN)},
+  {"Photo Studio free camera", 0, LINES(gPF)},
+  {"Photo Studio autofocus", 0, LINES(gPA)},
   {"Gyro aim", 0, LINES(gGY)},
   {"120 Hz", 1, LINES(gHZ)},
   {"VRR low FPS", 0, PAYLOAD_DATA(IN_SHAPE(gHZ))},   /* vrr.h: the frame lock alone */

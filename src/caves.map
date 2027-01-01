@@ -40,6 +40,12 @@ own    | 0xE810000 | 0xE810200   | Custom radio           |          | wheel lab
 own    | 0xE812000 | 0xE812080   | Dismemberment          |          | cut chance, value at +0x40
 own    | 0xE813000 | 0xE813800   | No clothing            |          | state (undress.c struct state)
 own    | 0xE814000 | 0xE816000   | No clothing            |          | undress/link.ld .text
+own    | 0xE828000 | 0xE828040   | No clothing            |          | asm/outfit_photo.asm
+own    | 0xE828040 | 0xE828300   | Photo Studio free camera |          | asm/photo_free.asm
+own    | 0xE828300 | 0xE828400   | Photo Studio free camera |          | asm/photo_scene.asm
+own    | 0xE828400 | 0xE828440   | Photo Studio free camera |          | state (photo_studio.h struct pf_box)
+own    | 0xE828440 | 0xE828600   | Photo Studio autofocus |          | asm/photo_focus.asm
+own    | 0xE828600 | 0xE828620   | Photo Studio autofocus |          | state (photo_studio.h struct pa_box)
 own    | 0xE816000 | 0xE817000   | Coke Baggie            |          | baggie/link.ld .text
 own    | 0xE817000 | 0xE817200   | Coke Baggie            |          | state (baggie.c struct state)
 own    | 0xE819000 | 0xE81A000   | Uncensored pictures    |          | bagpic/link.ld .text, the pictures of Custom radio and in Settings too
