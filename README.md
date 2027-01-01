@@ -62,7 +62,10 @@ The same goes for loading an older Leonida over a newer one.
 - Most rows work at once; the others say that they apply from the next game start. Your choices are saved in
   `/data/leonida-ee/`, so there is no need to edit any file. One exception: with Unlock Hidden Settings off both tabs are gone from
   the next start, and `Unlock hidden settings=1` in settings.txt (or Custom Radio on) brings them back.
-- Restore All and Restore Default stay grey in both tabs. Set a row back by hand, the defaults are in the tables below.
+- Restore All (hold Triangle, then Yes) sets every row of the open tab back to the game's own, as if Leonida was not there. Restore Default
+  (Square) does it for the row you are on. The other tab stays as it is. So Frame Rate goes to 0 (30 FPS), and 120 Hz, Weather Fix, Rain Fix
+  and Close Game Fix go off, whatever the tables below have as their default. Unlock Hidden Settings, Update Check and On / Off Messages go on:
+  they change nothing in the game, and the tabs need the first one.
 - Weather and Time of Day are not saved: they start at Story and 0 in every game.
 - Custom radio music: `/data/leonida-ee/radio/` (MP3, FLAC, OGG, WAV). Subfolders are playlists, each with an optional
   `cover.png` or `cover.jpg`. A `radio` folder on a USB drive or extended storage works too.

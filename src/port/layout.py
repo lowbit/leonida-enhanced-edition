@@ -69,7 +69,9 @@ GAME = {
 }
 # The ones with a name in data_tab.h, for asm/tab_list.asm and test_tabs.c: name -> 01.002.001.
 NAMES = {"TAB_SITE": 0x51D207E, "TAB_ROWS_SITE": 0x52BF070, "TAB_ALL_ROWS": 0x8C42A40, "TAB_ADD_ROW": 0x52C0010, "TAB_ALLOC": 0x6B700,
-         "TAB_MAKE": 0xAB31A0, "TAB_CLASS": 0xA0DD8C0, "TAB_ADD": 0x21C6600, "TAB_FIELD_PAGE": 0xE799360, "TAB_FIELD_TITLE": 0xE799380}
+         "TAB_MAKE": 0xAB31A0, "TAB_CLASS": 0xA0DD8C0, "TAB_ADD": 0x21C6600, "TAB_FIELD_PAGE": 0xE799360, "TAB_FIELD_TITLE": 0xE799380,
+         "TAB_FIELD_FIXED": 0xE79938C}
+FIELDS = tabrows.ACCESSOR + 0x20   # the fields a row answers: {pointer to the field's number, its place in the title record}, 0 = the end
 TAB_LIST = 0xE818850   # asm/tab_list.asm in place of 1.2.0's code for its one tab
 # 1.2.0's code lines and in each the 32-bit distances to somewhere else: (offset, offset of the next instruction).
 CODE = {
@@ -164,6 +166,21 @@ def omit_world_labels(data):
     data[addresses[0]], data[addresses[1]] = buf[:1024], buf[1024:]
 
 
+def omit_fixed_field(data, pointers, version):
+    """Take the field "this row cannot be restored" out of the table of fields our rows answer.
+
+    1.2.0's rows had it, so the game left Restore All and Restore Default grey, and would have passed our rows over. It is the
+    last one in the table, which ends at the first entry without a pointer.
+    """
+    at = FIELDS + 16 * 16
+    line = next(a for a, buf in data.items() if a <= at and at + 32 <= a + len(buf))
+    entry, end = struct.unpack_from("<QQ", data[line], at - line), struct.unpack_from("<QQ", data[line], at - line + 16)
+    if entry != (BASE + game(NAMES["TAB_FIELD_FIXED"], version), 76) or any(end):
+        raise ValueError("the last field of the tab's rows is not the one that fixes them")
+    data[line][at - line:at - line + 16] = bytes(16)
+    pointers.remove(at)
+
+
 def source_lines(source):
     """The lines of 1.2.0's g_names, address -> bytes: the tab's data records (checked), and all others."""
     data, other = {}, {}
@@ -246,6 +263,7 @@ def relocate(source, sites, folder):
         raise ValueError("expected the v1.2.0 title and value defines")
     data = {move(addr, places): buf for addr, buf in data.items()}
     left_out = set(re.findall(r"^#define NO_ROW_(\w+) 1\b", text, re.M))
+    omit_fixed_field(data, pointers, version)
     defines += tabrows.extend(data, pointers, move(OLD_LIST, places), left_out, tabrows.TEXTS.get(version, {}))
     check_pointers(data, pointers)
     code = relocate_code(other, version)

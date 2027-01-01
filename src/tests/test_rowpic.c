@@ -160,7 +160,7 @@ int main(void) {
     assert(g_mem != MAP_FAILED); g_base = (uint64_t)(uintptr_t)g_mem;
     static uint8_t b[2048];
     for (size_t i = 0; i < N_LINES(g_names); i++) { line_new(g_base, &g_names[i], b, sizeof b); memcpy(at(g_names[i].rva), b, g_names[i].n); }
-    for (uint32_t i = 0; i < 17; i++) { uint32_t v = 0x500 + i; memcpy(*(void **)((uint8_t *)at(0xE806090) + 16 * i), &v, 4); }
+    for (uint32_t i = 0; i < 16; i++) { uint32_t v = 0x500 + i; memcpy(*(void **)((uint8_t *)at(0xE806090) + 16 * i), &v, 4); }
     const uint32_t field = FIELD; memcpy(at(PIC_FIELD), &field, 4);
     put_jump(RI_IMAGE_CREATE, game_image); put_jump(RI_IMAGE_TEXTURE, game_texture); put_jump(BP_DRAW_FIRST, game_draw_first); put_jump(BP_WRAP, game_wrap); put_jump(PIC_SIZE_WAS, game_size); put_jump(PIC_TEXTURE_WAS, game_find);
     uint64_t v = (uint64_t)(uintptr_t)hal; memcpy(at(RI_HAL_A), &v, 8); v = (uint64_t)(uintptr_t)tm; memcpy(hal + 0x9E80, &v, 8); tm[0] = g_base + RI_TM_VT;
@@ -173,7 +173,7 @@ int main(void) {
         for (int i = 0; i < RP_N; i++) if (o[2] == g_base + RP_ROWS[i].val) mine = i;
         void *(*get)(void *, uint32_t) = (void *(*)(void *, uint32_t))(uintptr_t)cls[1]; uint32_t *p = get(obj, FIELD);
         assert(!!p == (mine >= 0) && cls[2] == *(uint64_t *)at(0xE806080)); if (p) { assert(*p == 0x4C454F00u + (uint32_t)mine); row_objects[mine] = obj; found++; }
-        for (uint32_t i = 0; i < 17; i++) assert(get(obj, 0x500 + i) == (uint8_t *)(uintptr_t)obj[1] + *(uint64_t *)at(0xE806098 + 16 * i));
+        for (uint32_t i = 0; i < 16; i++) assert(get(obj, 0x500 + i) == (uint8_t *)(uintptr_t)obj[1] + *(uint64_t *)at(0xE806098 + 16 * i));
         assert(!get(obj, 0x7777) && !(((int (*)(void *, uint32_t))(uintptr_t)cls[0])(obj, 0x7777) & 0xFF));
     }
     assert(rows > 60 && found == RP_N);

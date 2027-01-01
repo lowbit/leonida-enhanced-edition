@@ -519,7 +519,7 @@ static void tog_tick(void) {
             int r = cfg_set(t->name, v != 0);
             check_row(t->name, v ? "on" : "off");
             lg("%s row: %s from the next game start%s", t->name, v ? "on" : "off", r ? " (settings.txt NOT written)" : "");
-            if (!r) notify("%s %s from the next game start", t->name, v ? "on" : "off");
+            if (!r) switched_later("%s %s from the next game start", t->name, v ? "on" : "off");
             continue;
         }
         int st = live_state(t->l, t->n), on = st == 1;   /* 1 on, 0 off (caves a row left stay), -1 neither */
@@ -1352,7 +1352,7 @@ static void orow_tick(void) {
             notify("LEONIDA tabs off from the next game start%s. Unlock hidden settings=1 in settings.txt brings them back.",
                    ri >= 0 && g_cfg[ri] ? " (Custom radio on keeps them)" : "");
         } else if (!v && !strcmp(r->cfg[0], "Uncensored") && uc_here()) notify("Uncensored off from the next game start. A save you load then loses its items.");
-        else notify("%s %s from the next game start%s", r->name, or_val(r, (int)v), hz_hint(r->cfg[0], (int)v));
+        else switched_later("%s %s from the next game start%s", r->name, or_val(r, (int)v), hz_hint(r->cfg[0], (int)v));
     }
 }
 /* ---- LEONIDA > Camera > "Third Person FOV" (uint 0..74): the First Person FOV row's mapping, 0 = Off = 100 %, else
@@ -1601,7 +1601,7 @@ static void own_tick(void) {
                              bad > 1 ? " Some other patches could not be added either (see payload.log)." : "");
     else if (bad) notify("%d patches could not be added (see payload.log)", bad);
 }
-static void fov_tick(void) {
+static void fov_rows(void) {
     int t, p;
     if (g_tab_ready) fpfov_tick();
     if (IS_HERE(gSN)) store_tick();
@@ -1622,6 +1622,7 @@ static void fov_tick(void) {
         lg("FOV: third person %d%%, first person %d%%", t, p);
     } else { g_mem_t = t; g_mem_p = p; }                           /* failed: do not retry every second */
 }
+static void fov_tick(void) { said_hold(); fov_rows(); said_send(); }
 /* Follow fov.txt only while this build's complete FOV group is present. */
 static void game_loop(pid_t pid, uint64_t base, const struct pgroup *fovg) {
     int64_t cave_at = 0;
@@ -1711,9 +1712,10 @@ static void game_loop(pid_t pid, uint64_t base, const struct pgroup *fovg) {
             if (g_own_gone) { alive = 0; break; }                  /* it closed while a row's picture was made */
 #endif
             if (g_tab_ready && IS_HERE(gCFS) && now_ms() >= cf_at) { cf_at = now_ms() + 100; cf_tick(); }
-            if (!g_stations_ready) continue;
-            /* LEONIDA > Radio > Radio Volume row -> player "vol N": every 50 ms, so quick presses come one step at a time (#278) */
+            /* LEONIDA > Radio > Radio Volume row -> player "vol N": every 50 ms, so quick presses come one step at a time (#278). With Custom Radio
+               off too: the row would stay at 0, which is not its default, and a change would not be kept */
             if (g_tab_ready) radvol_tick();
+            if (!g_stations_ready) continue;
             rc_pad();
             if (g_tab_ready && g_game && radio_label_live()) ri_label();   /* new song text within 50 ms (was 250 ms) */
             if (g_own_gone) { alive = 0; break; }                  /* it closed while the held texts were looked through */
