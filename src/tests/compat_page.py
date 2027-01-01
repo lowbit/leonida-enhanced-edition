@@ -29,7 +29,7 @@ OPTIONS = (
     ("PS5 Pro Preset 1 (PSSR)", "gPS"), ("PS5 Pro Preset 2 (TAA)", "gPT"), ("PSSR Auto Exposure", "gPAE"), ("FPS Counter", "gFP"),
     ("Color Filter", "gCFS"), ("No Vignette", "g3"), ("No Dark Edges", "gD"), ("No Depth of Field", "g4"), ("No Lens Flare", "gL"),
     ("No Motion Blur", "gMB"), ("No Bloom", "gNB gL"), ("No Heat Haze", "gHH"), ("No Yellow Tint", "gYT"),
-    ("Third and First Person FOV", "gV"), ("First Person", "g2"), ("First Person Sights", "gSI"), ("Camera Distance, Vehicle Camera Distance", "gCD"), ("Gyro Aim", "gGY"),
+    ("Third and First Person FOV", "gV"), ("First Person", "g2"), ("First Person Sights", "gSI"), ("Camera Distance, Vehicle Camera Distance", "gCD"), ("Gyro Aim, Better Aim", "gGY"), ("Better Aim: turning in the first person sights", "gST"),
     ("No Camera Shake", "gCS"), ("Ultrawide", "gW21 gW32"), ("Weather, Time of Day", "gWR"), ("Weather Fix", "gSE"),
     ("Smooth Steering", "gSS"), ("Custom Radio", "gCRG"), ("Menu Music", "gMM gMR"), ("Skip Intro Logos", "g5"),
     ("Close Game Fix", "gX"), ("Remote Play Vibration Fix", "gRPV"), ("Allow Recording Everywhere", "gAR"),

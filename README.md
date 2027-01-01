@@ -121,6 +121,14 @@ The rows are in the order of the two tabs. A row switches live unless it says "f
 | Camera Distance | 100 | How far the camera stands behind you on foot, in percent of the game's own distance: 70 to 200, 100 = the game's own. The camera still comes closer at walls. It does not count while a weapon is up, in first person and in Freecam. | Yes |
 | Vehicle Camera Distance | 100 | The same for vehicles. Boats and aircraft should follow it too, that is not tried yet. | Yes (car and motorcycle) |
 | Gyro Aim and its six rows | off | Hold L2 on foot and turn the controller to aim. The rows below it set third and first person, speed and direction. | Partly |
+| Better Aim | off | On foot with L2 held and the weapon up, the right stick turns the camera directly, and the game's own stick handling for aiming is left out: a round dead zone, one curve, no sideways drift. Third and first person, also together with Gyro Aim. The rows below set how it feels; `stickaim.txt` has a few more numbers. | Partly |
+| ADS Sensitivity Preset | 2 | 1 Slow, 2 Medium, 3 Fast: sets all the rows below. 0 = your own numbers. | Partly |
+| ADS Look Horizontal Speed, ADS Look Vertical Speed | 20 | 5 to 100 percent: how quickly the view turns with the stick pushed all the way, 2.5 degrees per second for each percent. | Partly |
+| ADS Turning Horizontal Boost, ADS Turning Vertical Boost | 50, 20 | 0 to 100, added to the speed while the stick is pushed all the way. ADS Turning Boost Ramp Time (0 to 100 hundredths of a second) is the time until it is whole. | Partly |
+| Look Dampening Time | 5 | 0 to 50 hundredths of a second until the view turns at the expected speed, for small adjustments by tapping the stick. 0 = off. | Partly |
+| Look Input Curve | 1 | 0 = linear, 1 = exponential: small stick movements have less effect. | Partly |
+| Tweak Zone Aiming, Tweak Zone, Tweak Offset | 0, 60, 10 | 1 = on: small stick movements move the aim itself, and it goes back with the stick, for small corrections. Tweak Zone: 0 to 100 percent of the stick's way behind the deadzone in which they do. Tweak Offset: how far, 10 = 1 degree. | Not yet |
+| Right Stick Deadzone | 5 | 0 to 50 percent of the stick's way that is ignored. | Partly |
 | No Camera Shake | off | No shaking when shooting, from explosions and while driving fast. | Yes |
 | **Screen** | | | |
 | Ultrawide | 0 | 1 = 21:9, 2 = 32:9, for ultrawide monitors set to stretch. | Yes |
@@ -251,6 +259,7 @@ and everything in Leonida on that can be on together, Uncensored too. 0.4 worked
 ViceTuner 2.4.4, 01.003.001 and ViceTuner loaded first: its frame rate, the same rate in both, and different rates. Leonida first is not tested.
 
 - **Load order:** both before GTA VI starts, ViceTuner first.
+- **Better Aim:** set `atw=0` in ViceTuner. Its `atw` guesses the camera from the stick as the game would turn it, and the aim jitters with both on.
 - **Frame rate and 120 Hz belong together: take both from the same one.** ViceTuner always sets a frame rate.
   - ViceTuner's: put Frame Rate on 0 (30 FPS) in Leonida. It then leaves 120 Hz alone too.
   - Leonida's: set `fps` in ViceTuner to the same number as in Leonida, `refresh_hz=60` and `fg=0`.

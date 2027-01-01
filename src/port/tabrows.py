@@ -60,7 +60,7 @@ PLAY = joaat("leonida_page_play")
 TAB_HEADS = ((PAGE, joaat("vipatch"), "vip_tab", "LEONIDA"), (PLAY, joaat("leonida_play"), "leonida_tab_play", "LEONIDA PLAY"))
 # section: (label hash = joaat("vip_sec_<name>"), text, priority in its tab, the tab's page). Picture, Camera, Screen and Radio are 1.2.0 labels.
 SECTIONS = {name: (joaat("vip_sec_" + name), text, prio, page) for page, sections in (
-    (PAGE, (("performance", "Performance", 10), ("picture", "Picture", 8), ("camera", "Camera", 7), ("screen", "Screen", 6),
+    (PAGE, (("performance", "Performance", 10), ("aim", "Aim", 9), ("picture", "Picture", 8), ("camera", "Camera", 7), ("screen", "Screen", 6),
             ("weather", "Weather", 5), ("driving", "Driving", 3), ("radio", "Radio", 2), ("system", "System", 1))),
     (PLAY, (("looks", "Looks", 10), ("advanced_looks", "Advanced Looks", 9), ("action", "Action", 8), ("gore", "Gore", 7), ("rules", "Rules", 6),
             ("money", "Money and Map", 5))),
@@ -102,7 +102,7 @@ DROPPED = {0x4EFABB6A, 0xDB978DFC, 0x3D69EFD6, 0x10F5829C, 0x0FDCBE8C, 0x57A7FFE
 MARKERS = 60                      # More Map Markers: the same number as in the versions' gMK (check_asm.py), 60 at most: the room in the game's list
 NEXT = " Applies from the next game start."
 # The new rows: (slot, key, title, description, section, row priority, max or 0 for on/off). The slot numbers the
-# OWNTOG_TITLE_n / OWNTOG_VAL_n defines and the value slot. Free: 70 and 73 to 127. The section says which tab. Order inside a section: priority, high first.
+# OWNTOG_TITLE_n / OWNTOG_VAL_n defines and the value slot. Free: 70, 73, 74, 76, 77 and 90 to 127. The section says which tab. Order inside a section: priority, high first.
 ROWS = [
     (23, "vip_frame_rate", "Frame Rate",
      "0 = 30 FPS (the game), 1 = 60 FPS, 2 = 40 FPS (needs 120 Hz). Without a PS5 Pro, 40 FPS only holds at 1080p." + NEXT, "performance", 0x3E9, 2),
@@ -144,6 +144,33 @@ ROWS = [
     (62, "vip_fp_sights", "First Person Sights",
      "In first person, press R3 once while you aim: every L2 after that uses the sights until you press R3 again. On foot only. Works with "
      "red dots too, scopes stay as they are.", "camera", 0x3E1, 0),
+    (75, "vip_stick_aim", "Better Aim",
+     "Hold L2 on foot: the right stick turns the camera directly, and the game's own stick handling for aiming is left out. The rows below set how it feels.",
+     "aim", 0x3E0, 0),
+    (86, "vip_aim_preset", "ADS Sensitivity Preset",
+     "1 = Slow, 2 = Medium (default), 3 = Fast. Sets all the rows below. 0 = Custom, your own numbers.", "aim", 0x3DF, 3),
+    (78, "vip_ads_speed_x", "ADS Look Horizontal Speed",
+     "How quickly your view rotates left and right while aiming, in percent.", "aim", 0x3DE, 100),
+    (79, "vip_ads_speed_y", "ADS Look Vertical Speed",
+     "How quickly your view rotates up and down while aiming, in percent.", "aim", 0x3DD, 100),
+    (80, "vip_ads_boost_x", "ADS Turning Horizontal Boost",
+     "Added to the horizontal speed at full stick. 0 = off.", "aim", 0x3DC, 100),
+    (81, "vip_ads_boost_y", "ADS Turning Vertical Boost",
+     "Added to the vertical speed at full stick. 0 = off.", "aim", 0x3DB, 100),
+    (82, "vip_ads_ramp", "ADS Turning Boost Ramp Time",
+     "The time it takes to reach the boost speed. 20 = 0.20 seconds. 0 = instantly.", "aim", 0x3DA, 100),
+    (83, "vip_look_dampening", "Look Dampening Time",
+     "The time it takes to reach the full look speed. Allows small adjustments by tapping the stick. 20 = 0.20 seconds. 0 = off.", "aim", 0x3D9, 50),
+    (84, "vip_look_curve", "Look Input Curve",
+     "0 = Linear. 1 = Exponential: small stick movements have less effect, for more precision.", "aim", 0x3D8, 1),
+    (85, "vip_right_deadzone", "Right Stick Deadzone",
+     "How far the stick moves before it does anything, in percent.", "aim", 0x3D7, 50),
+    (87, "vip_tweak_aiming", "Tweak Zone Aiming",
+     "1 = On: tiny right stick movements make small adjustments to your aim. 0 = Off.", "aim", 0x3D6, 1),
+    (88, "vip_tweak_zone", "Tweak Zone",
+     "How much of the stick's area tweaks your aim, in percent. 0 = only the deadzone.", "aim", 0x3D5, 100),
+    (89, "vip_tweak_offset", "Tweak Offset",
+     "How far the Tweak Zone can move your aim. 10 = 1.0, 100 = 10.0. 0 = no tweaking.", "aim", 0x3D4, 100),
     (30, "vip_freecam", "Freecam",
      "R3 + D-pad Left: a free camera you fly with the sticks. R3 + D-pad Left again to go back. "
      "The right stick follows the game's Inverted Controls setting.", "action", 0x3D5, 0),
@@ -246,7 +273,8 @@ ROWS = [
 ]
 
 # Rows with a number that does not begin at 0 or go up by 1: the row's key -> (the lowest one, the step)
-RANGES = {"vip_camera_distance": (70, 10), "vip_vehicle_camera_distance": (70, 10)}
+RANGES = {"vip_ads_speed_x": (5, 5), "vip_ads_speed_y": (5, 5), "vip_ads_boost_x": (0, 5), "vip_ads_boost_y": (0, 5), "vip_ads_ramp": (0, 5),
+          "vip_look_dampening": (0, 5), "vip_tweak_zone": (0, 5), "vip_tweak_offset": (0, 5), "vip_camera_distance": (70, 10), "vip_vehicle_camera_distance": (70, 10)}
 
 # Rows that show a name instead of their number: the row's key -> the game's option list the row uses, that list's own keys, and the names,
 # option 0 up. weather_names.h puts a longer list of ours in its place. The game asks the list too (here for the colors of the icons in shop
@@ -272,7 +300,9 @@ NEEDS = {
     "vip_ultrawide": "gW21 gW32", "vip_fp_fov": "gV", "vip_tp_fov": "gV", "vip_camera_distance": "gCD", "vip_vehicle_camera_distance": "gCD", "vip_no_cam_shake": "gCS",
     "vip_first_person": "g2", "vip_fp_sights": "gSI", "vip_freecam": "gFC", "vip_prone": "gPRN",
     "vip_gyro": "gGY", "vip_gyro_tp": "gGY", "vip_gyro_fp": "gGY", "vip_gyro_sens": "gGY", "vip_gyro_sens_y": "gGY",
-    "vip_gyro_inv_x": "gGY", "vip_gyro_inv_y": "gGY",
+    "vip_gyro_inv_x": "gGY", "vip_gyro_inv_y": "gGY", "vip_stick_aim": "gGY", "vip_aim_preset": "gGY", "vip_ads_speed_x": "gGY", "vip_ads_speed_y": "gGY", "vip_ads_boost_x": "gGY", "vip_ads_boost_y": "gGY",
+    "vip_ads_ramp": "gGY", "vip_look_dampening": "gGY", "vip_look_curve": "gGY", "vip_right_deadzone": "gGY",
+    "vip_tweak_aiming": "gGY", "vip_tweak_zone": "gGY", "vip_tweak_offset": "gGY",
     "vip_frame_rate": "g0 g40", "vip_120hz": "gHZ", "vip_vrr_low_fps": "gHZ", "vip_resolution": "g1 g720", "vip_pro_preset": "gPS gPT",
     "vip_pssr_exposure": "gPAE",
     "vip_weather": "HAS_WORLD gWR", "vip_time_of_day": "HAS_WORLD gWR", "vip_weather_fix": "HAS_WORLD",

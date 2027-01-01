@@ -2,7 +2,7 @@
 GSTATE = 0xE800900;   /* payload own memory block (OWN_RVA 0xE800000, vipatch.c) */
 RADIO  = RADIO_OBJECT;
 FCST   = FC_S;
-BACK   = OL_BACK;
+BACK   = 0xE826000;   /* asm/stick_aim.asm, which goes back to OL_BACK */
 GPDIR  = GY_DIRECTOR;
 VT_TP  = GY_VT_TP;
 VT_FP  = GY_VT_FP;

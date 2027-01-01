@@ -78,4 +78,8 @@ own    | 0xE824000 | 0xE824200   | Menu music radio       |          | four hook
 own    | 0xE824200 | 0xE824220   | Menu music radio       |          | state: player's radio heard, menu open, what to pause, its sounds
 own    | 0xE825000 | 0xE825100   | Unlock hidden settings |          | asm/row_field.asm: the rows with a picture
 own    | 0xE825100 | 0xE825200   | Pictures in Settings   |          | asm/row_pic.asm
+own    | 0xE826000 | 0xE826700   | Gyro aim               |          | Better Aim: asm/stick_aim.asm, behind Gyro aim's code
+own    | 0xE826700 | 0xE826800   | Gyro aim               |          | Better Aim: settings and state (stick_aim.h struct sa_box)
+own    | 0xE827200 | 0xE827280   | Gyro aim               |          | Better Aim: asm/sights_turn.asm
+own    | 0xE827280 | 0xE827300   | Gyro aim               |          | Better Aim: asm/aim_hold.asm
 own    | 0xE83F000 | 0xE840000   | Own block loader       |          | checks

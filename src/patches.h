@@ -39,7 +39,8 @@ static const struct pline NOT_HERE[] = LEFT_OUT;
 #define IN_SHAPE(l) (N_LINES(l) != N_LINES(NOT_HERE))
 #define SHAPE(l, n) _Static_assert(!IN_SHAPE(l) || N_LINES(l) == (n), #l ": another number of lines than the code expects")
 SHAPE(gL, 4);     /* LENS_LINES of its own, then the force lines No Bloom shares (live_code.h) */
-SHAPE(gGY, 6);    /* the constants, the code, the site */
+SHAPE(gST, 4);    /* asm/sights_turn.asm, its site, asm/aim_hold.asm, its site */
+SHAPE(gGY, 7);    /* the constants, the code, asm/stick_aim.asm, the site */
 SHAPE(gSS, 2);    /* the cave, the site */
 SHAPE(gPRN, 9);   /* the cave and its site, the aim cave and its six */
 SHAPE(gRL, 3);    /* the cave, the two sites */
@@ -82,6 +83,7 @@ static const struct pgroup GROUPS[] = {
   {"Freecam", 0, LINES(gFC)},
   {"Prone", 0, LINES(gPRN)},
   {"Gyro aim", 0, LINES(gGY)},
+  {"Better aim", 0, PAYLOAD_DATA(IN_SHAPE(gGY))},   /* stick_aim.h: with Gyro aim's lines */
   {"120 Hz", 1, LINES(gHZ)},
   {"VRR low FPS", 0, PAYLOAD_DATA(IN_SHAPE(gHZ))},   /* vrr.h: the frame lock alone */
   {"Custom radio", 0, LINES(gCRG)},

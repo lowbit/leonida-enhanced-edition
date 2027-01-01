@@ -79,7 +79,8 @@ An option changes its places only while it is on. Some go in and out while you p
 | First Person |  | `0x4A84D03` | `0x4BBE045` |
 | First Person Sights |  | `0xC4FBD4` | `0x1086726` |
 | Camera Distance, Vehicle Camera Distance |  | `0x111AF6D`, `0x111B047` | `0xF26E9D`, `0xF26F77` |
-| Gyro Aim |  | `0x8389FC2` | `0x8412402` |
+| Gyro Aim, Better Aim |  | `0x8389FC2` | `0x8412402` |
+| Better Aim: turning in the first person sights |  | `0x1E89EAD`, `0x4A9A888` | none |
 | No Camera Shake |  | `0xCAACC0`, `0x452B081`, `0x452B6F4` | `0xEC6C40`, `0x467BFA1`, `0x467C614` |
 | Ultrawide |  | `0x97C05C`, `0x173A35C` | `0xA7A30C`, `0x196C03C` |
 | Weather, Time of Day |  | `0x14CB4D5` | `0x151BF2C` |
@@ -223,7 +224,7 @@ Most of these are pointers to a list or a table, and what Leonida changes is in 
 - `/data/leonida-ee/` is its folder. Please write nothing there.
 
 <!-- made by compat_page.py: files -->
-Files there: `clothes.txt`, `colorfilter.txt`, `dismemberment.txt`, `fov.txt`, `fpfovrow.txt`, `freecam.txt`, `gyro.txt`, `gyrorows.txt`, `migrate-retry.txt`, `migrated.txt`, `payload.log`, `radiovol.txt`, `settings.txt`, `starting.txt`, `store.txt`, `told-40fps.txt`, and the folder `radio/`.
+Files there: `clothes.txt`, `colorfilter.txt`, `dismemberment.txt`, `fov.txt`, `fpfovrow.txt`, `freecam.txt`, `gyro.txt`, `gyrorows.txt`, `migrate-retry.txt`, `migrated.txt`, `payload.log`, `radiovol.txt`, `settings.txt`, `starting.txt`, `stickaim.txt`, `store.txt`, `told-40fps.txt`, and the folder `radio/`.
 <!-- end -->
 
 <details>
@@ -300,6 +301,19 @@ Files there: `clothes.txt`, `colorfilter.txt`, `dismemberment.txt`, `fov.txt`, `
 69  0xE80F314  vip_lock_criminal_profile
 71  0xE80F31C  vip_camera_distance
 72  0xE80F320  vip_vehicle_camera_distance
+75  0xE80F32C  vip_stick_aim
+78  0xE80F338  vip_ads_speed_x
+79  0xE80F33C  vip_ads_speed_y
+80  0xE80F340  vip_ads_boost_x
+81  0xE80F344  vip_ads_boost_y
+82  0xE80F348  vip_ads_ramp
+83  0xE80F34C  vip_look_dampening
+84  0xE80F350  vip_look_curve
+85  0xE80F354  vip_right_deadzone
+86  0xE80F358  vip_aim_preset
+87  0xE80F35C  vip_tweak_aiming
+88  0xE80F360  vip_tweak_zone
+89  0xE80F364  vip_tweak_offset
 ```
 <!-- end -->
 
@@ -433,6 +447,7 @@ address     n  the game                                    Leonida              
 0x1A65733   4  99e5590c                                    01fd1808                                    PS5 Pro Preset 1 (PSSR), PS5 Pro Preset 2 (TAA)
 0x1B0BBE4   5  e82749ffff                                  e817d4d00c                                  Own pictures (tabs, Custom Radio, Uncensored)
 0x1E19C40   8  554889e541574156                            e9bbeb9f0c909090                            The two LEONIDA tabs
+0x1E89EAD   6  498b064c89f7                                e9ced3990c90                                Better Aim: turning in the first person sights
 0x1FE7499   5  e862119f04                                  e8881b830c                                  Own pictures (tabs, Custom Radio, Uncensored)
 0x2398293   5  e858348c06                                  e8d8ce480c                                  Pictures beside rows of the tabs
 0x26BBCF5   5  e8c66ec6fd                                  e80ea3150c                                  Uncensored
@@ -478,6 +493,7 @@ address     n  the game                                    Leonida              
 0x47FB2F8   7  803d21abeb0900                              eb339090909090                              Menu Music
 0x48005B5   7  803d6458eb0900                              e9c10000009090                              Menu Music
 0x4A84D03  19  80bbd8000000018b83980000000f84500d0000      e9d84544049090909090909090909090909090      First Person
+0x4A9A888   9  c4c17b1086001c0000                          e973c9d80990909090                          Better Aim: turning in the first person sights
 0x4FD01E0   6  0f8689010000                                e91b1e840990                                Dismemberment
 0x4FD06F5   4  48214d80                                    0f1f4000                                    Dismemberment
 0x50A7309   1  75                                          eb                                          Offline Store Notice
@@ -537,7 +553,7 @@ address     n  the game                                    Leonida              
 0x8386FD3   7  488b3deea3bf05                              e9281049069090                              Freecam
 0x8386FDF   7  80bf5c04000000                              e91cd048069090                              No Clothing
 0x8389FC2   7  83bbb005000000                              e93905b4009090                              Own memory block
-0x8389FC2   7  83bbb005000000                              e9396047069090                              Gyro Aim
+0x8389FC2   7  83bbb005000000                              e9396047069090                              Gyro Aim, Better Aim
 0x838A8F9   5  c578134338                                  e9028e4706                                  Smooth Steering
 0x83A09B3   4  1833c605                                    804a8501                                    PS5 Pro Preset 1 (PSSR), PS5 Pro Preset 2 (TAA)
 0x83A09D0   4  fb32c605                                    634a8501                                    PS5 Pro Preset 1 (PSSR), PS5 Pro Preset 2 (TAA)
@@ -730,7 +746,7 @@ address     n  the game                                    Leonida              
 0x840F873   7  488b3dce54c505                              e9888740069090                              Freecam
 0x840F87F   7  80bf5c04000000                              e97c4740069090                              No Clothing
 0x8412402   7  83bbb005000000                              e9796fb5009090                              Own memory block
-0x8412402   7  83bbb005000000                              e9f9db3e069090                              Gyro Aim
+0x8412402   7  83bbb005000000                              e9f9db3e069090                              Gyro Aim, Better Aim
 0x8412D39   5  c578134338                                  e9c2093f06                                  Smooth Steering
 0x8428DE8   4  63e8cb05                                    ebdd8601                                    PS5 Pro Preset 1 (PSSR), PS5 Pro Preset 2 (TAA)
 0x8428E05   4  46e8cb05                                    cedd8601                                    PS5 Pro Preset 1 (PSSR), PS5 Pro Preset 2 (TAA)

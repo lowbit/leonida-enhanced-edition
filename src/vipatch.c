@@ -496,6 +496,7 @@ static int file_set(const char *path, const char *name, int v) {
 static int cfg_set(const char *name, int v) { return file_set(CFG, name, v); }
 #include "switched.h"
 #include "tabs.h"
+static int sa_get(void), gyro_wanted(void);       /* stick_aim.h: its code is in the group of Gyro Aim */
 static void tog_tick(void) {
     for (int i = 0; i < NTOG; i++) {
         const struct vtog *t = &TOG[i];
@@ -524,6 +525,8 @@ static void tog_tick(void) {
         }
         int st = live_state(t->l, t->n), on = st == 1;   /* 1 on, 0 off (caves a row left stay), -1 neither */
         if (t->alt && live_state(t->alt, t->altn) == 1) on = 1;                /* settings.txt form of the patch */
+        const int gyro = t->l == gGY + 1;
+        if (gyro) on = on && gyro_wanted();
         uint8_t v = 0;
         if (g_tog_last[i] < 0) { v = (uint8_t)on; phys_rw(g_base + t->val_rva, &v, 1, 1); g_tog_last[i] = on; continue; }
         if (phys_rw(g_base + t->val_rva, &v, 1, 0)) continue;
@@ -532,7 +535,8 @@ static void tog_tick(void) {
         g_tog_last[i] = want;
         if (want == on) continue;
         int r, shared = t->l == gNB || t->l == gL;
-        if (want && st) r = -1;
+        if (gyro && st == 1 && (want || sa_get() == 1)) r = 0;     /* in for Better Aim: gy_tick switches */
+        else if (want && st) r = -1;
         else if (want && t->l == gNB) {                                     /* force lines before the slot call */
             r = nb_force(1) || live_write(t->l, t->n, 1);
             if (r) nb_force(0);                                              /* out again unless No lens flare is on */
@@ -920,7 +924,7 @@ static void gy_tick(void) {
     float syaw = rows ? (float)g_gyr[2] * 0.1f : g_gy_sens;      /* X row (yaw) */
     float spitch = (rows ? (float)g_gyr[3] * 0.1f : g_gy_sens) * g_gy_pitch;   /* Y row (pitch) x gyro.txt pitch */
     int ix = rows ? (int)g_gyr[4] : g_gy_ix, iy = rows ? (int)g_gyr[5] : g_gy_iy;   /* invert: the rows (start from gyro.txt) */
-    struct gyset w = { (uint32_t)g_gy_mode, ix ? -syaw : syaw, iy ? -spitch : spitch, g_gy_dz, g_gy_sm };
+    struct gyset w = { gyro_wanted() ? (uint32_t)g_gy_mode : 0u, ix ? -syaw : syaw, iy ? -spitch : spitch, g_gy_dz, g_gy_sm };
     uint32_t local = 0, off[2] = { rows ? !g_gyr[0] : 0u, rows ? !g_gyr[1] : 0u };
     struct gyset cur; uint32_t coff[2];
     if (phys_rw(g_base + GY_S + 0x20, &cur, sizeof cur, 0) || phys_rw(g_base + GY_S + 0xBC, coff, 8, 0)) return;
@@ -1177,6 +1181,7 @@ static int ytr_get(void) { return g_own ? live_get("No Yellow Tint") : -1; }
 static int ytr_set(int v) { return live_set("No Yellow Tint", v); }
 #include "prone.h"
 #include "sights.h"
+#include "stick_aim.h"
 #include "relationship.h"
 #include "profile_hold.h"
 #include "map_markers.h"
@@ -1248,6 +1253,7 @@ static const struct orow OROWS[] = {
     { OWNTOG_TITLE_29, OWNTOG_VAL_29, "vip_first_person", "First person", { "First person" }, NULL, NULL, NULL },
     { OWNTOG_TITLE_30, OWNTOG_VAL_30, "vip_freecam", "Freecam", { "Freecam" }, NULL, fcr_get, fcr_set },
     { OWNTOG_TITLE_62, OWNTOG_VAL_62, "vip_fp_sights", "First person sights", { "First person sights" }, NULL, sir_get, sir_set },
+    { OWNTOG_TITLE_75, OWNTOG_VAL_75, "vip_stick_aim", "Better aim", { "Better aim" }, NULL, sa_get, sa_set },
     { OWNTOG_TITLE_58, OWNTOG_VAL_58, "vip_prone", "Prone", { "Prone" }, NULL, prr_get, prr_set },
     { OWNTOG_TITLE_31, OWNTOG_VAL_31, "vip_weather_fix", "Weather fix", { "Weather fix" }, NULL, wfr_get, wfr_set },
     { OWNTOG_TITLE_32, OWNTOG_VAL_32, "vip_rain_fix", "Rain fix", { "Rain fix" }, NULL, rfr_get, rfr_set },
@@ -1608,6 +1614,8 @@ static void fov_tick(void) {
     fov_read(&t, &p);
     if (g_tab_ready) { rows_tick(); if (g_own_gone) return; tpfov_tick(t); }
     if (g_own) { if (IS_HERE(gDM)) dm_tick(); if (g_own_gone) return; if (IS_HERE(gCD)) cd_tick(); if (g_own_gone) return; nc_tick(); }
+    if (IS_HERE(gGY) && g_own && !g_own_pending) sa_tick();
+    if (g_own_gone) return;
     if (IS_HERE(gGY) && g_own) gy_tick();
     if (g_game && g_cave && g_mem_t) {
         uint32_t third = 0, first_p = 0;
@@ -1633,6 +1641,7 @@ static void game_loop(pid_t pid, uint64_t base, const struct pgroup *fovg) {
     cf_reset();
     world_new_game();
     cd_new_game();
+    sa_new_game();
     rl_new_game();
     gym_new_game();
     race_new_game();

@@ -218,15 +218,16 @@ static void score_tick(void) {
 }
 
 /* ---- CHECK: one line per option that is on, one for all that are off */
+static int is_on(const char *name) { int i = cfg_index(name); return i >= 0 && g_on[i]; }
 static int off_line_stays(const struct pline *g, int k) {      /* a site of ours that stays in although its option is off */
     for (int i = 0; i < N_GROUPS; i++)                         /* an option that is on has the same line (60 and 40 FPS) */
         for (int j = 0; g_on[i] && j < GROUPS[i].n; j++) if (GROUPS[i].l[j].rva == g[k].rva) return 1;
+    if (g == gGY) return is_on("Better aim");
     if (g == gW21 || g == gW32) return k == 2;                 /* the aspect site, on a cave at 16:9 */
     if (g != gL || k < LENS_LINES) return 0;                   /* the lines No Bloom shares */
     int nb = cfg_index("No Bloom");
     return nb >= 0 && g_on[nb];
 }
-static int is_on(const char *name) { int i = cfg_index(name); return i >= 0 && g_on[i]; }
 static int ck_wanted(int i) {          /* Menu Music on Radio puts the lines of Off in too */
     return g_on[i] || (GROUPS[i].l == gMM && is_on("Menu music radio"));
 }
