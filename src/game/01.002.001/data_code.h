@@ -410,6 +410,9 @@ static const struct pline gPRN[] = {
   {0x2850d35, 5, "e816ada9fe", "e836c4fc0b"},
   {0x2dc2a75, 5, "e8d68f52fe", "e806a7a50b"},
 };
+/* Run Anywhere: its places in this version are not known yet */
+#define NO_ROW_vip_run_anywhere 1
+static const struct pline gRA[] = LEFT_OUT;
 /* No Relationship Loss (asm/relationship.asm, relationship.h) */
 #define RL_EVENT 0x6CAEC11u    /* ADD_RELATIONSHIP_EVENT, just before it adds the points */
 #define RL_MOD   0x6CAE027u    /* ADD_RELATIONSHIP_MODIFIER, the same */

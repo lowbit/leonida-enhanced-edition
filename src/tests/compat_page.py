@@ -35,7 +35,7 @@ OPTIONS = (
     ("Close Game Fix", "gX"), ("Remote Play Vibration Fix", "gRPV"), ("Allow Recording Everywhere", "gAR"),
     ("Offline Store Notice", "gSN"), ("The two LEONIDA tabs", "g_names"), ("Pictures beside rows of the tabs", "gRP"),
     ("Own pictures (tabs, Custom Radio, Uncensored)", "gBP"),
-    ("Looks, hair and beard of Jason and Lucia", "gLH"), ("No Clothing", "gNC"), ("Freecam", "gFC"), ("Prone", "gPRN"),
+    ("Looks, hair and beard of Jason and Lucia", "gLH"), ("No Clothing", "gNC"), ("Freecam", "gFC"), ("Prone", "gPRN"), ("Run Anywhere", "gRA"),
     ("Gore Dead Bodies", "gGD"), ("Dismemberment", "gDM"), ("Explosion Dismemberment", "gEXD"), ("No Criminal Profile", "gNCP"),
     ("Lock Criminal Profile", "gPH"),
     ("No Relationship Loss", "gRL"), ("Uncensored", "gUC gSTK gBG"), ("Cash Steps", "gCA gCAL"), ("Cash Keypad", "gCAK"),

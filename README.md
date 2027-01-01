@@ -175,6 +175,7 @@ Limits of Menu Music on 2 (radio):
 | **Action** | | | |
 | Freecam | off | R3 + D-pad Left: a free camera. The right stick follows the game's own setting Inverted Controls: Look. | Yes |
 | Prone | off | Press the crouch button of your control scheme twice (Circle, or L3 with Classic) on foot to lie down and crawl. One press of crouch or Jump gets you up to a crouch, two presses of crouch to your feet. You can aim and shoot a pistol or a machine pistol while lying; let go of aim before you get up. With every other weapon, such as rifles and the Vom Feuer VF5 SMG, and with a scope, aiming or shooting gets you up to a crouch. Not in first person: you cannot lie down in it, and switching it on while you lie gets you up to a crouch. It works only where you can crouch. | Yes |
+| Run Anywhere | off | Jason and Lucia can run and sprint where the game only lets them walk, such as shops, homes and hotel lobbies. A mission or a robbery can still slow them down. GTA VI 01.003.001 only. | Yes |
 | **Gore** | | | |
 | Gore Dead Bodies | off | Limbs can still be shot off long after someone died. The game stops that after 10 seconds. | Yes |
 | Dismemberment | 0 | Chance in percent that a bullet takes a limb or the head off. 0 = the game's own chance, 100 = every hit. | Yes (at 100) |

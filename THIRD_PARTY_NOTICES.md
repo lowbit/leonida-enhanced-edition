@@ -30,3 +30,6 @@ idea for No Yellow Tint, to take the game's color temperature and tint, is keira
 people who wrote or found something in VI-Patch and in Leonida Enhanced Edition are named in the
 [credits of the 1.2.0 README](https://github.com/lowbit/leonida-enhanced-edition/blob/v1.2.0/README.md#credits). Thank you
 all.
+
+Run Anywhere: that an area's movement profile makes the walk, and the names of the slow ones, come from Sprint Indoors by Daniel210191 in
+[Kerosene](https://github.com/ACDevkit/Kerosene) (MIT). The code is our own.

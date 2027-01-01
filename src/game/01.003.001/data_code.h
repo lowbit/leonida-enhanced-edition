@@ -417,6 +417,20 @@ static const struct pline gPRN[] = {
   {0x3014db5, 5, "e8e66713fe", "e8b683800b"},
   {0x2e0b2d5, 5, "e8c60234fe", "e8a61ea10b"},
 };
+/* Run Anywhere (asm/run_anywhere.asm, run_anywhere.h). The four calls of RA_BOARD: a person's number -> the blackboard, or 0 */
+#define RA_BOARD  0x13790u
+#define RA_READ   0x252080u    /* rdi = blackboard + 0x40, rsi = key, rdx = where the u32 goes; al = there is one */
+#define RA_CURVE  0x2525CEu    /* in the function that picks the speed curve */
+#define RA_NAME   0x252753u    /* in the one that answers the profile's name */
+#define RA_RECORD 0x3949E33u   /* in the one that copies the profile's record */
+#define RA_MOVER  0x18E9A8Au   /* in the one that keeps the mover's limits */
+static const struct pline gRA[] = {
+  {0xe827000, 150, "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000", "488b05f90f3dff4885c0746d39b89c00000075654883ec18e873c77ef148894424084885c07435488d7840bedea4ceea488d1424c70200000000e841b0a2f184c074198b0424488d0d31000000ba06000000394491fc740effca75f6488b4424084883c418c3ff059400000089059200000031c04883c418c3e912c77ef179bfe4dbc56f90e2ea936921371509e99a01487782ad3a82"},
+  {0x2525ce, 5, "e8bd11dcff", "e82d4a5d0e"},   /* the speed curve */
+  {0x252753, 5, "e83810dcff", "e8a8485d0e"},   /* the name */
+  {0x3949e33, 5, "e858996cfc", "e8c8d1ed0a"},   /* the record */
+  {0x18e9a8a, 5, "e8019d72fe", "e871d5f30c"},   /* the mover */
+};
 /* No Relationship Loss (asm/relationship.asm, relationship.h) */
 #define RL_EVENT 0x6BC99B1u    /* ADD_RELATIONSHIP_EVENT, just before it adds the points */
 #define RL_MOD   0x6BC8DC7u    /* ADD_RELATIONSHIP_MODIFIER, the same */

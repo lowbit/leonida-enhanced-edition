@@ -99,6 +99,7 @@ An option changes its places only while it is on. Some go in and out while you p
 | No Clothing |  | `0x5B2F359`, `0x6AD4AC8`, `0x6AD6598`, `0x6B98F24`, `0x8386FDF` | `0x5C38F59`, `0x6BB2A98`, `0x6BB4568`, `0x6C7C244`, `0x840F87F` |
 | Freecam |  | `0x97B89C`, `0x8386FD3` | `0xA79B4C`, `0x840F873` |
 | Prone |  | `0xF40A86`, `0xFA75D2`, `0xFA7620`, `0x2E0B2D5`, `0x3014DB5`, `0x573BE66`, `0x573C1CD` | `0xB643C2`, `0xB64410`, `0x101F632`, `0x2850D35`, `0x2DC2A75`, `0x5842536`, `0x58428A4` |
+| Run Anywhere |  | `0x2525CE`, `0x252753`, `0x18E9A8A`, `0x3949E33` | none |
 | Gore Dead Bodies |  | `0x5F3CCCE` | `0x603702E` |
 | Dismemberment |  | `0x4FD01E0`, `0x4FD06F5` | `0x50F36DA`, `0x50F3BB8` |
 | Explosion Dismemberment |  | `0x5C84D90` | `0x5D7A657` |
@@ -300,6 +301,7 @@ Files there: `clothes.txt`, `colorfilter.txt`, `dismemberment.txt`, `fov.txt`, `
 69  0xE80F314  vip_lock_criminal_profile
 71  0xE80F31C  vip_camera_distance
 72  0xE80F320  vip_vehicle_camera_distance
+76  0xE80F330  vip_run_anywhere
 ```
 <!-- end -->
 
@@ -391,6 +393,8 @@ address     n  the game                                    Leonida              
 0xF72BE     4  0dcaf00d                                    75e1af09                                    PS5 Pro Preset 2 (TAA)
 0xF72FF     4  ccc9f00d                                    34e1af09                                    PS5 Pro Preset 2 (TAA)
 0xFBC7C     4  4f80f00d                                    b797af09                                    PS5 Pro Preset 2 (TAA)
+0x2525CE    5  e8bd11dcff                                  e82d4a5d0e                                  Run Anywhere
+0x252753    5  e83810dcff                                  e8a8485d0e                                  Run Anywhere
 0x5466EE    7  4c8bbd60fdffff                              e9bdb92b0e9090                              Custom Radio
 0x547689    7  4c8bbd60fdffff                              e952aa2b0e9090                              Custom Radio
 0x5CC5F0    8  e04881ecc0030000                            e0e90a60230e9090                            Custom Radio
@@ -429,6 +433,7 @@ address     n  the game                                    Leonida              
 0x173A35C   8  c5fa118bdc060000                            e960ff78070f1f00                            Third and First Person FOV
 0x173A35C   8  c5fa118bdc060000                            e9bffe78070f1f00                            Ultrawide
 0x18998BF   7  803d5ac5e10c00                              e9bca7f80c9090                              Menu Music
+0x18E9A8A   5  e8019d72fe                                  e871d5f30c                                  Run Anywhere
 0x194DF72   7  488d05678d5b09                              e989aaec0c9090                              FPS Counter
 0x1A65733   4  99e5590c                                    01fd1808                                    PS5 Pro Preset 1 (PSSR), PS5 Pro Preset 2 (TAA)
 0x1B0BBE4   5  e82749ffff                                  e817d4d00c                                  Own pictures (tabs, Custom Radio, Uncensored)
@@ -452,6 +457,7 @@ address     n  the game                                    Leonida              
 0x370F557   4  74478f0a                                    dc5e4e06                                    PS5 Pro Preset 2 (TAA)
 0x370F6B9   4  12468f0a                                    7a5d4e06                                    PS5 Pro Preset 2 (TAA)
 0x37154D6   5  e815635405                                  e8b73b100b                                  Own pictures (tabs, Custom Radio, Uncensored)
+0x3949E33   5  e858996cfc                                  e8c8d1ed0a                                  Run Anywhere
 0x3C977BB   4  10c5360a                                    78dcf505                                    PS5 Pro Preset 1 (PSSR), PS5 Pro Preset 2 (TAA)
 0x3D1BA9D   4  2f822e0a                                    9799ed05                                    PS5 Pro Preset 1 (PSSR), PS5 Pro Preset 2 (TAA)
 0x3D1BD90   4  3c7f2e0a                                    a496ed05                                    PS5 Pro Preset 1 (PSSR), PS5 Pro Preset 2 (TAA)

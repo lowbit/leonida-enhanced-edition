@@ -44,6 +44,7 @@ SHAPE(gSS, 2);    /* the cave, the site */
 SHAPE(gPRN, 9);   /* the cave and its site, the aim cave and its six */
 SHAPE(gRL, 3);    /* the cave, the two sites */
 SHAPE(gPH, 2);    /* the cave, the site */
+SHAPE(gRA, 5);    /* the cave, the four calls */
 SHAPE(gCD, 3);    /* the cave, the two sites */
 SHAPE(gLH, 3);    /* the cave, the two sites */
 SHAPE(gMK, 1);
@@ -98,6 +99,7 @@ static const struct pgroup GROUPS[] = {
   {"No criminal profile", 0, LINES(gNCP)},
   {"Lock criminal profile", 0, LINES(gPH)},
   {"No relationship loss", 0, LINES(gRL)},
+  {"Run anywhere", 0, LINES(gRA)},
   {"No workout", 0, PAYLOAD_DATA(HAS_WORLD)},
   {"No rubber banding", 0, PAYLOAD_DATA(HAS_WORLD)},
   LUCIA_FACES(LUCIA_SETTING)

@@ -229,6 +229,7 @@ def check_asm(folder, compiled=False):
         ("gPRN", [0], "asm/prone"),
         ("gPRN", [2], "asm/prone_aim"),
         ("gRL", [0], "asm/relationship"),
+        ("gRA", [0], "asm/run_anywhere"),
         ("gPH", [0], "asm/profile_hold"),
         ("gCD", [0], "asm/camera_distance"),
         ("gSI", [0], "asm/sights"),
