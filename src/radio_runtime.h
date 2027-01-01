@@ -20,7 +20,7 @@ static int music_present(void) {
 /* Radio Volume row (LEONIDA > Radio, row 10): 0..10 = 0..100 % of the player's own stream (vi-radio.elf "vol N"). Not the game or the PS5 system volume. Default 10 (100 %, RADVOL_DEF; the player's own default is 70).
    Saved in radiovol.txt; written into radio.txt before the player gets a game, so it begins at that level with no notification. */
 #define RADVOL_FILE DIR_ "/radiovol.txt"
-#define RADVOL_DEF  10u
+#include "radio_volume.h"
 static int g_rv_last = -1;
 static uint32_t radvol_saved(void) {
     FILE *m = fopen(RADVOL_FILE, "r"); int s = (int)RADVOL_DEF;
@@ -78,13 +78,11 @@ static void radvol_tick(void) {
     if (phys_rw(g_base + OWNTOG_VAL_10, &v, 4, 0)) return;
     if (v > 10) { v = 10; phys_rw(g_base + OWNTOG_VAL_10, &v, 4, 1); }
     if ((int)v == g_rv_last) return;
-    /* guard (user 2026-12-03): a button press moves the row by 1. A jump (e.g. 7 -> 0, the game resetting the row) or 0 is
-       not the player's choice: put the last value back. Lowest real value is 1 (10 %). Polled every 50 ms (game loop):
-       polled once a second, quick presses (6 -> 10) looked like a jump and were put back (#278). */
-    if (v == 0 || (int)v - g_rv_last > 1 || g_rv_last - (int)v > 1) {
+    const char *why = radvol_refused(v, g_rv_last);
+    if (why) {
         uint32_t keep = (uint32_t)g_rv_last;
         phys_rw(g_base + OWNTOG_VAL_10, &keep, 4, 1);
-        lg("Radio Volume row: ignored %u (was %d: %s), kept %u", v, g_rv_last, v == 0 ? "0 not allowed" : "jump, not one step", keep);
+        lg("Radio Volume row: ignored %u (was %d: %s), kept %u", v, g_rv_last, why, keep);
         return;
     }
     g_rv_last = (int)v; radvol_save(v); radio_txt_volume((int)v * 10);

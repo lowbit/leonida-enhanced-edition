@@ -129,6 +129,8 @@ group to its `LIVE` table when a row starts switching it live.
 
 After a change to the rows in `tabrows.py`, the same command with `--write` instead of `--verify`
 puts the tab data, the list of its pointers, the tab's code lines and the row defines into that file and then verifies them.
+The game's Restore All and Restore Default set a row to 0 or off, or to what `DEFAULTS` there says. That is the game as it is without Leonida,
+not what a new settings.txt has: a row that is on by default also goes into the list in `test_restore.c`, which looks at every row.
 
 `test_game_build` compares every original byte of a version's patch lines with that version's file and expects zeros for lines
 in free places; only the running game can confirm those. It also shows that each file is taken for its own version and

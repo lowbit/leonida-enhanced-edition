@@ -96,7 +96,7 @@ int main(void) {
     static uint8_t b[2048];
     for (int i = 0; i < N(g_names); i++) { assert(line_new(g_base, &g_names[i], b, sizeof b) == (int)g_names[i].n); memcpy(at(g_names[i].rva), b, g_names[i].n); }
     put_jump(TAB_ALLOC, game_alloc); put_jump(TAB_MAKE, game_make); put_jump(TAB_ADD, game_add); put_jump(TAB_ALL_ROWS, game_all_rows); put_jump(TAB_ADD_ROW, game_add_row);
-    for (uint32_t i = 0; i < 17; i++) { uint8_t *p = (uint8_t *)at(0xE806090) + 16 * i; uint32_t v = 0x500 + i; memcpy(*(void **)p, &v, 4); }   /* the game's field numbers */
+    for (uint32_t i = 0; i < 16; i++) { uint8_t *p = (uint8_t *)at(0xE806090) + 16 * i; uint32_t v = 0x500 + i; memcpy(*(void **)p, &v, 4); }   /* the game's field numbers */
 
     /* both tabs, ours first, whichever is open, and as often as Settings open */
     uint32_t pages[2] = { 0, 0 };

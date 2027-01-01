@@ -21,6 +21,22 @@ int main(void) {
     g_cfg[1] = 0; switched("%s %s", "Freecam", "on");
     assert(shown == 1 && logged == 1 && !strcmp(last, "no message: Freecam on") && sw_get() == 0 && !strcmp(value, "only in this log"));
     here = 0; switched("Freecam off"); assert(shown == 2 && sw_get() == -1 && !sw_set(1));   /* the setting is not known: as before */
-    puts("on / off messages: shown, only in the log");
+
+    /* rows gone through: up to three messages come one by one and in order, more are one; a problem is not held */
+    here = 1; g_cfg[1] = 1; shown = logged = 0;
+    said_hold(); switched("Prone off"); switched_later("120 Hz on from the next game start"); assert(!shown);
+    notify("a problem"); assert(shown == 1);
+    said_send(); assert(shown == 3 && !strcmp(last, "120 Hz on from the next game start"));
+    said_hold(); for (int i = 0; i < 9; i++) switched("row %d", i);
+    switched_later("Frame rate 60 FPS from the next game start"); said_send();
+    assert(shown == 4 && !strcmp(last, "10 settings changed. From the next game start: 1 of them."));
+    said_hold(); for (int i = 0; i < 4; i++) switched("row %d", i);
+    said_send(); assert(shown == 5 && !strcmp(last, "4 settings changed"));
+    g_cfg[1] = 0; said_hold(); for (int i = 0; i < 9; i++) switched("row %d", i);
+    switched_later("120 Hz on from the next game start"); said_send();
+    assert(shown == 6 && logged == 9 && !strcmp(last, "120 Hz on from the next game start"));   /* off: the next game start is still said */
+    said_hold(); said_send(); assert(shown == 6);           /* nothing was changed */
+    switched_later("Skip intro logos off from the next game start"); assert(shown == 7);   /* not held any more */
+    puts("on / off messages: shown, only in the log, many at once as one");
     return 0;
 }

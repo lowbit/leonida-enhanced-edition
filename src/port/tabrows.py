@@ -11,6 +11,7 @@ game's data:
   one description each instead of a shared one, No Motion Blur a true one and the two filter rows theirs for the new looks (RETEXT, MORE);
 * the new rows' title records (TITLES), row objects (after the labels) and u32 values (slots from 23) are added;
 * a second tab, LEONIDA PLAY, stands beside the first one (TAB_HEADS): a header more for asm/tab_list.asm, and a page number in the rows' records;
+* every row has its default in its row object (DEFAULTS): the game's Restore All and Restore Default put it there;
 * some rows show a picture beside their text (PICTURES): they answer the game's picture field with a name of ours, through a class each
   (ROW_CLASSES) whose two functions are asm/row_field.asm;
 * the rows a version leaves out go: record, object, texts. Every row keeps its place for the title record and its value,
@@ -19,7 +20,7 @@ game's data:
 Record formats (decoded from the 1.2.0 data, notes/ee200-tabrows.md): a title record is 20 u32 words {page, page,
 section label, section priority, title label = joaat(key), description label, kind 0 bool / 1 uint / 2 list, option list, 0, row
 priority, min, max, step, whole number min, max, 0...}; a row object is 104 bytes of links the game's menu code follows to the value and the
-title record; sections sort by priority (high first), rows inside a section by row priority.
+title record, with the row's type (u8 at 0x44, 0 bool / 6 uint) and its default (double at 0x4C, for both types); sections sort by priority (high first), rows inside a section by row priority.
 """
 import struct
 
@@ -257,6 +258,17 @@ LISTS = {
                                  "Rain", "Heavy rain", "Rain and thunder", "Thunderstorm", "Hurricane")),
 }
 
+# What Restore All and Restore Default set a row to, where that is not 0 or off: the row's key -> value. Restoring gives the game as it is without
+# Leonida, so what a new settings.txt has on but the game does not have is not here: Frame Rate (60 FPS), 120 Hz, Weather Fix, Rain Fix and, for
+# 01.002.001, Close Game Fix. The first three are Leonida's own and stay on: without Unlock Hidden Settings both tabs would be gone. The rest are
+# numbers that change nothing: 100 is the game's own distance, and Radio Volume and the gyro rows wait for Custom Radio and Gyro Aim, which go off.
+# tests/test_restore.c goes through every row.
+DEFAULTS = {
+    "vip_hidden_settings": 1, "vip_messages": 1, "vip_update_check": 1,
+    "vip_camera_distance": 100, "vip_vehicle_camera_distance": 100, "vip_radio_vol": 10,
+    "vip_gyro_tp": 1, "vip_gyro_fp": 1, "vip_gyro_sens": 10, "vip_gyro_sens_y": 10,
+}
+
 # Texts that are not true for every version: version -> {key of the row: description}. 01.002.001 does not put a wrong
 # season right by itself, so Weather Fix does it there.
 TEXTS = {
@@ -368,6 +380,14 @@ def row_object(at, value, title_at, uint, vtable, key):
     return o
 
 
+def set_default(o, key, value, rec):
+    """The default into a row object: a number the row can have, by its title record."""
+    uint = o[0x44] == 6
+    if not uint and o[0x44] or not (rec[10] <= value <= rec[11] if uint else value in (0, 1)):
+        raise ValueError(f"{key}: {value} is no value of the row")
+    struct.pack_into("<d", o, 0x4C, value)
+
+
 ROW_POINTERS = (0, 0x10, 0x18, 0x20, 0x28, 0x58, 0x60)   # of a row object, as row_object() writes them
 
 
@@ -378,6 +398,8 @@ def extend(data, pointers, old_list, left_out, texts):
     Returns the new defines as (prefix, hex) pairs in layout.py's DEFINE form."""
     if not left_out <= NEEDS.keys():
         raise ValueError(f"no such row: {', '.join(sorted(left_out - NEEDS.keys()))}")
+    if not DEFAULTS.keys() <= NEEDS.keys():
+        raise ValueError(f"a default for no row: {', '.join(sorted(DEFAULTS.keys() - NEEDS.keys()))}")
 
     def drop(at):
         pointers.difference_update(range(at, at + len(data.pop(at)), 8))
@@ -425,6 +447,10 @@ def extend(data, pointers, old_list, left_out, texts):
         raise ValueError("a moved or retexted 1.2.0 row was not found")
     if {joaat(k) for k in NEEDS} != titles.keys() | {joaat(r[1]) for r in ROWS}:
         raise ValueError("NEEDS does not name exactly the rows there are")
+    for key in NEEDS:                              # the 1.2.0 rows' defaults; the new rows get theirs below
+        if joaat(key) in titles:
+            o, rec, _ = titles[joaat(key)]
+            set_default(data[o], key, DEFAULTS.get(key, 0), struct.unpack("<20I", mem.rd(rec, 80)))
 
     # the rows with a picture: a class each, and 1.2.0's rows among them point to theirs
     if len(PICTURES) > 8 or not set(PICTURES) <= NEEDS.keys():
@@ -498,7 +524,7 @@ def extend(data, pointers, old_list, left_out, texts):
                 raise ValueError(f"label hash {h:#x} of {key} option {i} is taken")
             new.append((h, text_ok(name)))
         records.append((rec_at, title_record(sec, th, dh, order, maxv, options, *RANGES.get(key, ()))))
-        objects.append((key, value, rec_at, maxv))
+        objects.append((key, value, rec_at, records[-1][1]))
     if len({r[0] for r in ROWS}) != len(ROWS) or min(r[0] for r in ROWS) <= 22 or max(r[0] for r in ROWS) >= SLOTS:
         raise ValueError("row slots must be unique, above the inert slots 21 and 22, and below SLOTS")
 
@@ -516,9 +542,10 @@ def extend(data, pointers, old_list, left_out, texts):
 
     area, area_pointers = label_area(new, vtable)
     obj_at = (LABELS + len(area) + 0x3F) & ~0x3F
-    for i, (key, value, rec_at, maxv) in enumerate(objects):
-        at = obj_at + 104 * i
-        data[at] = row_object(at, value, rec_at, maxv != 0, game_vt, key)
+    for i, (key, value, rec_at, rec) in enumerate(objects):
+        at, words = obj_at + 104 * i, struct.unpack("<20I", rec)
+        data[at] = row_object(at, value, rec_at, words[6] != 0, game_vt, key)
+        set_default(data[at], key, DEFAULTS.get(key, 0), words)
         pointers.update(at + o for o in ROW_POINTERS)
         row_list.append(BASE + at)
     end = obj_at + 104 * len(objects)
